@@ -39,9 +39,9 @@ Needed once after cloning (`git clone --recursive`):
 
 Made by `tools/make_avatar.py` from MPFB / MakeHuman system assets (CC0, no credit needed): 1.80 m, 53 bones, each garment
 an object of its own. Numbers and clothes are at the top of the script; it writes `assets/avatar/avatar.glb`.
-The downloads are kept in `~/Projects/avatar/packs`; `~/Projects/avatar/blender.sh` is Blender with the numpy it needs.
+Needs the MPFB add-on with the system asset pack (both kept in `~/Projects/avatar/packs`) and, on Void, `python3-numpy`.
 
-    ~/Projects/avatar/blender.sh --background --python tools/make_avatar.py
+    blender --background --python tools/make_avatar.py
     godot --path . res://tests/avatar_look.tscn -- <folder>                # pictures of him
 
 ## Next

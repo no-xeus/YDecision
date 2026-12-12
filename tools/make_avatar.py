@@ -1,6 +1,6 @@
 """Makes the avatar with MPFB (MakeHuman, CC0) and writes assets/avatar/avatar.glb.
 
-    ~/Projects/avatar/blender.sh --background --python tools/make_avatar.py
+    blender --background --python tools/make_avatar.py
 
 Garments are objects of their own. The skin below each is cut out as Skin_<garment>: show that when the garment
 comes off. Undershorts are part of the body.
