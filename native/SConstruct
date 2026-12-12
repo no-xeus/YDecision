@@ -1,0 +1,8 @@
+# Run in native/:  .venv/bin/scons target=template_debug
+ARGUMENTS.setdefault("api_version", "4.7")
+ARGUMENTS.setdefault("platform", "linux")
+ARGUMENTS.setdefault("use_llvm", "yes")
+env = SConscript("godot-cpp/SConstruct")
+env.Append(CPPPATH=["src"])
+lib = env.SharedLibrary("../addons/body/libbody" + env["suffix"] + env["SHLIBSUFFIX"], Glob("src/*.cpp"))
+Default(lib)

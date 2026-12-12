@@ -1,0 +1,30 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/motor.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/player/player_input.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/player/follow_camera.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/player/stand_in.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/debug/tuning_panel.gd" id="5"]
+[ext_resource type="Resource" path="res://tuning/motor.tres" id="6"]
+
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("1")
+tuning = ExtResource("6")
+
+[node name="StandIn" type="Node3D" parent="." node_paths=PackedStringArray("motor")]
+script = ExtResource("4")
+motor = NodePath("..")
+
+[node name="Camera" type="Camera3D" parent="." node_paths=PackedStringArray("motor")]
+current = true
+script = ExtResource("3")
+motor = NodePath("..")
+
+[node name="Input" type="Node" parent="." node_paths=PackedStringArray("motor", "camera")]
+script = ExtResource("2")
+motor = NodePath("..")
+camera = NodePath("../Camera")
+
+[node name="Tuning" type="CanvasLayer" parent="." node_paths=PackedStringArray("motor")]
+script = ExtResource("5")
+motor = NodePath("..")
