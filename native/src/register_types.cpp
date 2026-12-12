@@ -1,4 +1,4 @@
-#include "body_native.h"
+#include "motion_player.h"
 #include <gdextension_interface.h>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
@@ -7,7 +7,7 @@ using namespace godot;
 
 static void initialize(ModuleInitializationLevel level) {
 	if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
-		GDREGISTER_CLASS(BodyNative);
+		GDREGISTER_CLASS(MotionPlayer);
 	}
 }
 

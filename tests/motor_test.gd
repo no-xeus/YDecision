@@ -74,8 +74,8 @@ func run(way := Vector3.FORWARD, at_speed := 8.5) -> void:
 
 
 func test_native_extension() -> void:
-	var ok := ClassDB.class_exists("BodyNative")
-	check(ok and ClassDB.instantiate("BodyNative").get_version() == 1, "loads and answers")
+	var ok := ClassDB.class_exists("MotionPlayer")
+	check(ok and ClassDB.instantiate("MotionPlayer").get_version() == 3, "loads and answers")
 
 
 func test_saved_numbers() -> void:
@@ -592,3 +592,70 @@ func test_the_course() -> void:
 		balanced = balanced or body.balancing
 	check(made.has(&"vault") and made.has(&"climb") and made.has(&"wall") and made.has(&"roll") and balanced, "moves: %s, beam %s" % [made, balanced])
 	check(time < 13.0, "60 m in %.1f s, at %s" % [time, body.position.snappedf(0.1)])
+
+
+# ---------------------------------------------------------------- the body
+
+## Runs him through a list of [seconds, way] and measures the planted feet and the hips.
+func watch(parts: Array) -> Dictionary:
+	floor_()
+	await spawn()
+	var he := Avatar.new()
+	he.motor = body
+	body.add_child(he)
+	he.set_process(false)
+	var slid := 0.0
+	var down := 0.0
+	var low := INF
+	var high := -INF
+	var below := 0.0
+	var was := [Vector3.ZERO, Vector3.ZERO]
+	var held := [false, false]
+	for part: Array in parts:
+		body.intent.move = part[1]
+		for i in roundi(part[0] / DT):
+			await ticks(1)
+			he.follow(body.global_position, DT)
+			var hips := (he._skel.global_transform * he._skel.get_bone_global_pose(he._at[0])).origin.y
+			low = minf(low, hips)
+			high = maxf(high, hips)
+			for s in 2:
+				var ball := (he._skel.global_transform * he._skel.get_bone_global_pose(he._at[17 + s * 4])).origin
+				below = minf(below, ball.y)
+				if held[s] and he.player.is_foot_held(s):
+					slid += Vector2(ball.x - was[s].x, ball.z - was[s].z).length()
+					down += DT
+				held[s] = he.player.is_foot_held(s)
+				was[s] = ball
+	return { slide = slid / maxf(down, 0.001), down = down, low = low, high = high, below = below }
+
+
+func test_body_runs_on_the_ground() -> void:
+	var r: Dictionary = await watch([[0.3, Vector3.ZERO], [2.5, Vector3.FORWARD], [1.5, Vector3.RIGHT], [1.5, Vector3.LEFT], [1.0, Vector3.ZERO]])
+	check(r.down > 1.0 and r.slide < 0.3, "planted feet slide %.2f m/s" % r.slide)
+	check(r.low > 0.7 and r.high < 1.1, "hips between %.2f and %.2f m" % [r.low, r.high])
+	check(r.below > -0.06, "deepest a foot goes: %.3f m" % r.below)
+
+
+func test_prediction_is_what_happens() -> void:
+	floor_()
+	await spawn()
+	await run(Vector3.FORWARD, 5.0)
+	body.intent.move = Vector3.RIGHT
+	var times: Array[float] = [0.4]
+	var said := body.predict(times)[0]
+	var from := body.position
+	await seconds(0.4)
+	var off := (body.position - from - said).length()
+	check(off < 0.35, "%.2f m off after 0.4 s of turning" % off)
+
+
+func test_search_is_quick() -> void:
+	var p: RefCounted = ClassDB.instantiate("MotionPlayer")
+	check(p.load("res://assets/motion/moves.bin"), "%d moments" % p.get_frames())
+	var ahead := PackedFloat32Array([0, 1, 0, 2, 0, 3.5, 0, 1, 0, 1, 0, 1])
+	var t := Time.get_ticks_usec()
+	for i in 200:
+		p.tick(ahead, 1, DT, 1.0, true)
+	var each := (Time.get_ticks_usec() - t) / 200.0
+	check(each < 2000.0, "%.0f microseconds a search" % each)

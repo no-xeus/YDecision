@@ -1,7 +1,7 @@
 # YD (working name)
 
 Third-person parkour in a dense city. Godot 4.7, Jolt physics, 120 ticks a second.
-So far: movement, parkour and camera with a plain capsule in a greybox block.
+So far: movement, parkour and camera in a greybox block, and a man who runs with recorded motion.
 
     godot --path .                                                         # play
     godot --headless --fixed-fps 120 --path . res://tests/run.tscn         # checks
@@ -24,9 +24,9 @@ WASD run, Shift walk, R restart, F1 tuning, Esc frees the mouse. Gamepads are ma
 - `scripts/player/traversal.gd`: vaults, climbs, hanging, walls, beams. Reads the bare geometry; levels need no markers.
 - `scripts/player/motor_tuning.gd`: every number of the feel. "Save as defaults" under F1 writes `tuning/motor.tres`.
 - `scripts/player/follow_camera.gd`: the camera.
-- `scripts/player/stand_in.gd`: the capsule, until there is a body.
+- `scripts/player/avatar.gd`: the man: asks for the recorded motion that fits, poses for parkour (`POSES`, temporary), clothes on and off.
 - `scripts/greybox.gd`: the block. The comment at the top says where what is.
-- `native/`: C++ part, empty for now; the motion search goes there.
+- `native/`: `MotionPlayer` in C++: finds the best moment, changes over, stretches steps, keeps planted feet still.
 
 ## Building the C++ part
 
@@ -44,6 +44,18 @@ Needs the MPFB add-on with the system asset pack (both kept in `~/Projects/avata
     blender --background --python tools/make_avatar.py
     godot --path . res://tests/avatar_look.tscn -- <folder>                # pictures of him
 
+## Motion
+
+`tools/fit_motion.py` fits 100STYLE and CMU recordings to his skeleton and writes `assets/motion/moves.bin`. Clips are chosen at the
+top and bottom of it. Run it again after changing his height or limbs. `moves.bin` has to be named in the export filter.
+
+    python3 tools/fit_motion.py ~/Projects/mocap
+    godot --headless --fixed-fps 120 --path . res://tests/motion_report.tscn     # which recordings are used, sliding feet
+    godot --fixed-fps 60 --path . res://tests/run_look.tscn -- <folder> [name]   # film strips from the side
+    godot --path . res://tests/course_look.tscn -- <folder>                      # the course through the game's camera
+
+How close the search keeps to the way ahead against the pose: `GROUPS` in `native/src/motion_player.cpp`.
+
 ## Next
 
-The body with motion matching, mistakes and falls, events, the city block.
+Feet and hands on real edges, parkour moves with motion of their own, mistakes and falls, events, the city block.

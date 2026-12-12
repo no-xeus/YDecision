@@ -127,7 +127,6 @@ func _run(dt: float) -> void:
 		set_low(false)
 
 	var v := flat_velocity()
-	var now := v.length()
 	var want := intent.move.limit_length(1.0)
 	var asked := want.length()
 	if asked < 0.05:
@@ -146,13 +145,18 @@ func _run(dt: float) -> void:
 		to = (beam.axis * signf(to.dot(beam.axis)) + beam.off * tuning.balance_help).normalized()
 	most *= asked
 
+	set_flat(_steer(v, to, most, asked, dt))
+
+
+## Running for a moment: where the speed v goes when asked to move towards `to`.
+func _steer(v: Vector3, to: Vector3, most: float, asked: float, dt: float) -> Vector3:
+	var now := v.length()
 	var dir := to
 	if now > 0.5:
 		dir = v / now
 		var off := dir.signed_angle_to(to, Vector3.UP)
 		if absf(off) > deg_to_rad(tuning.reverse_angle):
-			set_flat(v.move_toward(Vector3.ZERO, tuning.plant * dt))
-			return
+			return v.move_toward(Vector3.ZERO, tuning.plant * dt)
 		var quick := clampf(now / tuning.top_speed, 0.0, 1.0)
 		var rate := deg_to_rad(lerpf(tuning.turn_slow, tuning.turn_fast, quick))
 		var turned := clampf(off, -rate * dt, rate * dt)
@@ -165,7 +169,30 @@ func _run(dt: float) -> void:
 		now = move_toward(now, most, by * dt)
 	else:
 		now = move_toward(now, most, (tuning.push_off if now < tuning.jog_speed else tuning.build_up) * dt)
-	set_flat(dir * now)
+	return dir * now
+
+
+## Where he will be, if nothing changes: places relative to now and speeds, by the rules he runs by.
+func predict(times: Array[float]) -> Array[Vector3]:
+	const STEP_TIME := 0.05
+	var out: Array[Vector3] = []
+	var v := flat_velocity()
+	var at := Vector3.ZERO
+	var want := intent.move.limit_length(1.0)
+	var asked := want.length()
+	var most := (tuning.crouch_speed if low else (tuning.walk_speed if intent.walk else tuning.top_speed)) * asked
+	if balancing:
+		most = minf(most, tuning.balance_speed)
+	var t := 0.0
+	for until in times:
+		while t < until - 0.001:
+			if state == State.GROUND:
+				v = _steer(v, want / asked, most, asked, STEP_TIME) if asked >= 0.05 else v.move_toward(Vector3.ZERO, tuning.brake * STEP_TIME)
+			at += v * STEP_TIME
+			t += STEP_TIME
+		out.append(at)
+		out.append(v)
+	return out
 
 
 func _begin_slide() -> void:

@@ -1,0 +1,1254 @@
+{
+"bones": [
+"pelvis",
+"spine_01",
+"spine_02",
+"spine_03",
+"neck_01",
+"head",
+"clavicle_l",
+"upperarm_l",
+"lowerarm_l",
+"hand_l",
+"clavicle_r",
+"upperarm_r",
+"lowerarm_r",
+"hand_r",
+"thigh_l",
+"calf_l",
+"foot_l",
+"ball_l",
+"thigh_r",
+"calf_r",
+"foot_r",
+"ball_r"
+],
+"fps": 30,
+"ahead": [
+0.2,
+0.4,
+0.7
+],
+"clips": [
+{
+"name": "Neutral_FW",
+"first": 0,
+"frames": 3420
+},
+{
+"name": "Neutral_FW_m",
+"first": 3420,
+"frames": 3420
+},
+{
+"name": "Neutral_BW",
+"first": 6840,
+"frames": 1890
+},
+{
+"name": "Neutral_BW_m",
+"first": 8730,
+"frames": 1890
+},
+{
+"name": "Neutral_SW",
+"first": 10620,
+"frames": 2220
+},
+{
+"name": "Neutral_SW_m",
+"first": 12840,
+"frames": 2220
+},
+{
+"name": "Neutral_FR",
+"first": 15060,
+"frames": 1920
+},
+{
+"name": "Neutral_FR_m",
+"first": 16980,
+"frames": 1920
+},
+{
+"name": "Neutral_BR",
+"first": 18900,
+"frames": 1320
+},
+{
+"name": "Neutral_BR_m",
+"first": 20220,
+"frames": 1320
+},
+{
+"name": "Neutral_SR",
+"first": 21540,
+"frames": 1320
+},
+{
+"name": "Neutral_SR_m",
+"first": 22860,
+"frames": 1320
+},
+{
+"name": "Neutral_TR1",
+"first": 24180,
+"frames": 3120
+},
+{
+"name": "Neutral_TR1_m",
+"first": 27300,
+"frames": 3120
+},
+{
+"name": "Neutral_ID",
+"first": 30420,
+"frames": 420
+},
+{
+"name": "Neutral_ID_m",
+"first": 30840,
+"frames": 420
+},
+{
+"name": "Crouched_FW",
+"first": 31260,
+"frames": 1560
+},
+{
+"name": "Crouched_FW_m",
+"first": 32820,
+"frames": 1560
+},
+{
+"name": "Crouched_BW",
+"first": 34380,
+"frames": 960
+},
+{
+"name": "Crouched_BW_m",
+"first": 35340,
+"frames": 960
+},
+{
+"name": "Crouched_SW",
+"first": 36300,
+"frames": 1230
+},
+{
+"name": "Crouched_SW_m",
+"first": 37530,
+"frames": 1230
+},
+{
+"name": "Crouched_FR",
+"first": 38760,
+"frames": 1290
+},
+{
+"name": "Crouched_FR_m",
+"first": 40050,
+"frames": 1290
+},
+{
+"name": "Crouched_TR1",
+"first": 41340,
+"frames": 1530
+},
+{
+"name": "Crouched_TR1_m",
+"first": 42870,
+"frames": 1530
+},
+{
+"name": "Crouched_ID",
+"first": 44400,
+"frames": 300
+},
+{
+"name": "Crouched_ID_m",
+"first": 44700,
+"frames": 300
+},
+{
+"name": "02_01",
+"first": 45000,
+"frames": 85
+},
+{
+"name": "02_01_m",
+"first": 45085,
+"frames": 85
+},
+{
+"name": "02_03",
+"first": 45170,
+"frames": 42
+},
+{
+"name": "02_03_m",
+"first": 45212,
+"frames": 42
+},
+{
+"name": "02_03_loop",
+"first": 45254,
+"frames": 138
+},
+{
+"name": "02_03_loop_m",
+"first": 45392,
+"frames": 138
+},
+{
+"name": "07_01",
+"first": 45530,
+"frames": 78
+},
+{
+"name": "07_01_m",
+"first": 45608,
+"frames": 78
+},
+{
+"name": "09_01",
+"first": 45686,
+"frames": 36
+},
+{
+"name": "09_01_m",
+"first": 45722,
+"frames": 36
+},
+{
+"name": "09_01_loop",
+"first": 45758,
+"frames": 132
+},
+{
+"name": "09_01_loop_m",
+"first": 45890,
+"frames": 132
+},
+{
+"name": "09_02",
+"first": 46022,
+"frames": 31
+},
+{
+"name": "09_02_m",
+"first": 46053,
+"frames": 31
+},
+{
+"name": "09_03",
+"first": 46084,
+"frames": 31
+},
+{
+"name": "09_03_m",
+"first": 46115,
+"frames": 31
+},
+{
+"name": "09_04",
+"first": 46146,
+"frames": 33
+},
+{
+"name": "09_04_m",
+"first": 46179,
+"frames": 33
+},
+{
+"name": "09_05",
+"first": 46212,
+"frames": 35
+},
+{
+"name": "09_05_m",
+"first": 46247,
+"frames": 35
+},
+{
+"name": "09_06",
+"first": 46282,
+"frames": 34
+},
+{
+"name": "09_06_m",
+"first": 46316,
+"frames": 34
+},
+{
+"name": "09_07",
+"first": 46350,
+"frames": 33
+},
+{
+"name": "09_07_m",
+"first": 46383,
+"frames": 33
+},
+{
+"name": "09_08",
+"first": 46416,
+"frames": 31
+},
+{
+"name": "09_08_m",
+"first": 46447,
+"frames": 31
+},
+{
+"name": "09_09",
+"first": 46478,
+"frames": 37
+},
+{
+"name": "09_09_m",
+"first": 46515,
+"frames": 37
+},
+{
+"name": "09_10",
+"first": 46552,
+"frames": 32
+},
+{
+"name": "09_10_m",
+"first": 46584,
+"frames": 32
+},
+{
+"name": "09_11",
+"first": 46616,
+"frames": 40
+},
+{
+"name": "09_11_m",
+"first": 46656,
+"frames": 40
+},
+{
+"name": "09_12",
+"first": 46696,
+"frames": 478
+},
+{
+"name": "09_12_m",
+"first": 47174,
+"frames": 478
+},
+{
+"name": "16_08",
+"first": 47652,
+"frames": 59
+},
+{
+"name": "16_08_m",
+"first": 47711,
+"frames": 59
+},
+{
+"name": "16_11",
+"first": 47770,
+"frames": 132
+},
+{
+"name": "16_11_m",
+"first": 47902,
+"frames": 132
+},
+{
+"name": "16_12",
+"first": 48034,
+"frames": 109
+},
+{
+"name": "16_12_m",
+"first": 48143,
+"frames": 109
+},
+{
+"name": "16_13",
+"first": 48252,
+"frames": 110
+},
+{
+"name": "16_13_m",
+"first": 48362,
+"frames": 110
+},
+{
+"name": "16_14",
+"first": 48472,
+"frames": 118
+},
+{
+"name": "16_14_m",
+"first": 48590,
+"frames": 118
+},
+{
+"name": "16_15",
+"first": 48708,
+"frames": 117
+},
+{
+"name": "16_15_m",
+"first": 48825,
+"frames": 117
+},
+{
+"name": "16_16",
+"first": 48942,
+"frames": 126
+},
+{
+"name": "16_16_m",
+"first": 49068,
+"frames": 126
+},
+{
+"name": "16_17",
+"first": 49194,
+"frames": 128
+},
+{
+"name": "16_17_m",
+"first": 49322,
+"frames": 128
+},
+{
+"name": "16_18",
+"first": 49450,
+"frames": 129
+},
+{
+"name": "16_18_m",
+"first": 49579,
+"frames": 129
+},
+{
+"name": "16_19",
+"first": 49708,
+"frames": 101
+},
+{
+"name": "16_19_m",
+"first": 49809,
+"frames": 101
+},
+{
+"name": "16_20",
+"first": 49910,
+"frames": 125
+},
+{
+"name": "16_20_m",
+"first": 50035,
+"frames": 125
+},
+{
+"name": "16_21",
+"first": 50160,
+"frames": 77
+},
+{
+"name": "16_21_m",
+"first": 50237,
+"frames": 77
+},
+{
+"name": "16_22",
+"first": 50314,
+"frames": 76
+},
+{
+"name": "16_22_m",
+"first": 50390,
+"frames": 76
+},
+{
+"name": "16_23",
+"first": 50466,
+"frames": 74
+},
+{
+"name": "16_23_m",
+"first": 50540,
+"frames": 74
+},
+{
+"name": "16_24",
+"first": 50614,
+"frames": 73
+},
+{
+"name": "16_24_m",
+"first": 50687,
+"frames": 73
+},
+{
+"name": "16_25",
+"first": 50760,
+"frames": 70
+},
+{
+"name": "16_25_m",
+"first": 50830,
+"frames": 70
+},
+{
+"name": "16_26",
+"first": 50900,
+"frames": 66
+},
+{
+"name": "16_26_m",
+"first": 50966,
+"frames": 66
+},
+{
+"name": "16_27",
+"first": 51032,
+"frames": 60
+},
+{
+"name": "16_27_m",
+"first": 51092,
+"frames": 60
+},
+{
+"name": "16_28",
+"first": 51152,
+"frames": 67
+},
+{
+"name": "16_28_m",
+"first": 51219,
+"frames": 67
+},
+{
+"name": "16_29",
+"first": 51286,
+"frames": 69
+},
+{
+"name": "16_29_m",
+"first": 51355,
+"frames": 69
+},
+{
+"name": "16_30",
+"first": 51424,
+"frames": 65
+},
+{
+"name": "16_30_m",
+"first": 51489,
+"frames": 65
+},
+{
+"name": "16_31",
+"first": 51554,
+"frames": 105
+},
+{
+"name": "16_31_m",
+"first": 51659,
+"frames": 105
+},
+{
+"name": "16_32",
+"first": 51764,
+"frames": 144
+},
+{
+"name": "16_32_m",
+"first": 51908,
+"frames": 144
+},
+{
+"name": "16_33",
+"first": 52052,
+"frames": 70
+},
+{
+"name": "16_33_m",
+"first": 52122,
+"frames": 70
+},
+{
+"name": "16_34",
+"first": 52192,
+"frames": 86
+},
+{
+"name": "16_34_m",
+"first": 52278,
+"frames": 86
+},
+{
+"name": "16_35",
+"first": 52364,
+"frames": 39
+},
+{
+"name": "16_35_m",
+"first": 52403,
+"frames": 39
+},
+{
+"name": "16_35_loop",
+"first": 52442,
+"frames": 144
+},
+{
+"name": "16_35_loop_m",
+"first": 52586,
+"frames": 144
+},
+{
+"name": "16_36",
+"first": 52730,
+"frames": 46
+},
+{
+"name": "16_36_m",
+"first": 52776,
+"frames": 46
+},
+{
+"name": "16_37",
+"first": 52822,
+"frames": 45
+},
+{
+"name": "16_37_m",
+"first": 52867,
+"frames": 45
+},
+{
+"name": "16_38",
+"first": 52912,
+"frames": 41
+},
+{
+"name": "16_38_m",
+"first": 52953,
+"frames": 41
+},
+{
+"name": "16_39",
+"first": 52994,
+"frames": 36
+},
+{
+"name": "16_39_m",
+"first": 53030,
+"frames": 36
+},
+{
+"name": "16_40",
+"first": 53066,
+"frames": 47
+},
+{
+"name": "16_40_m",
+"first": 53113,
+"frames": 47
+},
+{
+"name": "16_41",
+"first": 53160,
+"frames": 39
+},
+{
+"name": "16_41_m",
+"first": 53199,
+"frames": 39
+},
+{
+"name": "16_42",
+"first": 53238,
+"frames": 50
+},
+{
+"name": "16_42_m",
+"first": 53288,
+"frames": 50
+},
+{
+"name": "16_43",
+"first": 53338,
+"frames": 51
+},
+{
+"name": "16_43_m",
+"first": 53389,
+"frames": 51
+},
+{
+"name": "16_44",
+"first": 53440,
+"frames": 53
+},
+{
+"name": "16_44_m",
+"first": 53493,
+"frames": 53
+},
+{
+"name": "16_45",
+"first": 53546,
+"frames": 33
+},
+{
+"name": "16_45_m",
+"first": 53579,
+"frames": 33
+},
+{
+"name": "16_46",
+"first": 53612,
+"frames": 33
+},
+{
+"name": "16_46_m",
+"first": 53645,
+"frames": 33
+},
+{
+"name": "16_46_loop",
+"first": 53678,
+"frames": 120
+},
+{
+"name": "16_46_loop_m",
+"first": 53798,
+"frames": 120
+},
+{
+"name": "16_47",
+"first": 53918,
+"frames": 103
+},
+{
+"name": "16_47_m",
+"first": 54021,
+"frames": 103
+},
+{
+"name": "16_48",
+"first": 54124,
+"frames": 31
+},
+{
+"name": "16_48_m",
+"first": 54155,
+"frames": 31
+},
+{
+"name": "16_49",
+"first": 54186,
+"frames": 31
+},
+{
+"name": "16_49_m",
+"first": 54217,
+"frames": 31
+},
+{
+"name": "16_50",
+"first": 54248,
+"frames": 31
+},
+{
+"name": "16_50_m",
+"first": 54279,
+"frames": 31
+},
+{
+"name": "16_51",
+"first": 54310,
+"frames": 43
+},
+{
+"name": "16_51_m",
+"first": 54353,
+"frames": 43
+},
+{
+"name": "16_52",
+"first": 54396,
+"frames": 42
+},
+{
+"name": "16_52_m",
+"first": 54438,
+"frames": 42
+},
+{
+"name": "16_53",
+"first": 54480,
+"frames": 35
+},
+{
+"name": "16_53_m",
+"first": 54515,
+"frames": 35
+},
+{
+"name": "16_54",
+"first": 54550,
+"frames": 33
+},
+{
+"name": "16_54_m",
+"first": 54583,
+"frames": 33
+},
+{
+"name": "16_55",
+"first": 54616,
+"frames": 44
+},
+{
+"name": "16_55_m",
+"first": 54660,
+"frames": 44
+},
+{
+"name": "16_56",
+"first": 54704,
+"frames": 41
+},
+{
+"name": "16_56_m",
+"first": 54745,
+"frames": 41
+},
+{
+"name": "16_57",
+"first": 54786,
+"frames": 66
+},
+{
+"name": "16_57_m",
+"first": 54852,
+"frames": 66
+},
+{
+"name": "16_58",
+"first": 54918,
+"frames": 84
+},
+{
+"name": "16_58_m",
+"first": 55002,
+"frames": 84
+},
+{
+"name": "35_01",
+"first": 55086,
+"frames": 88
+},
+{
+"name": "35_01_m",
+"first": 55174,
+"frames": 88
+},
+{
+"name": "35_17",
+"first": 55262,
+"frames": 41
+},
+{
+"name": "35_17_m",
+"first": 55303,
+"frames": 41
+},
+{
+"name": "35_18",
+"first": 55344,
+"frames": 43
+},
+{
+"name": "35_18_m",
+"first": 55387,
+"frames": 43
+},
+{
+"name": "35_19",
+"first": 55430,
+"frames": 39
+},
+{
+"name": "35_19_m",
+"first": 55469,
+"frames": 39
+},
+{
+"name": "35_20",
+"first": 55508,
+"frames": 40
+},
+{
+"name": "35_20_m",
+"first": 55548,
+"frames": 40
+},
+{
+"name": "35_21",
+"first": 55588,
+"frames": 39
+},
+{
+"name": "35_21_m",
+"first": 55627,
+"frames": 39
+},
+{
+"name": "35_22",
+"first": 55666,
+"frames": 41
+},
+{
+"name": "35_22_m",
+"first": 55707,
+"frames": 41
+},
+{
+"name": "35_23",
+"first": 55748,
+"frames": 39
+},
+{
+"name": "35_23_m",
+"first": 55787,
+"frames": 39
+},
+{
+"name": "35_24",
+"first": 55826,
+"frames": 36
+},
+{
+"name": "35_24_m",
+"first": 55862,
+"frames": 36
+},
+{
+"name": "35_25",
+"first": 55898,
+"frames": 40
+},
+{
+"name": "35_25_m",
+"first": 55938,
+"frames": 40
+},
+{
+"name": "35_26",
+"first": 55978,
+"frames": 33
+},
+{
+"name": "35_26_m",
+"first": 56011,
+"frames": 33
+},
+{
+"name": "35_26_loop",
+"first": 56044,
+"frames": 126
+},
+{
+"name": "35_26_loop_m",
+"first": 56170,
+"frames": 126
+},
+{
+"name": "102_01",
+"first": 56296,
+"frames": 68
+},
+{
+"name": "102_01_m",
+"first": 56364,
+"frames": 68
+},
+{
+"name": "102_02",
+"first": 56432,
+"frames": 42
+},
+{
+"name": "102_02_m",
+"first": 56474,
+"frames": 42
+},
+{
+"name": "102_03",
+"first": 56516,
+"frames": 37
+},
+{
+"name": "102_03_m",
+"first": 56553,
+"frames": 37
+},
+{
+"name": "102_04",
+"first": 56590,
+"frames": 41
+},
+{
+"name": "102_04_m",
+"first": 56631,
+"frames": 41
+},
+{
+"name": "102_08",
+"first": 56672,
+"frames": 34
+},
+{
+"name": "102_08_m",
+"first": 56706,
+"frames": 34
+},
+{
+"name": "102_16",
+"first": 56740,
+"frames": 52
+},
+{
+"name": "102_16_m",
+"first": 56792,
+"frames": 52
+},
+{
+"name": "102_17",
+"first": 56844,
+"frames": 43
+},
+{
+"name": "102_17_m",
+"first": 56887,
+"frames": 43
+},
+{
+"name": "102_33",
+"first": 56930,
+"frames": 54
+},
+{
+"name": "102_33_m",
+"first": 56984,
+"frames": 54
+},
+{
+"name": "139_10",
+"first": 57038,
+"frames": 171
+},
+{
+"name": "139_10_m",
+"first": 57209,
+"frames": 171
+},
+{
+"name": "139_11",
+"first": 57380,
+"frames": 79
+},
+{
+"name": "139_11_m",
+"first": 57459,
+"frames": 79
+},
+{
+"name": "139_12",
+"first": 57538,
+"frames": 243
+},
+{
+"name": "139_12_m",
+"first": 57781,
+"frames": 243
+},
+{
+"name": "139_13",
+"first": 58024,
+"frames": 346
+},
+{
+"name": "139_13_m",
+"first": 58370,
+"frames": 346
+},
+{
+"name": "141_02",
+"first": 58716,
+"frames": 27
+},
+{
+"name": "141_02_m",
+"first": 58743,
+"frames": 27
+},
+{
+"name": "141_03",
+"first": 58770,
+"frames": 56
+},
+{
+"name": "141_03_m",
+"first": 58826,
+"frames": 56
+},
+{
+"name": "141_34",
+"first": 58882,
+"frames": 77
+},
+{
+"name": "141_34_m",
+"first": 58959,
+"frames": 77
+},
+{
+"name": "143_02",
+"first": 59036,
+"frames": 51
+},
+{
+"name": "143_02_m",
+"first": 59087,
+"frames": 51
+},
+{
+"name": "143_03",
+"first": 59138,
+"frames": 59
+},
+{
+"name": "143_03_m",
+"first": 59197,
+"frames": 59
+},
+{
+"name": "143_04",
+"first": 59256,
+"frames": 270
+},
+{
+"name": "143_04_m",
+"first": 59526,
+"frames": 270
+},
+{
+"name": "143_42",
+"first": 59796,
+"frames": 133
+},
+{
+"name": "143_42_m",
+"first": 59929,
+"frames": 133
+},
+{
+"name": "104_06",
+"first": 60062,
+"frames": 83
+},
+{
+"name": "104_06_m",
+"first": 60145,
+"frames": 83
+},
+{
+"name": "104_08",
+"first": 60228,
+"frames": 77
+},
+{
+"name": "104_08_m",
+"first": 60305,
+"frames": 77
+},
+{
+"name": "104_09",
+"first": 60382,
+"frames": 86
+},
+{
+"name": "104_09_m",
+"first": 60468,
+"frames": 86
+},
+{
+"name": "104_10",
+"first": 60554,
+"frames": 82
+},
+{
+"name": "104_10_m",
+"first": 60636,
+"frames": 82
+},
+{
+"name": "104_53",
+"first": 60718,
+"frames": 74
+},
+{
+"name": "104_53_m",
+"first": 60792,
+"frames": 74
+},
+{
+"name": "104_54",
+"first": 60866,
+"frames": 61
+},
+{
+"name": "104_54_m",
+"first": 60927,
+"frames": 61
+},
+{
+"name": "104_55",
+"first": 60988,
+"frames": 125
+},
+{
+"name": "104_55_m",
+"first": 61113,
+"frames": 125
+},
+{
+"name": "104_56",
+"first": 61238,
+"frames": 91
+},
+{
+"name": "104_56_m",
+"first": 61329,
+"frames": 91
+},
+{
+"name": "104_57",
+"first": 61420,
+"frames": 95
+},
+{
+"name": "104_57_m",
+"first": 61515,
+"frames": 95
+}
+]
+}
