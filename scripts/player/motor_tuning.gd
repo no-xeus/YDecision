@@ -43,7 +43,29 @@ extends Resource
 @export_range(0.0, 2.0, 0.05) var slide_rest := 0.5      ## seconds before the kick is given again
 @export_range(0.5, 4.0, 0.1) var crouch_speed := 2.2     ## m/s
 
+@export_group("Parkour")
+@export_range(0.05, 0.5, 0.01) var vault_reach := 0.2    ## seconds ahead that a press still takes the obstacle
+@export_range(0.0, 8.0, 0.1) var vault_from := 3.0       ## m/s it takes to vault; slower he gets onto it
+@export_range(2.0, 9.0, 0.1) var vault_least := 5.0      ## m/s over it, at least
+@export_range(2.0, 15.0, 0.5) var vault_rise := 7.0      ## m/s upwards at most, over or onto low things
+@export_range(0.0, 1.0, 0.05) var mount_keep := 0.9      ## share of the speed kept getting onto low things
+@export_range(1.0, 10.0, 0.1) var climb_rise := 4.2      ## m/s upwards, climbing
+@export_range(0.0, 8.0, 0.1) var climb_leave := 4.0      ## m/s when up
+@export_range(0.3, 4.0, 0.1) var shimmy_speed := 1.4     ## m/s along an edge
+@export_range(2.0, 8.0, 0.1) var wall_from := 4.5        ## m/s it takes to run on a wall
+@export_range(0.3, 4.0, 0.05) var wall_time := 1.4       ## seconds
+@export_range(0.0, 8.0, 0.1) var wall_lift := 3.0        ## m/s upwards at the start
+@export_range(0.0, 24.0, 0.5) var wall_gravity := 6.5    ## m/s²
+@export_range(0.0, 6.0, 0.1) var wall_drag := 0.8        ## m/s² lost on a wall
+@export_range(0.2, 2.0, 0.05) var kick_out := 0.8        ## how much off the wall a kick goes, against along it
+@export_range(1.0, 8.5, 0.1) var balance_speed := 4.5    ## m/s on narrow things
+@export_range(0.0, 10.0, 0.5) var balance_help := 4.0    ## how strongly he is kept on their middle
+@export_range(0.05, 1.0, 0.05) var roll_early := 0.35    ## seconds before landing that crouch makes it a roll
+@export_range(0.2, 1.2, 0.05) var roll_time := 0.5       ## seconds
+@export_range(0.0, 1.0, 0.05) var roll_keep := 0.95      ## share of the speed kept
+
 @export_group("Camera")
+@export_range(0.0, 15.0, 0.5) var cam_tilt := 5.0        ## degrees, running on a wall
 @export_range(1.5, 7.0, 0.1) var cam_distance := 3.3     ## metres behind, standing
 @export_range(0.0, 3.0, 0.1) var cam_pull := 0.7         ## metres further at top speed
 @export_range(0.0, 1.0, 0.05) var cam_side := 0.35       ## metres to the right

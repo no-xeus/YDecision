@@ -11,6 +11,7 @@ const LEAN := 0.022           ## radians for each m/s² of push
 var _was := Vector3.ZERO
 var _push := Vector3.ZERO
 var _squash := 1.0
+var _roll := 0.0
 
 
 func _ready() -> void:
@@ -53,4 +54,14 @@ func _physics_process(dt: float) -> void:
 	var turn := Basis(Vector3.UP, motor.facing)
 	var axis := Vector3.UP.cross(_push)
 	var lean := Basis(axis.normalized(), axis.length() * LEAN) if axis.length() > 0.01 else Basis.IDENTITY
-	basis = lean * turn * Basis.from_scale(Vector3(1.0, _squash, 1.0))
+	var tuck := Basis.IDENTITY
+	position = Vector3.ZERO
+	if motor.state == Motor.State.ROLL:
+		_roll += dt / motor.tuning.roll_time
+		tuck = Basis(Vector3.RIGHT, -TAU * _roll)
+		position = Vector3.UP * 0.45 - lean * turn * tuck * Vector3.UP * 0.45
+	else:
+		_roll = 0.0
+	if motor.state == Motor.State.WALL:
+		lean = Basis(Vector3.UP.cross(motor.traversal.normal).normalized(), 0.3)
+	basis = lean * turn * tuck * Basis.from_scale(Vector3(1.0, _squash, 1.0))

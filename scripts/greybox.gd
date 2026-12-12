@@ -4,11 +4,14 @@ extends Node3D
 ##   middle: street with kerbs, things to slide under, a narrow passage
 ##   left:   stairs up to roofs 3 m high, gaps of 2, 3, 4 and 5 m
 ##   right:  long ramp up to 6 m, steep ramp down to slide on, drops of 2, 4 and 6 m
+##   behind the right ramps (x 20, from z -54): the course, orange: rail, block, wall to climb, wall run over a gap,
+##           beam, drop to roll out of. Beside it at x 10: two walls to kick up between.
 
 const GREY := Color(0.52, 0.54, 0.57)
 const PALE := Color(0.74, 0.75, 0.76)
 const DARK := Color(0.3, 0.32, 0.36)
 const BLUE := Color(0.25, 0.45, 0.65)    ## slide
+const ORANGE := Color(0.8, 0.45, 0.2)    ## parkour
 const GREEN := Color(0.3, 0.55, 0.4)     ## jump
 
 const GRID := "
@@ -44,6 +47,7 @@ func _ready() -> void:
 	_street()
 	_roofs()
 	_ramps()
+	_course()
 	_towers()
 
 
@@ -115,6 +119,20 @@ func _ramps() -> void:
 	ramp(Vector3(14, 0, -50), Vector3(14, 6, -36), 5.0, BLUE)
 	block(Vector3(20, 0, -29), Vector3(6, 4, 14), DARK)
 	block(Vector3(26, 0, -29), Vector3(6, 2, 14), DARK)
+
+
+func _course() -> void:
+	box(Vector3(20, 0.95, -60), Vector3(6, 0.1, 0.1), ORANGE)               # rail
+	for x: float in [17.0, 23.0]:
+		block(Vector3(x, 0, -60), Vector3(0.1, 1.0, 0.1), DARK)
+	block(Vector3(20, 0, -67), Vector3(6, 1.1, 0.8), ORANGE)
+	block(Vector3(20, 0, -78), Vector3(6, 2.6, 8), PALE)                    # -74 to -82
+	block(Vector3(23.5, 0, -86.5), Vector3(1, 8, 12), ORANGE)              # over a gap of 9 m
+	block(Vector3(20, 0, -94), Vector3(6, 2.6, 6), PALE)                    # -91 to -97
+	box(Vector3(20, 2.5, -101), Vector3(0.2, 0.2, 8), ORANGE)               # beam, -97 to -105
+	block(Vector3(20, 0, -107), Vector3(6, 2.6, 4), PALE)                   # -105 to -109
+	block(Vector3(8, 0, -62), Vector3(1, 6, 6), ORANGE)
+	block(Vector3(12.7, 0, -62), Vector3(3, 4.6, 6), ORANGE)                # 2.7 m between them
 
 
 func _towers() -> void:

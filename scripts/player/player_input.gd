@@ -61,6 +61,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func restart() -> void:
 	motor.global_position = _start
 	motor.velocity = Vector3.ZERO
+	motor.state = Motor.State.AIR
 	motor.reset_physics_interpolation()
 
 
@@ -73,6 +74,7 @@ func _process(dt: float) -> void:
 func _physics_process(_dt: float) -> void:
 	var m := Input.get_vector("left", "right", "forward", "back")
 	motor.intent.move = Vector3(m.x, 0.0, m.y).rotated(Vector3.UP, camera.yaw)
+	motor.intent.jump_held = Input.is_action_pressed("jump")
 	motor.intent.walk = Input.is_action_pressed("walk")
 	motor.intent.crouch = Input.is_action_pressed("crouch")
 	if motor.global_position.y < -20.0:

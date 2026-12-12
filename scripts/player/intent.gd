@@ -4,7 +4,13 @@ extends RefCounted
 
 var move := Vector3.ZERO   ## flat, world space, length 0..1
 var walk := false
-var crouch := false
+var jump_held := false
+var crouch := false:
+	set(to):
+		if to and not crouch:
+			crouch_age = 0.0
+		crouch = to
+var crouch_age := INF      ## seconds since crouch was last pressed
 
 var _jump_age := INF       ## seconds since jump was pressed and not yet used
 
@@ -23,3 +29,4 @@ func use_jump() -> void:
 
 func tick(dt: float) -> void:
 	_jump_age += dt
+	crouch_age += dt

@@ -51,7 +51,7 @@ func _reset() -> void:
 func _numbers() -> Array:
 	return motor.tuning.get_property_list().filter(func(p: Dictionary) -> bool:
 		return (p.type == TYPE_FLOAT and p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) \
-			or (p.usage & PROPERTY_USAGE_GROUP and p.name in ["Running", "Turning", "Jumping", "Landing", "Sliding", "Camera"]))
+			or (p.usage & PROPERTY_USAGE_GROUP and p.name in ["Running", "Turning", "Jumping", "Landing", "Sliding", "Parkour", "Camera"]))
 
 
 func _fill() -> void:
@@ -105,5 +105,5 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _process(_dt: float) -> void:
 	_fastest = maxf(_fastest, motor.speed())
-	_read.text = "%.1f m/s   fastest %.1f   %s%s   %d fps\nWASD run   Space jump   Ctrl slide/crouch   Shift walk   R restart   F1 tuning   Esc mouse" % [
-		motor.speed(), _fastest, Motor.State.keys()[motor.state].to_lower(), " low" if motor.low else "", Engine.get_frames_per_second()]
+	_read.text = "%.1f m/s   fastest %.1f   %s%s   last move: %s   %d fps\nWASD run   Space jump/vault/climb (hold: wall run)   Ctrl slide/crouch/let go/roll   Shift walk   R restart   F1 tuning   Esc mouse" % [
+		motor.speed(), _fastest, Motor.State.keys()[motor.state].to_lower(), " balancing" if motor.balancing else (" low" if motor.low else ""), motor.traversal.move, Engine.get_frames_per_second()]

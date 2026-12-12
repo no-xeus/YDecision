@@ -21,6 +21,8 @@ var _feet := 0.0
 var _quick := 0.0             ## speed as a share of the top speed, smoothed
 var _ahead := Vector3.ZERO
 var _out := 3.0
+var _side := 0.35
+var _tilt := 0.0
 var _dip := 0.0
 var _dip_v := 0.0
 var _ball := SphereShape3D.new()
@@ -55,9 +57,17 @@ func follow(feet: Vector3, dt: float) -> void:
 	_dip_v += (-190.0 * _dip - 22.0 * _dip_v) * dt
 	_dip += _dip_v * dt
 
+	var lean := 0.0
+	var side := t.cam_side
+	if motor.state == Motor.State.WALL:   # away from the wall
+		lean = deg_to_rad(-t.cam_tilt) * motor.traversal.normal.dot(Basis(Vector3.UP, yaw).x)
+		side = signf(motor.traversal.normal.dot(Basis(Vector3.UP, yaw).x)) * maxf(t.cam_side * 2.0, 0.6)
+	_side = lerpf(_side, side, 1.0 - exp(-6.0 * dt))
+	_tilt = lerpf(_tilt, lean, 1.0 - exp(-7.0 * dt))
+
 	var chest := feet + Vector3.UP * CHEST
-	var turned := Basis.from_euler(Vector3(pitch, yaw, 0.0))
-	var head := Vector3(feet.x, _feet + _height + _dip, feet.z) + _ahead + turned.x * t.cam_side
+	var turned := Basis.from_euler(Vector3(pitch, yaw, _tilt))
+	var head := Vector3(feet.x, _feet + _height + _dip, feet.z) + _ahead + turned.x * _side
 	var from := chest + (head - chest) * _clear(chest, head)
 	var want := t.cam_distance + t.cam_pull * _quick
 	var free := want * _clear(from, from + turned.z * want)
