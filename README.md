@@ -35,6 +35,15 @@ Needed once after cloning (`git clone --recursive`):
     cd native && python3 -m venv .venv && .venv/bin/pip install scons
     .venv/bin/scons target=template_debug        # and template_release for an exported game
 
+## Avatar
+
+Made by `tools/make_avatar.py` from MPFB / MakeHuman system assets (CC0, no credit needed): 1.80 m, 53 bones, each garment
+an object of its own. Numbers and clothes are at the top of the script; it writes `assets/avatar/avatar.glb`.
+The downloads are kept in `~/Projects/avatar/packs`; `~/Projects/avatar/blender.sh` is Blender with the numpy it needs.
+
+    ~/Projects/avatar/blender.sh --background --python tools/make_avatar.py
+    godot --path . res://tests/avatar_look.tscn -- <folder>                # pictures of him
+
 ## Next
 
 The body with motion matching, mistakes and falls, events, the city block.
