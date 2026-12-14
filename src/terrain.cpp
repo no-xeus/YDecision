@@ -1,0 +1,244 @@
+#include "terrain.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+using glm::dvec3;
+using glm::vec3;
+
+namespace terrain {
+
+dvec3 direction(int face, double u, double v) {
+    static const dvec3 axes[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    const dvec3 n = axes[face], a(n.y, n.z, n.x), b = glm::cross(n, a);   // a x b = n
+    // The tangent makes patches nearly the same size across a face.
+    const double q = 0.78539816339744830962;
+    return glm::normalize(n + a * std::tan(u * q) + b * std::tan(v * q));
+}
+
+double range(const Body& b, int level) { return DETAIL * b.radius * 1.57079632679 / double(1u << level); }
+
+int max_level(const Body& b) {
+    // Squares of about 40 cm at the finest.
+    return std::max(0, int(std::round(std::log2(b.radius * 1.57079632679 / N / 0.4))));
+}
+
+static uint32_t pack_normal(vec3 n) {   // octahedral
+    n /= std::abs(n.x) + std::abs(n.y) + std::abs(n.z);
+    glm::vec2 e(n.x, n.y);
+    if (n.z < 0) e = (1.0f - glm::abs(glm::vec2(n.y, n.x))) * glm::vec2(n.x >= 0 ? 1 : -1, n.y >= 0 ? 1 : -1);
+    const int x = int(std::round(glm::clamp(e.x, -1.f, 1.f) * 32767)), y = int(std::round(glm::clamp(e.y, -1.f, 1.f) * 32767));
+    return uint32_t(x & 0xffff) | uint32_t(y & 0xffff) << 16;
+}
+
+Mesh build(const Body& b, Key key) {
+    constexpr int B = 2, W = N + 1 + 2 * B;   // a border of two, for normals that agree with the neighbours
+    static thread_local std::array<dvec3, W * W> pos;
+    static thread_local std::array<double, W * W> high;
+    const double total = double(uint64_t(N) << key.level);
+    auto at = [](int i, int j) { return (j + B) * W + i + B; };
+
+    for (int j = -B; j <= N + B; ++j)
+        for (int i = -B; i <= N + B; ++i) {
+            // Whole numbers until the division: a vertex shared by two patches gets exactly the same place in both.
+            const double u = (2 * (double(key.x) * N + i) - total) / total;
+            const double v = (2 * (double(key.y) * N + j) - total) / total;
+            const dvec3 d = direction(key.face, u, v);
+            const double h = b.height(d);
+            high[at(i, j)] = h;
+            pos[at(i, j)] = d * (b.radius + h);
+        }
+    auto normal = [&](int i, int j, int s) {
+        return glm::normalize(glm::cross(pos[at(i + s, j)] - pos[at(i - s, j)], pos[at(i, j + s)] - pos[at(i, j - s)]));
+    };
+
+    Mesh m;
+    m.key = key;
+    m.centre = pos[at(N / 2, N / 2)];
+    m.verts.resize(VERTS);
+    for (int j = 0; j <= N; ++j)
+        for (int i = 0; i <= N; ++i) {
+            // On the parent, a vertex with an odd index is the middle of an edge or of the diagonal.
+            const int a = i & 1, c = j & 1;
+            const dvec3 p = pos[at(i, j)], parent = 0.5 * (pos[at(i - a, j - c)] + pos[at(i + a, j + c)]);
+            Vertex& o = m.verts[j * (N + 1) + i];
+            o.pos = vec3(p - m.centre);
+            o.height = float(high[at(i, j)]);
+            o.morph = vec3(parent - p);
+            o.normal = pack_normal(vec3(normal(i, j, 1)));
+            o.parent_normal = pack_normal(vec3(glm::normalize(normal(i - a, j - c, 2) + normal(i + a, j + c, 2))));
+        }
+    const double drop = 3 * b.radius * 1.57079632679 / total;
+    int k = (N + 1) * (N + 1);
+    for (int side = 0; side < 4; ++side)
+        for (int t = 0; t <= N; ++t) {
+            const int i = side == 0 ? t : side == 1 ? N : side == 2 ? t : 0;
+            const int j = side == 0 ? 0 : side == 1 ? t : side == 2 ? N : t;
+            Vertex o = m.verts[j * (N + 1) + i];
+            o.pos -= vec3(glm::normalize(pos[at(i, j)]) * drop);
+            m.verts[k++] = o;
+        }
+    float reach = 0;
+    for (const Vertex& v : m.verts) reach = std::max({reach, glm::length(v.pos), glm::length(v.pos + v.morph)});
+    m.reach = reach;
+    return m;
+}
+
+std::vector<uint16_t> indices() {
+    std::vector<uint16_t> out;
+    auto tri = [&](int a, int b, int c) { out.insert(out.end(), {uint16_t(a), uint16_t(b), uint16_t(c)}); };
+    for (int j = 0; j < N; ++j)
+        for (int i = 0; i < N; ++i) {
+            const int a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+            tri(a, b, d);
+            tri(a, d, c);
+        }
+    for (int side = 0; side < 4; ++side)
+        for (int t = 0; t < N; ++t) {
+            auto edge = [&](int q) {
+                return side == 0 ? q : side == 1 ? q * (N + 1) + N : side == 2 ? N * (N + 1) + q : q * (N + 1);
+            };
+            const int a = edge(t), b = edge(t + 1), c = (N + 1) * (N + 1) + side * (N + 1) + t, d = c + 1;
+            if (side == 0 || side == 1) {   // facing away from the patch
+                tri(a, c, b);
+                tri(b, c, d);
+            } else {
+                tri(a, b, c);
+                tri(b, d, c);
+            }
+        }
+    return out;
+}
+
+Streamer::Streamer(const World& world, uint32_t slots, int threads) : world_(world) {
+    for (uint32_t i = slots; i-- > 0;) free_.push_back(i);
+    if (threads <= 0) threads = std::max(1, int(std::thread::hardware_concurrency()) - 2);
+    for (int i = 0; i < threads; ++i) threads_.emplace_back([this] { work(); });
+}
+
+Streamer::~Streamer() {
+    {
+        std::lock_guard l(lock_);
+        stop_ = true;
+    }
+    wake_.notify_all();
+    for (auto& t : threads_) t.join();
+}
+
+void Streamer::work() {
+    std::unique_lock l(lock_);
+    for (;;) {
+        wake_.wait(l, [&] { return stop_ || !queue_.empty(); });
+        if (stop_) return;
+        const Key key = queue_.back().key;
+        queue_.pop_back();
+        busy_.insert(key.id());
+        l.unlock();
+        Mesh m = build(world_.bodies[key.body], key);
+        l.lock();
+        done_.push_back(std::move(m));
+    }
+}
+
+bool Streamer::free_some() {
+    if (!free_.empty()) return true;
+    std::vector<std::pair<uint64_t, uint64_t>> old;   // when last used, id
+    for (auto& [id, n] : nodes_)
+        if (n.used + 4 < frame_ && n.key.level > 0) old.push_back({n.used, id});   // the card may still read newer ones
+    const size_t count = std::min<size_t>(old.size(), 256);
+    // Of patches as old as each other the smaller go first, as a patch is always used when its children are.
+    std::partial_sort(old.begin(), old.begin() + count, old.end(), [&](auto& a, auto& b) {
+        return a.first != b.first ? a.first < b.first : (a.second >> 48 & 31) > (b.second >> 48 & 31);
+    });
+    for (size_t i = 0; i < count; ++i) {
+        auto it = nodes_.find(old[i].second);
+        free_.push_back(it->second.slot);
+        nodes_.erase(it);
+    }
+    return !free_.empty();
+}
+
+std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
+    std::vector<std::pair<uint32_t, Mesh>> out;
+    while (out.size() < most) {
+        Mesh m;
+        {
+            std::lock_guard l(lock_);
+            if (done_.empty()) break;
+            m = std::move(done_.front());
+            done_.pop_front();
+            busy_.erase(m.key.id());
+        }
+        if (nodes_.contains(m.key.id()) || !free_some()) continue;
+        const uint32_t slot = free_.back();
+        free_.pop_back();
+        nodes_[m.key.id()] = {m.key, slot, m.centre, m.reach, frame_};
+        out.emplace_back(slot, std::move(m));
+    }
+    return out;
+}
+
+void Streamer::visit(Node& n, const View& view, const dvec3& local, std::vector<Draw>& out) {
+    n.used = frame_;
+    const Body& b = world_.bodies[n.key.body];
+    const dvec3 to = n.centre - local;
+    const double away = glm::length(to), d = std::max(0.0, away - n.reach);
+
+    // Behind the horizon: further than two points above the lowest ground can see each other.
+    const double r = b.radius + b.low, cam = glm::dot(local, local) - r * r, top = b.radius + b.high;
+    if (cam > 0 && d > std::sqrt(cam) + std::sqrt(top * top - r * r)) return;
+    bool seen = true;
+    for (const dvec3& p : view.planes) seen &= glm::dot(p, to) > -n.reach;
+
+    if (n.key.level < max_level(b) && d < range(b, n.key.level)) {
+        Node* child[4];
+        bool all = true;
+        for (int i = 0; i < 4; ++i) {
+            const Key k = n.key.child(i);
+            auto it = nodes_.find(k.id());
+            child[i] = it == nodes_.end() ? nullptr : &it->second;
+            if (child[i]) {
+                child[i]->used = frame_;
+            } else {
+                all = false;
+                // What is in view first, then what the eye misses most. The rest is ready for when one turns round.
+                wishes_.push_back({d / range(b, n.key.level) + n.key.level * 0.02 + (seen ? 0 : 100), k});
+                missing_ += seen;
+            }
+        }
+        if (all) {
+            for (Node* c : child) visit(*c, view, local, out);
+            return;
+        }
+    }
+    if (seen) out.push_back({n.slot, n.key, n.centre});
+}
+
+std::vector<Draw> Streamer::select(const View& view) {
+    ++frame_;
+    missing_ = 0;
+    wishes_.clear();
+    std::vector<Draw> out;
+    for (size_t b = 0; b < world_.bodies.size(); ++b)
+        for (int face = 0; face < 6; ++face) {
+            const Key k{uint8_t(b), uint8_t(face)};
+            auto it = nodes_.find(k.id());
+            if (it != nodes_.end()) {
+                visit(it->second, view, view.pos - world_.bodies[b].pos, out);
+            } else {
+                wishes_.push_back({-1, k});
+                ++missing_;
+            }
+        }
+    std::sort(wishes_.begin(), wishes_.end(), [](auto& a, auto& b) { return a.order > b.order; });
+    {
+        std::lock_guard l(lock_);
+        queue_.clear();   // what was wanted a moment ago and is no longer, is forgotten
+        for (const Wish& w : wishes_)
+            if (!busy_.contains(w.key.id())) queue_.push_back(w);
+    }
+    wake_.notify_all();
+    return out;
+}
+
+}   // namespace terrain

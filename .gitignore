@@ -1,8 +1,3 @@
 .godot/
 build/
-native/.venv/
-*.os
-*.o
-*.so
-.sconsign.dblite
 compile_commands.json

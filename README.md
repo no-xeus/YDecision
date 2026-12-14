@@ -1,61 +1,38 @@
 # YD (working name)
 
-Third-person parkour in a dense city. Godot 4.7, Jolt physics, 120 ticks a second.
-So far: movement, parkour and camera in a greybox block, and a man who runs with recorded motion.
+A planet, its moon and a sun, from space down to the ground without a break. C++20 and Vulkan, no game engine.
+So far: step 1, a camera that flies freely over bare ground. The Godot version is on the branch `main`.
 
-    godot --path .                                                         # play
-    godot --headless --fixed-fps 120 --path . res://tests/run.tscn         # checks
-    godot --path . --disable-vsync res://tests/look.tscn -- <folder>       # pictures and frame rate
+    cmake -B build && cmake --build build -j
+    ./build/yd                          # fly
+    ctest --test-dir build              # checks, no graphics card needed
+    ./build/yd --shots <folder>         # pictures of the six places, no window
+    ./build/yd --descent <folder>       # flies from space to the ground and measures it
 
-WASD run, Shift walk, R restart, F1 tuning, Esc frees the mouse. Gamepads are mapped too.
+Needs clang or gcc, CMake, glslc and SDL3; the other libraries are fetched at the versions in `CMakeLists.txt`.
+`--validate` checks every Vulkan call and needs the package `Vulkan-ValidationLayers`.
 
-- Space: jump, or vault / get onto / climb what is ahead. Held: climb on without hanging, and run along walls.
-- Space again on a wall, or beside one in the air: kick off it.
-- Hanging: A / D along the edge, Space up, Space while pushing away jumps off, Ctrl lets go.
-- Ctrl or C: slide at a run, else crouch. Just before a hard landing: roll. Crouching off an edge: hang from it.
-- In the air, pushing towards an edge catches it.
+Click to look, WASD / Space / Ctrl fly, Q E roll, Shift faster, wheel sets the speed, 1-6 places, F1 figures, F11 full screen,
+Esc frees the mouse, then quits. Speed follows the height above the ground.
 
 ## Where things live
 
-`intent.gd` (what is asked) -> `motor.gd` (where the body is) -> what is drawn. Only the motor moves the body.
+- `src/world`: bodies in metres and doubles, the sun at the origin. `Body::height` is the only source of terrain.
+- `src/terrain`: the ground as six quadtrees of patches, made by worker threads; knows nothing about Vulkan.
+- `src/camera`: flying, and not going through the ground.
+- `src/gpu`: device, window, memory. `src/renderer`: what is drawn, in which order. `shaders/`: how it looks.
 
-- `scripts/player/intent.gd`: wishes and remembered presses. Player, enemies and tests all fill the same thing.
-- `scripts/player/motor.gd`: running, jumping, sliding, stairs.
-- `scripts/player/traversal.gd`: vaults, climbs, hanging, walls, beams. Reads the bare geometry; levels need no markers.
-- `scripts/player/motor_tuning.gd`: every number of the feel. "Save as defaults" under F1 writes `tuning/motor.tres`.
-- `scripts/player/follow_camera.gd`: the camera.
-- `scripts/player/avatar.gd`: the man: asks for the recorded motion that fits, poses for parkour (`POSES`, temporary), clothes on and off.
-- `scripts/greybox.gd`: the block. The comment at the top says where what is.
-- `native/`: `MotionPlayer` in C++: finds the best moment, changes over, stretches steps, keeps planted feet still.
+## Rules that keep it precise
 
-## Building the C++ part
+- Places are `dvec3`. Only differences from the camera become floats, just before they go to the card.
+- Patches keep their vertices relative to their own centre.
+- Depth runs from 1 near to 0 at infinity.
 
-Needed once after cloning (`git clone --recursive`):
+## Sizes
 
-    cd native && python3 -m venv .venv && .venv/bin/pip install scons
-    .venv/bin/scons target=template_debug        # and template_release for an exported game
-
-## Avatar
-
-Made by `tools/make_avatar.py` from MPFB / MakeHuman system assets (CC0, no credit needed): 1.80 m, 53 bones, each garment
-an object of its own. Numbers and clothes are at the top of the script; it writes `assets/avatar/avatar.glb`.
-Needs the MPFB add-on with the system asset pack (both kept in `~/Projects/avatar/packs`) and, on Void, `python3-numpy`.
-
-    blender --background --python tools/make_avatar.py
-    godot --path . res://tests/avatar_look.tscn -- <folder>                # pictures of him
-
-## Motion
-
-`tools/fit_motion.py` fits 100STYLE and CMU recordings to his skeleton and writes `assets/motion/moves.bin`. Clips are chosen at the
-top and bottom of it. Run it again after changing his height or limbs. `moves.bin` has to be named in the export filter.
-
-    python3 tools/fit_motion.py ~/Projects/mocap
-    godot --headless --fixed-fps 120 --path . res://tests/motion_report.tscn     # which recordings are used, sliding feet
-    godot --fixed-fps 60 --path . res://tests/run_look.tscn -- <folder> [name]   # film strips from the side
-    godot --path . res://tests/course_look.tscn -- <folder>                      # the course through the game's camera
-
-How close the search keeps to the way ahead against the pose: `GROUPS` in `native/src/motion_player.cpp`.
+Planet 1000 km radius, moon 250 km at 40 000 km, sun 70 000 km at 15 million km: about a tenth of real distances.
 
 ## Next
 
-Feet and hands on real edges, parkour moves with motion of their own, mistakes and falls, events, the city block.
+2. Gravity, falling things, walking on planet and moon. 3. A box for a ship: fly, land, walk inside while it moves.
+4. Gravity gun. 5. Air, clouds, finer ground, light. 6. The real ship, suit, motion, sound.

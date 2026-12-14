@@ -1,0 +1,69 @@
+cmake_minimum_required(VERSION 3.25)
+project(yd LANGUAGES C CXX)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "" FORCE)
+endif()
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Libraries, all pinned. SDL comes from the system when its headers are installed.
+include(FetchContent)
+set(FETCHCONTENT_QUIET OFF)
+find_package(SDL3 QUIET CONFIG)
+if(NOT SDL3_FOUND)
+  # No SDL3-devel: take the headers of the same release and link the library the system already has.
+  find_library(SDL3_RUNTIME NAMES libSDL3.so.0 REQUIRED)
+  FetchContent_Declare(sdl GIT_REPOSITORY https://github.com/libsdl-org/SDL GIT_TAG release-3.4.22 GIT_SHALLOW ON SOURCE_SUBDIR none)
+  FetchContent_MakeAvailable(sdl)
+  add_library(SDL3::SDL3 UNKNOWN IMPORTED)
+  set_target_properties(SDL3::SDL3 PROPERTIES IMPORTED_LOCATION ${SDL3_RUNTIME}
+    INTERFACE_INCLUDE_DIRECTORIES ${sdl_SOURCE_DIR}/include)
+endif()
+set(VOLK_PULL_IN_VULKAN OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(vkheaders GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers GIT_TAG vulkan-sdk-1.4.363.0 GIT_SHALLOW ON SYSTEM)
+FetchContent_Declare(volk GIT_REPOSITORY https://github.com/zeux/volk GIT_TAG vulkan-sdk-1.4.363.0 GIT_SHALLOW ON SYSTEM SOURCE_SUBDIR none)
+FetchContent_Declare(vma GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator GIT_TAG v3.5.0 GIT_SHALLOW ON SYSTEM SOURCE_SUBDIR none)
+FetchContent_Declare(glm GIT_REPOSITORY https://github.com/g-truc/glm GIT_TAG 1.0.3 GIT_SHALLOW ON SYSTEM)
+FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui GIT_TAG v1.93.1 GIT_SHALLOW ON SYSTEM SOURCE_SUBDIR none)
+FetchContent_MakeAvailable(vkheaders volk vma glm imgui)
+
+add_library(thirdparty STATIC
+  ${volk_SOURCE_DIR}/volk.c src/vma.cpp
+  ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp
+  ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+  ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
+target_include_directories(thirdparty SYSTEM PUBLIC
+  ${volk_SOURCE_DIR} ${vma_SOURCE_DIR}/include ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+target_compile_definitions(thirdparty PUBLIC VK_NO_PROTOTYPES IMGUI_IMPL_VULKAN_USE_VOLK GLM_FORCE_DEPTH_ZERO_TO_ONE)
+target_link_libraries(thirdparty PUBLIC Vulkan::Headers SDL3::SDL3 glm::glm ${CMAKE_DL_LIBS})
+
+# Shaders become C arrays inside the program.
+find_program(GLSLC glslc REQUIRED)
+set(SPV)
+foreach(s terrain.vert terrain.frag fullscreen.vert sky.frag post.frag)
+  set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
+  add_custom_command(OUTPUT ${out}
+    COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${out} ${CMAKE_SOURCE_DIR}/shaders/${s}
+    DEPENDS shaders/${s} shaders/common.glsl VERBATIM)
+  list(APPEND SPV ${out})
+endforeach()
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/spv)
+
+find_package(Threads REQUIRED)
+# The world knows nothing about the graphics card, so it can be tested alone.
+add_library(world STATIC src/world.cpp src/terrain.cpp src/camera.cpp)
+target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
+target_link_libraries(world PUBLIC glm::glm Threads::Threads)
+
+add_executable(yd src/main.cpp src/gpu.cpp src/renderer.cpp ${SPV})
+target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
+target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_link_libraries(yd PRIVATE world thirdparty)
+
+enable_testing()
+add_executable(world_test tests/world_test.cpp)
+target_include_directories(world_test PRIVATE src)
+target_link_libraries(world_test PRIVATE world)
+add_test(NAME world COMMAND world_test)

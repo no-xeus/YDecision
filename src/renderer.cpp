@@ -1,0 +1,292 @@
+#include "renderer.h"
+#include <cstring>
+#include <stdexcept>
+
+using glm::dvec3;
+using glm::vec3;
+using glm::vec4;
+
+static const uint32_t TERRAIN_VERT[] =
+#include "terrain.vert.inc"
+    ;
+static const uint32_t TERRAIN_FRAG[] =
+#include "terrain.frag.inc"
+    ;
+static const uint32_t FULL_VERT[] =
+#include "fullscreen.vert.inc"
+    ;
+static const uint32_t SKY_FRAG[] =
+#include "sky.frag.inc"
+    ;
+static const uint32_t POST_FRAG[] =
+#include "post.frag.inc"
+    ;
+
+// Both as in shaders/common.glsl.
+struct Patch {
+    vec3 offset;
+    float morph_from;
+    vec3 centre;
+    float morph_to;
+    vec3 grain;
+    uint32_t kind;
+    vec3 sun;
+    float radius;
+};
+static_assert(sizeof(Patch) == 64);
+struct Push {
+    glm::mat4 clip;
+    VkDeviceAddress vertices, patches;
+    vec4 right, up, back, sun;
+    float exposure;
+};
+static_assert(offsetof(Push, exposure) == 144);
+constexpr VkShaderStageFlags STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
+
+Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS) {
+    const auto idx = terrain::indices();
+    index_count_ = uint32_t(idx.size());
+    vertices_ = gpu.make_buffer(PATCH_BYTES * terrain::SLOTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false);
+    index_ = gpu.make_buffer(idx.size() * 2, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true);
+    memcpy(index_.mapped, idx.data(), idx.size() * 2);
+    for (int i = 0; i < Gpu::FRAMES; ++i) {
+        staging_[i] = gpu.make_buffer(PATCH_BYTES * UPLOADS, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+        patches_[i] = gpu.make_buffer(sizeof(Patch) * terrain::SLOTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+    }
+
+    VkDescriptorSetLayoutBinding bind{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+    VkDescriptorSetLayoutCreateInfo lci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 1, &bind};
+    VK(vkCreateDescriptorSetLayout(gpu.device, &lci, nullptr, &set_layout_));
+    VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+    VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 1, 1, &ps};
+    VK(vkCreateDescriptorPool(gpu.device, &pci, nullptr, &pool_));
+    VkDescriptorSetAllocateInfo dai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, pool_, 1, &set_layout_};
+    VK(vkAllocateDescriptorSets(gpu.device, &dai, &set_));
+    VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    VK(vkCreateSampler(gpu.device, &sci, nullptr, &sampler_));
+    VkPushConstantRange range{STAGES, 0, sizeof(Push)};
+    VkPipelineLayoutCreateInfo plci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 1, &set_layout_, 1, &range};
+    VK(vkCreatePipelineLayout(gpu.device, &plci, nullptr, &layout_));
+
+    terrain_vert_ = gpu.shader(TERRAIN_VERT);
+    terrain_frag_ = gpu.shader(TERRAIN_FRAG);
+    full_vert_ = gpu.shader(FULL_VERT);
+    sky_frag_ = gpu.shader(SKY_FRAG);
+    post_frag_ = gpu.shader(POST_FRAG);
+    terrain_pipe_ = pipeline(terrain_vert_, terrain_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
+    sky_pipe_ = pipeline(full_vert_, sky_frag_, HDR, true, VK_COMPARE_OP_GREATER_OR_EQUAL, false);
+}
+
+Renderer::~Renderer() {
+    vkDeviceWaitIdle(gpu_.device);
+    for (VkPipeline p : {terrain_pipe_, sky_pipe_, post_pipe_}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkShaderModule m : {terrain_vert_, terrain_frag_, full_vert_, sky_frag_, post_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
+    vkDestroyPipelineLayout(gpu_.device, layout_, nullptr);
+    vkDestroySampler(gpu_.device, sampler_, nullptr);
+    vkDestroyDescriptorPool(gpu_.device, pool_, nullptr);
+    vkDestroyDescriptorSetLayout(gpu_.device, set_layout_, nullptr);
+    for (Image* i : {&color_, &resolved_, &depth_}) gpu_.drop(*i);
+    for (Buffer& b : staging_) gpu_.drop(b);
+    for (Buffer& b : patches_) gpu_.drop(b);
+    gpu_.drop(vertices_);
+    gpu_.drop(index_);
+}
+
+VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write) {
+    VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, vert, "main", nullptr},
+                                             {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, frag, "main", nullptr}};
+    VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, nullptr, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_FALSE};
+    VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, nullptr, 0, 1, nullptr, 1, nullptr};
+    VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    rs.polygonMode = VK_POLYGON_MODE_FILL;
+    rs.cullMode = write ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
+    rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rs.lineWidth = 1;
+    VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    ms.rasterizationSamples = scene ? SAMPLES : VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    ds.depthTestEnable = scene;
+    ds.depthWriteEnable = write;
+    ds.depthCompareOp = depth;
+    VkPipelineColorBlendAttachmentState at{};
+    at.colorWriteMask = 15;
+    VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    cb.attachmentCount = 1;
+    cb.pAttachments = &at;
+    const VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dy{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, nullptr, 0, 2, dyn};
+    VkPipelineRenderingCreateInfo rc{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+    rc.colorAttachmentCount = 1;
+    rc.pColorAttachmentFormats = &color;
+    rc.depthAttachmentFormat = scene ? DEPTH : VK_FORMAT_UNDEFINED;
+    VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &rc};
+    ci.stageCount = 2;
+    ci.pStages = st;
+    ci.pVertexInputState = &vi;
+    ci.pInputAssemblyState = &ia;
+    ci.pViewportState = &vp;
+    ci.pRasterizationState = &rs;
+    ci.pMultisampleState = &ms;
+    ci.pDepthStencilState = &ds;
+    ci.pColorBlendState = &cb;
+    ci.pDynamicState = &dy;
+    ci.layout = layout_;
+    VkPipeline p;
+    VK(vkCreateGraphicsPipelines(gpu_.device, VK_NULL_HANDLE, 1, &ci, nullptr, &p));
+    return p;
+}
+
+void Renderer::resize() {
+    vkDeviceWaitIdle(gpu_.device);
+    for (Image* i : {&color_, &resolved_, &depth_}) gpu_.drop(*i);
+    color_ = gpu_.make_image(HDR, gpu_.size, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, SAMPLES, VK_IMAGE_ASPECT_COLOR_BIT);
+    depth_ = gpu_.make_image(DEPTH, gpu_.size, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, SAMPLES, VK_IMAGE_ASPECT_DEPTH_BIT);
+    resolved_ = gpu_.make_image(HDR, gpu_.size, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+    VkDescriptorImageInfo ii{sampler_, resolved_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, 0, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &ii, nullptr, nullptr};
+    vkUpdateDescriptorSets(gpu_.device, 1, &w, 0, nullptr);
+    if (post_format_ != gpu_.format) {
+        if (post_pipe_) vkDestroyPipeline(gpu_.device, post_pipe_, nullptr);
+        post_pipe_ = pipeline(full_vert_, post_frag_, gpu_.format, false, VK_COMPARE_OP_ALWAYS, false);
+        post_format_ = gpu_.format;
+    }
+    generation_ = gpu_.generation;
+}
+
+VkCommandBuffer Renderer::start(const Camera& cam) {
+    VkCommandBuffer cmd = gpu_.begin();
+    if (!cmd) return cmd;
+    if (generation_ != gpu_.generation) resize();
+    const int f = gpu_.frame;
+
+    // New patches.
+    const auto fresh = streamer_.collect(UPLOADS);
+    stats.uploaded = fresh.size();
+    if (!fresh.empty()) {
+        std::vector<VkBufferCopy> copies;
+        for (size_t i = 0; i < fresh.size(); ++i) {
+            memcpy(static_cast<char*>(staging_[f].mapped) + i * PATCH_BYTES, fresh[i].second.verts.data(), PATCH_BYTES);
+            copies.push_back({i * PATCH_BYTES, fresh[i].first * PATCH_BYTES, PATCH_BYTES});
+        }
+        vkCmdCopyBuffer(cmd, staging_[f].buffer, vertices_.buffer, uint32_t(copies.size()), copies.data());
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                            VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT};
+        VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        d.memoryBarrierCount = 1;
+        d.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cmd, &d);
+    }
+
+    // The camera sits at zero; only directions and differences reach the card, so floats are enough.
+    const double ty = std::tan(cam.fov / 2), tx = ty * gpu_.size.width / gpu_.size.height;
+    const dvec3 right = cam.rot * dvec3(1, 0, 0), up = cam.rot * dvec3(0, 1, 0), back = cam.rot * dvec3(0, 0, 1);
+    terrain::View view;
+    view.pos = cam.pos;
+    view.planes[0] = glm::normalize(right - back * tx);
+    view.planes[1] = glm::normalize(-right - back * tx);
+    view.planes[2] = glm::normalize(up - back * ty);
+    view.planes[3] = glm::normalize(-up - back * ty);
+
+    const auto draws = streamer_.select(view);
+    stats.patches = draws.size();
+    stats.missing = streamer_.missing();
+    stats.resident = streamer_.resident();
+    Patch* out = static_cast<Patch*>(patches_[f].mapped);
+    for (size_t i = 0; i < draws.size(); ++i) {
+        const terrain::Draw& d = draws[i];
+        const Body& b = world_.bodies[d.key.body];
+        Patch p;
+        p.offset = vec3(d.centre - (cam.pos - b.pos));
+        p.centre = vec3(d.centre);
+        p.grain = vec3(d.centre - glm::floor(d.centre / 1024.0) * 1024.0);
+        const double to = d.key.level ? terrain::range(b, d.key.level - 1) : 1e30;
+        p.morph_to = float(to);
+        p.morph_from = float(to * terrain::MORPH_FROM);
+        p.kind = b.kind == Kind::Moon;
+        p.sun = vec3(glm::normalize(-b.pos));
+        p.radius = float(b.radius);
+        out[i] = p;
+    }
+
+    // Depth runs from 1 at 10 cm to 0 at infinity, which keeps floats precise from a boot to a moon.
+    const double near = 0.1;
+    Push push{};
+    for (int i = 0; i < 3; ++i)
+        push.clip[i] = vec4(right[i] / tx, -up[i] / ty, 0, -back[i]);
+    push.clip[3] = vec4(0, 0, near, 0);
+    push.vertices = vertices_.address;
+    push.patches = patches_[f].address;
+    push.right = vec4(vec3(right), tx);
+    push.up = vec4(vec3(up), ty);
+    push.back = vec4(vec3(back), gpu_.size.height);
+    const double sun = glm::length(cam.pos);
+    push.sun = vec4(vec3(-cam.pos / sun), std::asin(std::min(world_.sun_radius / sun, 1.0)));
+    push.exposure = exposure;
+    vkCmdPushConstants(cmd, layout_, STAGES, 0, sizeof push, &push);
+
+    const VkPipelineStageFlags2 COLOR = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    const VkPipelineStageFlags2 Z = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    const VkAccessFlags2 CW = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+    const VkAccessFlags2 ZW = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    const VkImageLayout ATTACH = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL, NEW = VK_IMAGE_LAYOUT_UNDEFINED;
+    gpu_.barrier(cmd, color_.image, NEW, ATTACH, COLOR, CW, COLOR, CW);
+    gpu_.barrier(cmd, resolved_.image, NEW, ATTACH, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | COLOR, CW, COLOR, CW);
+    gpu_.barrier(cmd, depth_.image, NEW, ATTACH, Z, ZW, Z, ZW, VK_IMAGE_ASPECT_DEPTH_BIT);
+
+    VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    ca.imageView = color_.view;
+    ca.imageLayout = ATTACH;
+    ca.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+    ca.resolveImageView = resolved_.view;
+    ca.resolveImageLayout = ATTACH;
+    ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    ca.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    da.imageView = depth_.view;
+    da.imageLayout = ATTACH;
+    da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;   // clears to 0, infinitely far
+    VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+    ri.renderArea = {{0, 0}, gpu_.size};
+    ri.layerCount = 1;
+    ri.colorAttachmentCount = 1;
+    ri.pColorAttachments = &ca;
+    ri.pDepthAttachment = &da;
+    const VkViewport vp{0, 0, float(gpu_.size.width), float(gpu_.size.height), 0, 1};
+    const VkRect2D sc{{0, 0}, gpu_.size};
+    vkCmdSetViewport(cmd, 0, 1, &vp);
+    vkCmdSetScissor(cmd, 0, 1, &sc);
+    vkCmdBeginRendering(cmd, &ri);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, terrain_pipe_);
+    vkCmdBindIndexBuffer(cmd, index_.buffer, 0, VK_INDEX_TYPE_UINT16);
+    for (uint32_t i = 0; i < draws.size(); ++i)
+        vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sky_pipe_);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdEndRendering(cmd);
+
+    gpu_.barrier(cmd, resolved_.image, ATTACH, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, COLOR, CW, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                 VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    gpu_.barrier(cmd, gpu_.target(), NEW, ATTACH, COLOR, 0, COLOR, CW);
+    VkRenderingAttachmentInfo ta{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    ta.imageView = gpu_.target_view();
+    ta.imageLayout = ATTACH;
+    ta.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    ta.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    ri.pColorAttachments = &ta;
+    ri.pDepthAttachment = nullptr;
+    vkCmdBeginRendering(cmd, &ri);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, post_pipe_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    return cmd;
+}
+
+void Renderer::finish(VkCommandBuffer cmd) {
+    vkCmdEndRendering(cmd);
+    gpu_.barrier(cmd, gpu_.target(), VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL, gpu_.final_layout(), VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
+    gpu_.end();
+}
