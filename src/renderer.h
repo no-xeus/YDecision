@@ -2,7 +2,14 @@
 // Draws the world as a camera sees it: ground, then sky, then the curve from light to screen colours.
 #include "camera.h"
 #include "gpu.h"
+#include "sim.h"
 #include "terrain.h"
+
+struct Scene {
+    Camera cam;
+    std::vector<Thing> things;
+    const Person* person = nullptr;   // only throws a shadow so far
+};
 
 class Renderer {
 public:
@@ -10,8 +17,8 @@ public:
     ~Renderer();
 
     // Draws one frame; `overlay` records on top of the finished picture. False when there was nothing to draw to.
-    template <class F> bool draw(const Camera& cam, F&& overlay) {
-        VkCommandBuffer cmd = start(cam);
+    template <class F> bool draw(const Scene& scene, F&& overlay) {
+        VkCommandBuffer cmd = start(scene);
         if (!cmd) return false;
         overlay(cmd);
         finish(cmd);
@@ -24,7 +31,12 @@ public:
     } stats;
 
 private:
-    VkCommandBuffer start(const Camera& cam);
+    VkCommandBuffer start(const Scene& scene);
+    struct Shown {
+        std::vector<uint32_t> kinds;   // as they lie in the buffer
+        uint32_t shades;
+    };
+    Shown put_things(const Scene& scene, void* out) const;
     void finish(VkCommandBuffer cmd);
     void resize();
     VkPipeline pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write);
@@ -37,7 +49,7 @@ private:
     const World& world_;
     terrain::Streamer streamer_;
     Buffer vertices_, index_;
-    Buffer staging_[Gpu::FRAMES], patches_[Gpu::FRAMES];
+    Buffer staging_[Gpu::FRAMES], patches_[Gpu::FRAMES], things_[Gpu::FRAMES];
     uint32_t index_count_ = 0;
     Image color_, resolved_, depth_;
     uint32_t generation_ = UINT32_MAX;
@@ -47,6 +59,6 @@ private:
     VkDescriptorSet set_;
     VkSampler sampler_;
     VkPipelineLayout layout_;
-    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, sky_frag_, post_frag_;
-    VkPipeline terrain_pipe_, sky_pipe_, post_pipe_ = VK_NULL_HANDLE;
+    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, sky_frag_, post_frag_, thing_vert_, thing_frag_;
+    VkPipeline terrain_pipe_, thing_pipe_, sky_pipe_, post_pipe_ = VK_NULL_HANDLE;
 };

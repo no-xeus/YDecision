@@ -18,6 +18,16 @@ struct Patch {
     vec3 sun;            // direction
     float radius;
 };
+struct Thing {
+    vec3 pos;            // from the camera
+    uint kind;           // 0 box, 1 ball, 2 the person: a capsule, only for its shadow
+    vec4 rot;
+    vec3 half_size;
+    float reach;         // radius of a sphere around it
+    vec3 color;
+    float seed;
+};
+layout(buffer_reference, scalar) readonly buffer Things { Thing t[]; };
 layout(buffer_reference, scalar) readonly buffer Vertices { Vertex v[]; };
 layout(buffer_reference, scalar) readonly buffer Patches { Patch p[]; };
 
@@ -28,6 +38,9 @@ layout(push_constant, scalar) uniform Push {
     vec4 right, up, back;   // camera axes; w: tangent of half the width, of half the height, pixels high
     vec4 sun;            // direction from the camera; w: angular radius
     float exposure;
+    uint shades;         // how many of the things, the nearest, throw shadows
+    Things things;
+    vec4 ground;         // up at the camera; w: 1 where the sun shines, 0 behind the body
 } pc;
 
 uint hash(ivec3 p) {

@@ -8,12 +8,26 @@ using glm::vec3;
 
 namespace terrain {
 
+static const dvec3 AXES[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+static const double QUARTER = 0.78539816339744830962;
+
 dvec3 direction(int face, double u, double v) {
-    static const dvec3 axes[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-    const dvec3 n = axes[face], a(n.y, n.z, n.x), b = glm::cross(n, a);   // a x b = n
+    const dvec3 n = AXES[face], a(n.y, n.z, n.x), b = glm::cross(n, a);   // a x b = n
     // The tangent makes patches nearly the same size across a face.
-    const double q = 0.78539816339744830962;
-    return glm::normalize(n + a * std::tan(u * q) + b * std::tan(v * q));
+    return glm::normalize(n + a * std::tan(u * QUARTER) + b * std::tan(v * QUARTER));
+}
+
+Key under(int body, const dvec3& dir, int level) {
+    int face = 0;
+    for (int f = 1; f < 6; ++f)
+        if (glm::dot(AXES[f], dir) > glm::dot(AXES[face], dir)) face = f;
+    const dvec3 n = AXES[face], a(n.y, n.z, n.x), b = glm::cross(n, a);
+    const double depth = glm::dot(n, dir), count = double(1u << level);
+    auto cell = [&](const dvec3& axis) {
+        const double u = std::atan(glm::dot(axis, dir) / depth) / QUARTER;
+        return uint32_t(std::clamp((u + 1) * 0.5 * count, 0.0, count - 1));
+    };
+    return {uint8_t(body), uint8_t(face), uint8_t(level), cell(a), cell(b)};
 }
 
 double range(const Body& b, int level) { return DETAIL * b.radius * 1.57079632679 / double(1u << level); }

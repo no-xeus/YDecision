@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 
@@ -11,6 +12,12 @@ static const uint32_t TERRAIN_VERT[] =
     ;
 static const uint32_t TERRAIN_FRAG[] =
 #include "terrain.frag.inc"
+    ;
+static const uint32_t THING_VERT[] =
+#include "thing.vert.inc"
+    ;
+static const uint32_t THING_FRAG[] =
+#include "thing.frag.inc"
     ;
 static const uint32_t FULL_VERT[] =
 #include "fullscreen.vert.inc"
@@ -34,13 +41,26 @@ struct Patch {
     float radius;
 };
 static_assert(sizeof(Patch) == 64);
+struct ThingData {
+    vec3 pos;
+    uint32_t kind;
+    vec4 rot;
+    vec3 half;
+    float reach;
+    vec3 color;
+    float seed;
+};
+static_assert(sizeof(ThingData) == 64);
 struct Push {
     glm::mat4 clip;
     VkDeviceAddress vertices, patches;
     vec4 right, up, back, sun;
     float exposure;
+    uint32_t shades;
+    VkDeviceAddress things;
+    vec4 ground;
 };
-static_assert(offsetof(Push, exposure) == 144);
+static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 && sizeof(Push) == 176);
 constexpr VkShaderStageFlags STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
 
@@ -53,6 +73,7 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     for (int i = 0; i < Gpu::FRAMES; ++i) {
         staging_[i] = gpu.make_buffer(PATCH_BYTES * UPLOADS, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
         patches_[i] = gpu.make_buffer(sizeof(Patch) * terrain::SLOTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+        things_[i] = gpu.make_buffer(sizeof(ThingData) * (Sim::MOST + 1), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
     }
 
     VkDescriptorSetLayoutBinding bind{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
@@ -74,14 +95,17 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     full_vert_ = gpu.shader(FULL_VERT);
     sky_frag_ = gpu.shader(SKY_FRAG);
     post_frag_ = gpu.shader(POST_FRAG);
+    thing_vert_ = gpu.shader(THING_VERT);
+    thing_frag_ = gpu.shader(THING_FRAG);
+    thing_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
     terrain_pipe_ = pipeline(terrain_vert_, terrain_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
     sky_pipe_ = pipeline(full_vert_, sky_frag_, HDR, true, VK_COMPARE_OP_GREATER_OR_EQUAL, false);
 }
 
 Renderer::~Renderer() {
     vkDeviceWaitIdle(gpu_.device);
-    for (VkPipeline p : {terrain_pipe_, sky_pipe_, post_pipe_}) vkDestroyPipeline(gpu_.device, p, nullptr);
-    for (VkShaderModule m : {terrain_vert_, terrain_frag_, full_vert_, sky_frag_, post_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
+    for (VkPipeline p : {terrain_pipe_, thing_pipe_, sky_pipe_, post_pipe_}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkShaderModule m : {terrain_vert_, terrain_frag_, full_vert_, sky_frag_, post_frag_, thing_vert_, thing_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
     vkDestroyPipelineLayout(gpu_.device, layout_, nullptr);
     vkDestroySampler(gpu_.device, sampler_, nullptr);
     vkDestroyDescriptorPool(gpu_.device, pool_, nullptr);
@@ -89,6 +113,7 @@ Renderer::~Renderer() {
     for (Image* i : {&color_, &resolved_, &depth_}) gpu_.drop(*i);
     for (Buffer& b : staging_) gpu_.drop(b);
     for (Buffer& b : patches_) gpu_.drop(b);
+    for (Buffer& b : things_) gpu_.drop(b);
     gpu_.drop(vertices_);
     gpu_.drop(index_);
 }
@@ -155,7 +180,36 @@ void Renderer::resize() {
     generation_ = gpu_.generation;
 }
 
-VkCommandBuffer Renderer::start(const Camera& cam) {
+// Nearest first: those throw shadows. The person comes before all and is not drawn itself.
+Renderer::Shown Renderer::put_things(const Scene& scene, void* to) const {
+    constexpr size_t SHADES = 64;
+    auto* out = static_cast<ThingData*>(to);
+    Shown shown;
+    auto put = [&](const ThingData& d) {
+        out[shown.kinds.size()] = d;
+        shown.kinds.push_back(d.kind);
+    };
+    auto far = [&](const dvec3& p) { return glm::length(p - scene.cam.pos); };
+    if (scene.person) {
+        const Person& p = *scene.person;
+        const glm::dquat stand(dvec3(0, 1, 0), p.up);
+        put({vec3(p.feet + p.up * (Sim::TALL / 2) - scene.cam.pos), 2, vec4(stand.x, stand.y, stand.z, stand.w),
+                    vec3(Sim::WIDE, Sim::TALL / 2, Sim::WIDE), float(Sim::TALL / 2), vec3(0), 0});
+    }
+    std::vector<std::pair<double, const Thing*>> order;
+    for (const Thing& t : scene.things)
+        if (const double d = far(t.pos); d < 20e3) order.push_back({d, &t});
+    std::sort(order.begin(), order.end());
+    for (auto& [d, t] : order) {
+        const float reach = t->kind == Thing::Ball ? t->half.x : glm::length(t->half);
+        put({vec3(t->pos - scene.cam.pos), t->kind, vec4(t->rot.x, t->rot.y, t->rot.z, t->rot.w), t->half, reach, t->color, float(t->id)});
+    }
+    shown.shades = uint32_t(std::min(shown.kinds.size(), SHADES));
+    return shown;
+}
+
+VkCommandBuffer Renderer::start(const Scene& scene) {
+    const Camera& cam = scene.cam;
     VkCommandBuffer cmd = gpu_.begin();
     if (!cmd) return cmd;
     if (generation_ != gpu_.generation) resize();
@@ -224,6 +278,15 @@ VkCommandBuffer Renderer::start(const Camera& cam) {
     const double sun = glm::length(cam.pos);
     push.sun = vec4(vec3(-cam.pos / sun), std::asin(std::min(world_.sun_radius / sun, 1.0)));
     push.exposure = exposure;
+    const Shown shown = put_things(scene, things_[f].mapped);
+    push.shades = shown.shades;
+    push.things = things_[f].address;
+    const Body& near_body = world_.nearest(cam.pos);
+    const dvec3 ground_up = glm::normalize(cam.pos - near_body.pos);
+    // Behind the body's edge the sun is gone; the edge lies lower the higher one is.
+    const double edge = -std::sqrt(std::max(0.0, 1 - std::pow(near_body.radius / glm::length(cam.pos - near_body.pos), 2)));
+    const double rise = glm::dot(ground_up, -cam.pos / sun);
+    push.ground = vec4(vec3(ground_up), glm::smoothstep(edge - 0.02, edge + 0.03, rise));
     vkCmdPushConstants(cmd, layout_, STAGES, 0, sizeof push, &push);
 
     const VkPipelineStageFlags2 COLOR = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -263,6 +326,10 @@ VkCommandBuffer Renderer::start(const Camera& cam) {
     vkCmdBindIndexBuffer(cmd, index_.buffer, 0, VK_INDEX_TYPE_UINT16);
     for (uint32_t i = 0; i < draws.size(); ++i)
         vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i);
+    // Boxes are 6 squares and balls many, so each gets a call of its own.
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, thing_pipe_);
+    for (uint32_t i = 0; i < shown.kinds.size(); ++i)
+        if (shown.kinds[i] != 2) vkCmdDraw(cmd, shown.kinds[i] == 0 ? 6 * 6 : 48 * 24 * 6, 1, 0, i);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sky_pipe_);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdEndRendering(cmd);

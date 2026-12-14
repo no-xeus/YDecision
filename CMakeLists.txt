@@ -27,7 +27,15 @@ FetchContent_Declare(volk GIT_REPOSITORY https://github.com/zeux/volk GIT_TAG vu
 FetchContent_Declare(vma GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator GIT_TAG v3.5.0 GIT_SHALLOW ON SYSTEM SOURCE_SUBDIR none)
 FetchContent_Declare(glm GIT_REPOSITORY https://github.com/g-truc/glm GIT_TAG 1.0.3 GIT_SHALLOW ON SYSTEM)
 FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui GIT_TAG v1.93.1 GIT_SHALLOW ON SYSTEM SOURCE_SUBDIR none)
-FetchContent_MakeAvailable(vkheaders volk vma glm imgui)
+FetchContent_Declare(jolt GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics GIT_TAG v5.7.0 GIT_SHALLOW ON SYSTEM SOURCE_SUBDIR Build)
+set(DOUBLE_PRECISION ON CACHE BOOL "" FORCE)   # places in doubles
+set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
+set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+foreach(o ENABLE_ALL_WARNINGS ENABLE_INSTALL ENABLE_OBJECT_STREAM DEBUG_RENDERER_IN_DEBUG_AND_RELEASE PROFILER_IN_DEBUG_AND_RELEASE
+    JPH_USE_VK JPH_USE_DX12 JPH_USE_MTL JPH_USE_CPU_COMPUTE)
+  set(${o} OFF CACHE BOOL "" FORCE)
+endforeach()
+FetchContent_MakeAvailable(vkheaders volk vma glm imgui jolt)
 
 add_library(thirdparty STATIC
   ${volk_SOURCE_DIR}/volk.c src/vma.cpp
@@ -42,11 +50,11 @@ target_link_libraries(thirdparty PUBLIC Vulkan::Headers SDL3::SDL3 glm::glm ${CM
 # Shaders become C arrays inside the program.
 find_program(GLSLC glslc REQUIRED)
 set(SPV)
-foreach(s terrain.vert terrain.frag fullscreen.vert sky.frag post.frag)
+foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.frag post.frag)
   set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
   add_custom_command(OUTPUT ${out}
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${out} ${CMAKE_SOURCE_DIR}/shaders/${s}
-    DEPENDS shaders/${s} shaders/common.glsl VERBATIM)
+    DEPENDS shaders/${s} shaders/common.glsl shaders/light.glsl VERBATIM)
   list(APPEND SPV ${out})
 endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/spv)
@@ -57,13 +65,19 @@ add_library(world STATIC src/world.cpp src/terrain.cpp src/camera.cpp)
 target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
 
+add_library(sim STATIC src/sim.cpp)
+target_compile_options(sim PRIVATE -Wall -Wextra)
+target_link_libraries(sim PUBLIC world PRIVATE Jolt)
+
 add_executable(yd src/main.cpp src/gpu.cpp src/renderer.cpp ${SPV})
 target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
 target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-target_link_libraries(yd PRIVATE world thirdparty)
+target_link_libraries(yd PRIVATE sim thirdparty)
 
 enable_testing()
-add_executable(world_test tests/world_test.cpp)
-target_include_directories(world_test PRIVATE src)
-target_link_libraries(world_test PRIVATE world)
-add_test(NAME world COMMAND world_test)
+foreach(t world sim)
+  add_executable(${t}_test tests/${t}_test.cpp)
+  target_include_directories(${t}_test PRIVATE src)
+  target_link_libraries(${t}_test PRIVATE sim)
+  add_test(NAME ${t} COMMAND ${t}_test)
+endforeach()

@@ -1,6 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
+#include "light.glsl"
 
 layout(location = 0) in vec3 from_camera;
 layout(location = 1) in vec3 from_centre;
@@ -76,5 +77,8 @@ void main() {
     light *= smoothstep(-0.02, 0.03, dot(up, p.sun));
     // Little comes from the sky without air: light thrown back by the ground around, and stars.
     float around = 0.06 * max(dot(up, p.sun), 0) * (0.5 + 0.5 * slope) + 0.0006;
+    vec2 open = past_things(from_camera, up, p.sun, pixel, -1);
+    light *= open.x;
+    around *= open.y;
     color = vec4(albedo * (light * vec3(1.0, 0.96, 0.90) + around), 1);
 }

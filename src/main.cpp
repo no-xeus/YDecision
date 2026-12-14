@@ -36,6 +36,23 @@ static dvec3 peak(const Body& b, const dvec3& around, double spread) {
     }
     return best;
 }
+// The most level ground within `spread` metres, for standing and piling things up.
+static dvec3 level(const Body& b, const dvec3& around, double spread) {
+    const dvec3 a = glm::normalize(glm::cross(around, dvec3(0.3, 1, 0.2))), c = glm::cross(around, a);
+    dvec3 best = around;
+    double least = 1e30;
+    for (int i = 0; i < 1500; ++i) {
+        const double r = spread / b.radius * std::sqrt(i / 1500.0), t = i * 2.39996323;
+        const dvec3 d = glm::normalize(around + (a * std::cos(t) + c * std::sin(t)) * r);
+        double lo = 1e30, hi = -1e30;
+        for (int k = 0; k < 9; ++k) {
+            const double h = b.height(glm::normalize(d + (a * double(k % 3 - 1) + c * double(k / 3 - 1)) * (7 / b.radius)));
+            lo = std::min(lo, h), hi = std::max(hi, h);
+        }
+        if (hi - lo < least) least = hi - lo, best = d;
+    }
+    return best;
+}
 // Looks at a peak from `away` metres off, where the sun is to one side and the ground lowest.
 static Camera before(const Body& b, const dvec3& top, double away, double above, double down) {
     const dvec3 sun = glm::normalize(-b.pos), side = glm::normalize(glm::cross(top, sun)), front = glm::cross(side, top);
@@ -46,6 +63,7 @@ static Camera before(const Body& b, const dvec3& top, double away, double above,
         const dvec3 d = glm::normalize(top + (front * std::cos(t) + side * std::sin(t)) * (away / b.radius));
         if (b.height(d) < lowest) lowest = b.height(d), best = d;
     }
+    if (above < 10) best = level(b, best, 2000);
     return camera_at(b, best, above, top - best, down);
 }
 static std::vector<Place> places(const World& w) {
@@ -66,8 +84,45 @@ static std::vector<Place> places(const World& w) {
     out.push_back({"moon from space", c});
     out.back().cam.pos = m.pos + glm::normalize(msun + glm::cross(msun, north) * 0.9) * 8.0e5;
     out.back().cam.look_along(m.pos - out.back().cam.pos, north);
-    out.push_back({"moon, standing, planet in the sky", camera_at(m, msite, 1.7, facing, -0.12)});
+    out.push_back({"moon, standing, planet in the sky", camera_at(m, level(m, msite, 2000), 1.7, facing, -0.12)});
     return out;
+}
+
+static glm::vec3 paint(uint32_t i) {
+    static const glm::vec3 c[] = {{0.45f, 0.30f, 0.13f}, {0.10f, 0.22f, 0.36f}, {0.50f, 0.12f, 0.06f}, {0.34f, 0.36f, 0.36f}, {0.12f, 0.28f, 0.16f}, {0.62f, 0.46f, 0.08f}};
+    return c[i % std::size(c)];
+}
+// A pyramid of crates on the ground `ahead` metres before a camera, with a few balls on top.
+static void pile(Sim& sim, const World& w, const Camera& c, double ahead) {
+    const Body& b = w.nearest(c.pos);
+    const dvec3 up = glm::normalize(c.pos - b.pos);
+    dvec3 front = c.forward() - up * glm::dot(c.forward(), up);
+    front = glm::length(front) > 1e-3 ? glm::normalize(front) : glm::normalize(glm::cross(up, dvec3(0.3, 1, 0.2)));
+    const dvec3 right = glm::cross(front, up), mid = c.pos + front * ahead;
+    const glm::dquat rot = glm::normalize(glm::quat_cast(glm::dmat3(right, up, -front)));
+    auto ground = [&](const dvec3& p) { return glm::normalize(p - b.pos); };
+    double high = -1e30;
+    for (int x = -2; x <= 2; ++x) high = std::max(high, b.height(ground(mid + right * double(x))));
+    const dvec3 base = b.pos + ground(mid) * (b.radius + high);
+    constexpr float H = 0.45f;
+    uint32_t n = 0;
+    for (int row = 0; row < 5; ++row)
+        for (int i = 0; i < 5 - row; ++i, ++n)
+            sim.add({.pos = base + right * ((i - (4 - row) * 0.5) * (2 * H + 0.06)) + up * (H + 0.02 + row * (2 * H + 0.005)), .rot = rot, .half = glm::vec3(H), .color = paint(n * 7 + row), .density = 150});
+    for (int i = 0; i < 3; ++i)
+        sim.add({.kind = Thing::Ball, .pos = base + right * (i * 1.3 - 4.5) + up * (0.5 + i), .half = glm::vec3(0.3f + 0.1f * i), .color = paint(i + 2), .density = 200});
+}
+static uint32_t hurl(Sim& sim, const Camera& c, Thing::Kind kind, double speed) {
+    static uint32_t n = 0;
+    ThingSpec s;
+    s.kind = kind;
+    s.half = glm::vec3(kind == Thing::Ball ? 0.2f : 0.25f);
+    s.pos = c.pos + c.forward() * 1.0;
+    s.vel = c.vel + c.forward() * speed;
+    s.rot = c.rot;
+    s.color = paint(++n);
+    s.density = kind == Thing::Ball ? 1200 : 300;
+    return sim.add(s);
 }
 
 static void save_png(const std::string& path, VkExtent2D s, const std::vector<uint8_t>& rgba) {
@@ -83,20 +138,45 @@ static void shots(const Options& o, const World& world) {
     Gpu gpu(nullptr, o.size, false, o.validate);
     Renderer r(gpu, world);
     int n = 0;
-    for (const Place& p : places(world)) {
+    struct Shot {
+        std::string name;
+        Scene scene;
+    };
+    std::vector<Shot> all;
+    const auto spots = places(world);
+    for (const Place& p : spots) all.push_back({p.name, {p.cam, {}, nullptr}});
+    Person people[2];
+    for (int k = 0; k < 2; ++k) {
+        // Someone stands before a pile and has thrown a ball into it.
+        Camera c = spots[k ? 5 : 3].cam;
+        const Body& b = world.nearest(c.pos);
+        const dvec3 up = glm::normalize(c.pos - b.pos), sun = glm::normalize(-c.pos);
+        const dvec3 low = glm::normalize(sun - up * glm::dot(sun, up)), across = glm::cross(up, low);
+        c.look_along(glm::normalize(across - low * 0.5 - up * 0.12), up);
+        Sim sim(world);
+        sim.enter(c.pos - up * Sim::EYES, c.forward());
+        pile(sim, world, c, 8);
+        for (int i = 0; i < 180; ++i) sim.step();
+        hurl(sim, c, Thing::Ball, 16);
+        for (int i = 0; i < 75; ++i) sim.step();
+        people[k] = sim.person();
+        c.pos = people[k].eyes;
+        all.push_back({k ? "moon, a ball into crates" : "planet, a ball into crates", {c, sim.things(), &people[k]}});
+    }
+    for (const Shot& p : all) {
         const auto t0 = Clock::now();
         int settled = 0;
         while (settled < 3) {
-            r.draw(p.cam, [](VkCommandBuffer) {});
+            r.draw(p.scene, [](VkCommandBuffer) {});
             settled = r.stats.missing ? 0 : settled + 1;
-            if (Clock::now() - t0 > std::chrono::seconds(30)) throw std::runtime_error(std::string("ground never completes: ") + p.name);
+            if (Clock::now() - t0 > std::chrono::seconds(30)) throw std::runtime_error(("ground never completes: " + p.name));
         }
         const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
         std::vector<uint8_t> rgba;
         gpu.read_back(rgba);
         const std::string path = o.shots + "/" + std::to_string(++n) + ".png";
         save_png(path, gpu.size, rgba);
-        printf("%s  %-34s %4zu patches, complete after %4.0f ms, %.2f ms on the card\n", path.c_str(), p.name, r.stats.patches, ms, gpu.gpu_ms);
+        printf("%s  %-34s %4zu patches, complete after %4.0f ms, %.2f ms on the card\n", path.c_str(), p.name.c_str(), r.stats.patches, ms, gpu.gpu_ms);
     }
 }
 
@@ -109,7 +189,7 @@ static void descent(const Options& o, const World& world) {
     const dvec3 sun = glm::normalize(-b.pos), side = glm::normalize(glm::cross(sun, dvec3(0, 1, 0)));
     Camera c = camera_at(b, sun * 0.5 + side, 3e6, sun, 0);
     c.look_along(b.pos - c.pos, dvec3(0, 1, 0));
-    for (int i = 0; i < 60; ++i) r.draw(c, [](VkCommandBuffer) {});
+    for (int i = 0; i < 60; ++i) r.draw({c, {}, nullptr}, [](VkCommandBuffer) {});
 
     const int frames = 60 * 22;
     const double dt = 1 / 60.0;
@@ -129,7 +209,7 @@ static void descent(const Options& o, const World& world) {
         in.move = alt > 30 ? glm::inverse(c.rot) * want : glm::inverse(c.rot) * ahead;
         c.step(world, in, dt);
         const auto t0 = Clock::now();
-        r.draw(c, [](VkCommandBuffer) {});
+        r.draw({c, {}, nullptr}, [](VkCommandBuffer) {});
         cpu.push_back(std::chrono::duration<double, std::milli>(Clock::now() - t0).count());
         card.push_back(gpu.gpu_ms);
         worst_missing = std::max(worst_missing, r.stats.missing);
@@ -205,6 +285,8 @@ static void play(const Options& o, const World& world) {
 
     const auto spots = places(world);
     Camera cam = spots[0].cam;
+    Sim sim(world);
+    auto land = [&] { sim.enter(cam.pos - glm::normalize(-world.gravity(cam.pos)) * Sim::EYES, cam.forward()); };
     bool run = true, held = false, info = true;
     auto hold = [&](bool on) {
         held = on;
@@ -214,6 +296,7 @@ static void play(const Options& o, const World& world) {
     double smooth = 1 / 60.0;
     while (run) {
         Camera::Input in;
+        Walk walk;
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             ImGui_ImplSDL3_ProcessEvent(&e);
@@ -221,7 +304,10 @@ static void play(const Options& o, const World& world) {
             case SDL_EVENT_QUIT: run = false; break;
             case SDL_EVENT_WINDOW_FOCUS_LOST: hold(false); break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                if (!ImGui::GetIO().WantCaptureMouse) hold(true);
+                if (held)
+                    hurl(sim, cam, e.button.button == SDL_BUTTON_RIGHT ? Thing::Box : Thing::Ball, 14);
+                else if (!ImGui::GetIO().WantCaptureMouse)
+                    hold(true);
                 break;
             case SDL_EVENT_MOUSE_MOTION:
                 if (held) in.look += glm::dvec2(e.motion.xrel, e.motion.yrel) * 0.0018;
@@ -233,12 +319,22 @@ static void play(const Options& o, const World& world) {
                     if (held) hold(false);
                     else run = false;
                 }
+                if (e.key.scancode == SDL_SCANCODE_F) {
+                    if (sim.present()) sim.leave();
+                    else land();
+                }
+                if (e.key.scancode == SDL_SCANCODE_SPACE) walk.jump = true;
+                if (e.key.scancode == SDL_SCANCODE_B) pile(sim, world, cam, 8);
+                if (e.key.scancode == SDL_SCANCODE_C) sim.clear();
                 if (e.key.scancode == SDL_SCANCODE_F1) info = !info;
                 if (e.key.scancode == SDL_SCANCODE_F11) SDL_SetWindowFullscreen(w.window, !(SDL_GetWindowFlags(w.window) & SDL_WINDOW_FULLSCREEN));
                 if (e.key.scancode >= SDL_SCANCODE_1 && e.key.scancode < SDL_SCANCODE_1 + int(spots.size())) {
                     const double scale = cam.speed_scale;
                     cam = spots[e.key.scancode - SDL_SCANCODE_1].cam;
                     cam.speed_scale = scale;
+                    // On one's feet in the places to stand, flying in the others.
+                    if (cam.pos == spots[3].cam.pos || cam.pos == spots[5].cam.pos) land();
+                    else sim.leave();
                 }
                 break;
             default: break;
@@ -254,7 +350,22 @@ static void play(const Options& o, const World& world) {
         in.move = {axis(SDL_SCANCODE_D, SDL_SCANCODE_A), axis(SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL), axis(SDL_SCANCODE_S, SDL_SCANCODE_W)};
         in.roll = axis(SDL_SCANCODE_E, SDL_SCANCODE_Q);
         in.fast = k[SDL_SCANCODE_LSHIFT];
-        cam.step(world, in, dt);
+        if (sim.present()) {
+            walk.move = {in.move.x, -in.move.z};
+            walk.look = in.look;
+            walk.run = in.fast;
+            sim.want(walk);
+        } else {
+            cam.step(world, in, dt);
+        }
+        sim.advance(dt);
+        Person me;
+        if (sim.present()) {
+            me = sim.person();
+            cam.pos = me.eyes;
+            cam.rot = me.rot;
+            cam.vel = me.vel;
+        }
 
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplSDL3_NewFrame();
@@ -266,14 +377,16 @@ static void play(const Options& o, const World& world) {
             ImGui::Begin("info", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
             ImGui::Text("%s, %s above the ground", b.name, metres(b.altitude(cam.pos)).c_str());
             ImGui::Text("speed %s/s  (wheel: x%.2f)", metres(glm::length(cam.vel)).c_str(), cam.speed_scale);
+            ImGui::Text("gravity %.2f m/s2, %s", glm::length(world.gravity(cam.pos)), !sim.present() ? "flying" : me.on_ground ? "on foot" : "falling");
+            ImGui::Text("%zu things, %zu moving, physics %.2f ms a step", sim.stats.things, sim.stats.awake, sim.stats.ms);
             ImGui::Text("%.0f frames/s, card %.1f ms", 1 / smooth, gpu.gpu_ms);
             ImGui::Text("%zu patches, %zu awaited, %zu kept", r.stats.patches, r.stats.missing, r.stats.resident);
             ImGui::SliderFloat("exposure", &r.exposure, 0.2f, 50, "%.1f", ImGuiSliderFlags_Logarithmic);
-            ImGui::TextDisabled("click: look   WASD Space Ctrl: fly   Q E: roll   Shift: faster\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
+            ImGui::TextDisabled("F: fly / on foot   WASD, Space, Shift: move, jump, run\nclick: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
             ImGui::End();
         }
         ImGui::Render();
-        if (!r.draw(cam, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
+        if (!r.draw({cam, sim.things(), sim.present() ? &me : nullptr}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
     vkDeviceWaitIdle(gpu.device);
     ImGui_ImplVulkan_Shutdown();

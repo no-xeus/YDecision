@@ -66,7 +66,7 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
     for (VkPhysicalDevice c : cards) {
         VkPhysicalDeviceProperties p;
         vkGetPhysicalDeviceProperties(c, &p);
-        if (p.apiVersion < VK_API_VERSION_1_3) continue;
+        if (p.apiVersion < VK_API_VERSION_1_3 || p.limits.maxPushConstantsSize < 256) continue;
         const int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 1 : 0;
         uint32_t q = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(c, &q, nullptr);

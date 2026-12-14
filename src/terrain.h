@@ -44,6 +44,7 @@ struct Mesh {
 };
 
 glm::dvec3 direction(int face, double u, double v);         // u, v in -1..1
+Key under(int body, const glm::dvec3& dir, int level);   // the patch that holds a direction
 double range(const Body& b, int level);                     // a patch of this level splits when nearer than this
 int max_level(const Body& b);
 Mesh build(const Body& b, Key key);
