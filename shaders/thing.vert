@@ -15,7 +15,7 @@ void main() {
     int quad = gl_VertexIndex / 6;
     vec2 c = vec2[6](vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1))[gl_VertexIndex % 6];
     vec3 n;
-    if (t.kind == 0) {
+    if (t.kind != 1 && t.kind != 6) {
         float side = (quad & 1) == 0 ? 1 : -1;
         vec3 f = vec3(0), a = vec3(0);
         f[quad / 2] = side;
@@ -25,7 +25,7 @@ void main() {
     } else {
         vec2 q = (vec2(quad % AROUND, quad / AROUND) + c) / vec2(AROUND, DOWN) * vec2(6.28318530718, 3.14159265359);
         n = vec3(cos(q.x) * sin(q.y), -cos(q.y), -sin(q.x) * sin(q.y));
-        local = n * t.half_size.x;
+        local = n * (t.kind == 6 ? t.half_size : t.half_size.xxx);
     }
     normal = turn(t.rot, n);
     from_camera = t.pos + turn(t.rot, local);

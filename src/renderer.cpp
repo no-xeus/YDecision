@@ -59,8 +59,10 @@ struct Push {
     uint32_t shades;
     VkDeviceAddress things;
     vec4 ground;
+    vec4 ship_rot, ship_at;
+    uint32_t hull_first, hull_count;
 };
-static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 && sizeof(Push) == 176);
+static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 && sizeof(Push) == 216);
 constexpr VkShaderStageFlags STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
 
@@ -73,7 +75,7 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     for (int i = 0; i < Gpu::FRAMES; ++i) {
         staging_[i] = gpu.make_buffer(PATCH_BYTES * UPLOADS, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
         patches_[i] = gpu.make_buffer(sizeof(Patch) * terrain::SLOTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
-        things_[i] = gpu.make_buffer(sizeof(ThingData) * (Sim::MOST + 1), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+        things_[i] = gpu.make_buffer(sizeof(ThingData) * (Sim::MOST + 200), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
     }
 
     VkDescriptorSetLayoutBinding bind{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
@@ -99,12 +101,13 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     thing_frag_ = gpu.shader(THING_FRAG);
     thing_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
     terrain_pipe_ = pipeline(terrain_vert_, terrain_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
+    clear_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, true);
     sky_pipe_ = pipeline(full_vert_, sky_frag_, HDR, true, VK_COMPARE_OP_GREATER_OR_EQUAL, false);
 }
 
 Renderer::~Renderer() {
     vkDeviceWaitIdle(gpu_.device);
-    for (VkPipeline p : {terrain_pipe_, thing_pipe_, sky_pipe_, post_pipe_}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, post_pipe_}) vkDestroyPipeline(gpu_.device, p, nullptr);
     for (VkShaderModule m : {terrain_vert_, terrain_frag_, full_vert_, sky_frag_, post_frag_, thing_vert_, thing_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
     vkDestroyPipelineLayout(gpu_.device, layout_, nullptr);
     vkDestroySampler(gpu_.device, sampler_, nullptr);
@@ -118,7 +121,7 @@ Renderer::~Renderer() {
     gpu_.drop(index_);
 }
 
-VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write) {
+VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, bool clear) {
     VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, vert, "main", nullptr},
                                              {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, frag, "main", nullptr}};
     VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
@@ -126,7 +129,7 @@ VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat
     VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, nullptr, 0, 1, nullptr, 1, nullptr};
     VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
     rs.polygonMode = VK_POLYGON_MODE_FILL;
-    rs.cullMode = write ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
+    rs.cullMode = write || clear ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
     rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     rs.lineWidth = 1;
     VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
@@ -137,6 +140,11 @@ VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat
     ds.depthCompareOp = depth;
     VkPipelineColorBlendAttachmentState at{};
     at.colorWriteMask = 15;
+    if (clear) {   // glass dims what is behind it, flames only add
+        at.blendEnable = VK_TRUE;
+        at.srcColorBlendFactor = at.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        at.dstColorBlendFactor = at.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    }
     VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     cb.attachmentCount = 1;
     cb.pAttachments = &at;
@@ -182,7 +190,7 @@ void Renderer::resize() {
 
 // Nearest first: those throw shadows. The person comes before all and is not drawn itself.
 Renderer::Shown Renderer::put_things(const Scene& scene, void* to) const {
-    constexpr size_t SHADES = 64;
+    constexpr size_t SHADES = 48;
     auto* out = static_cast<ThingData*>(to);
     Shown shown;
     auto put = [&](const ThingData& d) {
@@ -196,15 +204,29 @@ Renderer::Shown Renderer::put_things(const Scene& scene, void* to) const {
         put({vec3(p.feet + p.up * (Sim::TALL / 2) - scene.cam.pos), 2, vec4(stand.x, stand.y, stand.z, stand.w),
                     vec3(Sim::WIDE, Sim::TALL / 2, Sim::WIDE), float(Sim::TALL / 2), vec3(0), 0});
     }
+    auto put_thing = [&](const Thing& t) {
+        const float reach = t.kind == Thing::Ball ? t.half.x : glm::length(t.half);
+        put({vec3(t.pos - scene.cam.pos), t.kind, vec4(t.rot.x, t.rot.y, t.rot.z, t.rot.w), t.half, reach, t.color, float(t.id)});
+    };
+    const bool ship_near = !scene.ship.empty() && far(scene.at.pos) < 60e3;
+    shown.hull_first = uint32_t(shown.kinds.size());
+    if (ship_near)
+        for (const Thing& t : scene.ship)
+            if (t.kind == Thing::Hull) put_thing(t);
+    shown.hull_count = uint32_t(shown.kinds.size()) - shown.hull_first;
     std::vector<std::pair<double, const Thing*>> order;
     for (const Thing& t : scene.things)
         if (const double d = far(t.pos); d < 20e3) order.push_back({d, &t});
     std::sort(order.begin(), order.end());
-    for (auto& [d, t] : order) {
-        const float reach = t->kind == Thing::Ball ? t->half.x : glm::length(t->half);
-        put({vec3(t->pos - scene.cam.pos), t->kind, vec4(t->rot.x, t->rot.y, t->rot.z, t->rot.w), t->half, reach, t->color, float(t->id)});
-    }
-    shown.shades = uint32_t(std::min(shown.kinds.size(), SHADES));
+    for (auto& [d, t] : order) put_thing(*t);
+    shown.shades = uint32_t(std::min(shown.kinds.size(), SHADES + shown.hull_count));
+    if (ship_near)
+        for (const Thing& t : scene.ship)
+            if (t.kind == Thing::Lamp) put_thing(t);
+    shown.clear_first = uint32_t(shown.kinds.size());
+    if (ship_near)
+        for (const Thing& t : scene.ship)
+            if (t.kind == Thing::Glass || t.kind == Thing::Flame) put_thing(t);
     return shown;
 }
 
@@ -280,6 +302,10 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     push.exposure = exposure;
     const Shown shown = put_things(scene, things_[f].mapped);
     push.shades = shown.shades;
+    push.hull_first = shown.hull_first;
+    push.hull_count = shown.hull_count;
+    push.ship_rot = vec4(scene.at.rot.x, scene.at.rot.y, scene.at.rot.z, scene.at.rot.w);
+    push.ship_at = vec4(vec3(scene.at.pos - cam.pos), shown.hull_count ? 1 : 0);
     push.things = things_[f].address;
     const Body& near_body = world_.nearest(cam.pos);
     const dvec3 ground_up = glm::normalize(cam.pos - near_body.pos);
@@ -328,10 +354,15 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i);
     // Boxes are 6 squares and balls many, so each gets a call of its own.
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, thing_pipe_);
-    for (uint32_t i = 0; i < shown.kinds.size(); ++i)
-        if (shown.kinds[i] != 2) vkCmdDraw(cmd, shown.kinds[i] == 0 ? 6 * 6 : 48 * 24 * 6, 1, 0, i);
+    auto draw_thing = [&](uint32_t i) {
+        const uint32_t k = shown.kinds[i];
+        if (k != Thing::Shade) vkCmdDraw(cmd, k == Thing::Ball || k == Thing::Flame ? 48 * 24 * 6 : 6 * 6, 1, 0, i);
+    };
+    for (uint32_t i = 0; i < shown.clear_first; ++i) draw_thing(i);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sky_pipe_);
     vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, clear_pipe_);
+    for (uint32_t i = shown.clear_first; i < shown.kinds.size(); ++i) draw_thing(i);
     vkCmdEndRendering(cmd);
 
     gpu_.barrier(cmd, resolved_.image, ATTACH, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, COLOR, CW, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,

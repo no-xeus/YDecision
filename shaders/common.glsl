@@ -20,7 +20,7 @@ struct Patch {
 };
 struct Thing {
     vec3 pos;            // from the camera
-    uint kind;           // 0 box, 1 ball, 2 the person: a capsule, only for its shadow
+    uint kind;           // 0 crate, 1 ball, 2 the person: a capsule, only for its shadow, 3 hull, 4 lamp, 5 glass, 6 flame
     vec4 rot;
     vec3 half_size;
     float reach;         // radius of a sphere around it
@@ -41,6 +41,8 @@ layout(push_constant, scalar) uniform Push {
     uint shades;         // how many of the things, the nearest, throw shadows
     Things things;
     vec4 ground;         // up at the camera; w: 1 where the sun shines, 0 behind the body
+    vec4 ship_rot, ship_at;   // at: from the camera; w: 0 when there is none
+    uint hull_first, hull_count;   // its parts among the things
 } pc;
 
 uint hash(ivec3 p) {

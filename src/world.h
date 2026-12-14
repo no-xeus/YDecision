@@ -11,6 +11,7 @@ struct Body {
     glm::dvec3 pos;
     double radius;
     double pull;        // gravity at the radius, m/s2
+    double air;         // density at the radius, kg/m3; 0 for none
     double low, high;   // bounds of height(), safe for hiding what is below the horizon
 
     // Ground above the radius, in metres. The only source of terrain: pictures, camera and later physics all ask it.
@@ -25,5 +26,6 @@ struct World {
     // Newton's pull of all bodies at a place, m/s2. The sun's is left out: planet and moon do not fall around it here,
     // so with it everything would drift away from them.
     glm::dvec3 gravity(const glm::dvec3& world) const;
+    double air(const glm::dvec3& world) const;   // density, kg/m3
     const Body& nearest(const glm::dvec3& world) const;   // by distance to the surface
 };

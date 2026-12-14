@@ -44,7 +44,7 @@ add_library(thirdparty STATIC
   ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
 target_include_directories(thirdparty SYSTEM PUBLIC
   ${volk_SOURCE_DIR} ${vma_SOURCE_DIR}/include ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_compile_definitions(thirdparty PUBLIC VK_NO_PROTOTYPES IMGUI_IMPL_VULKAN_USE_VOLK GLM_FORCE_DEPTH_ZERO_TO_ONE)
+target_compile_definitions(thirdparty PUBLIC VK_NO_PROTOTYPES IMGUI_IMPL_VULKAN_USE_VOLK GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_FORCE_CTOR_INIT)
 target_link_libraries(thirdparty PUBLIC Vulkan::Headers SDL3::SDL3 glm::glm ${CMAKE_DL_LIBS})
 
 # Shaders become C arrays inside the program.
@@ -61,8 +61,9 @@ file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/spv)
 
 find_package(Threads REQUIRED)
 # The world knows nothing about the graphics card, so it can be tested alone.
-add_library(world STATIC src/world.cpp src/terrain.cpp src/camera.cpp)
+add_library(world STATIC src/world.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
 target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
+target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
 
 add_library(sim STATIC src/sim.cpp)
@@ -75,7 +76,7 @@ target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty)
 
 enable_testing()
-foreach(t world sim)
+foreach(t world sim ship)
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE src)
   target_link_libraries(${t}_test PRIVATE sim)

@@ -27,24 +27,44 @@ static dvec3 flat(const Body& b, dvec3 around) {
         const double r = 0.02 * std::sqrt(i / 3000.0), t = i * 2.39996;
         const dvec3 d = glm::normalize(around + (e * std::cos(t) + f * std::sin(t)) * r);
         double lo = 1e9, hi = -1e9;
-        for (int k = 0; k < 9; ++k) {
-            const double h = b.height(glm::normalize(d + (e * double(k % 3 - 1) + f * double(k / 3 - 1)) * (4 / b.radius)));
-            lo = std::min(lo, h), hi = std::max(hi, h);
+        double uneven = 0;
+        for (double wide : {4.0, 0.7}) {   // level around, and above all right under a box
+            lo = 1e9, hi = -1e9;
+            for (int k = 0; k < 9; ++k) {
+                const double h = b.height(glm::normalize(d + (e * double(k % 3 - 1) + f * double(k / 3 - 1)) * (wide / b.radius)));
+                lo = std::min(lo, h), hi = std::max(hi, h);
+            }
+            uneven += (hi - lo) / wide;
         }
-        if (hi - lo < least) least = hi - lo, best = d;
+        if (uneven < least) least = uneven, best = d;
     }
     return best;
 }
 
 int main() {
     const World world;
+    {
+        printf("-- Air\n");
+        const Body& b = world.bodies[0];
+        Sim s(world);
+        const dvec3 up = glm::normalize(dvec3(-0.7, 0.3, 0.6)), from = b.pos + up * (b.radius + 9000.0);
+        const uint32_t heavy = s.add({.pos = from, .density = 2000}), light = s.add({.pos = from + glm::cross(up, dvec3(0, 1, 0)) * 30.0, .density = 30});
+        run(s, 20);
+        const double a = glm::length(s.thing(heavy).pos - from), c = glm::length(s.thing(light).pos - from);
+        check(a > c * 2 && a < 0.5 * 9.81 * 400, "in air a heavy box falls further than a light one", a / c);
+        s.enter(from, dvec3(0, 1, 0));
+        run(s, 40);
+        const Person p = s.person_now();
+        const double fast = glm::length(p.vel), should = std::sqrt(2 * 80 * glm::length(world.gravity(p.feet)) / (0.45 * world.air(p.feet)));
+        check(std::abs(fast / should - 1) < 0.05, "a falling person reaches top speed, m/s", fast);
+    }
     for (const Body& b : world.bodies) {
         printf("-- %s\n", b.name);
         const dvec3 site = flat(b, dvec3(-0.7, 0.3, 0.6));
         {
             // High up, where nothing is in the way: s = g t2 / 2 with the g of that height.
             Sim s(world);
-            const dvec3 from = b.pos + site * (b.radius + 20e3);
+            const dvec3 from = b.pos + site * (b.radius + 120e3);
             const uint32_t id = s.add({.pos = from});
             run(s, 5);
             const double g = glm::length(world.gravity(from)), fell = glm::length(s.thing(id).pos - from);
@@ -154,7 +174,7 @@ int main() {
     {
         // A circle round the planet: the same height all the way, and back where it began.
         Sim s(world);
-        const double r = p.radius + 60e3, gm = p.pull * p.radius * p.radius, v = std::sqrt(gm / r), turn = 6.283185307 * r / v;
+        const double r = p.radius + 150e3, gm = p.pull * p.radius * p.radius, v = std::sqrt(gm / r), turn = 6.283185307 * r / v;
         const dvec3 from = p.pos + dvec3(0, 0, 1) * r;
         const uint32_t id = s.add({.pos = from, .vel = dvec3(1, 0, 0) * v});
         double lo = 1e12, hi = 0;

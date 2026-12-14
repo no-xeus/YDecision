@@ -1,7 +1,8 @@
 # YD (working name)
 
 A planet, its moon and a sun, from space down to the ground without a break. C++20 and Vulkan, no game engine.
-So far: flying freely, walking on planet and moon, things that fall, roll and stack. The Godot version is on the branch `main`.
+So far: flying freely, walking on planet and moon, things that fall, roll and stack, and a
+ship of boxes to fly, land and walk about in. The Godot version is on the branch `main`.
 
     cmake -B build && cmake --build build -j
     ./build/yd                          # fly
@@ -16,12 +17,17 @@ F changes between flying and walking. WASD move, Shift faster, Space jumps. Clic
 button throws a crate. B piles up crates, C clears, 1-6 places, F1 figures, F11 full screen, Esc frees the mouse, then quits.
 Flying: Space / Ctrl up and down, Q E roll, wheel sets the speed, which also follows the height above the ground.
 
+J calls the ship (places 4 and 6 bring one along). E uses what is in reach: ramp, inner door, pilot's seat.
+In the seat: WASD, Space and Ctrl push, the mouse is a stick that stays where it is put, Q E roll, wheel sets the top speed, X stands up,
+I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K breaks a thruster and mends it.
+
 ## Where things live
 
 - `src/world`: bodies in metres and doubles, the sun at the origin. `Body::height` is the only source of terrain.
 - `src/terrain`: the ground as six quadtrees of patches, made by worker threads; knows nothing about Vulkan.
 - `src/camera`: flying, and not going through the ground.
 - `src/sim`: gravity, things, the person. Jolt does the collisions, 120 steps a second.
+- `src/ship`: shape, thrusters, wings and flight computer of the ship; knows nothing about Jolt or Vulkan. `src/sim` moves it.
 - `src/gpu`: device, window, memory. `src/renderer`: what is drawn, in which order. `shaders/`: how it looks.
 
 ## Rules that keep it precise
@@ -34,8 +40,17 @@ Flying: Space / Ctrl up and down, Q E roll, wheel sets the speed, which also fol
 ## Gravity
 
 `World::gravity`: GM / r2 of planet (9.81 m/s2 at its radius) and moon (1.62), on everything at every step, so orbits work. The sun's
-pull is left out, since planet and moon do not move around it. There is no air yet, so nothing slows a fall.
-Shadows of things are exact, worked out per pixel for the nearest 64 (`shaders/light.glsl`); the ground throws none yet.
+pull is left out, since planet and moon do not move around it. `World::air`: 1.225 kg/m3 at the planet's
+radius, thinner with height, none above 100 km and none on the moon. It slows everything that moves through it.
+Shadows of things are exact, worked out per pixel for the ship and the nearest 48 (`shaders/light.glsl`); the ground throws none yet.
+
+## The ship
+
+Sixteen thrusters, each with a place, a direction and a most it can push; the wings, fins and sides push by speed, air and angle, and stall.
+The computer turns what the pilot asks into thrust, as far as the thrusters reach. Too heavy, it stays on the ground; the moon lets it carry more.
+Without assist the stick goes straight to the thrusters. Parked, the engines stay off until someone sits down.
+Inside is a second Jolt world in the axes of the ship, with its own 9.81 m/s2. People and things change worlds at the ramp.
+Not there yet: damage, fuel, cabin air.
 
 ## Sizes
 
@@ -43,5 +58,4 @@ Planet 1000 km radius, moon 250 km at 40 000 km, sun 70 000 km at 15 million km:
 
 ## Next
 
-3. A box for a ship: fly, land, walk inside while it moves.
 4. Gravity gun. 5. Air, clouds, finer ground, light. 6. The real ship, suit, motion, sound.

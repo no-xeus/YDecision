@@ -3,6 +3,11 @@
 //
 // Jolt counts from an origin that stays within a few kilometres of the person and moves along with them. The ground it
 // feels is the finest level of the same patches one sees, made around whatever moves near it.
+//
+// The inside of the ship is a second, separate world in which the ship stands still and gravity points to its floor. What
+// passes the ramp changes from one world to the other with its place and speed. So one walks in a rolling ship as in a
+// house, and crates on its floor lie as still as on the ground.
+#include "ship.h"
 #include "world.h"
 #include <cstdint>
 #include <glm/gtc/quaternion.hpp>
@@ -10,14 +15,14 @@
 #include <vector>
 
 struct Thing {
-    enum Kind : uint32_t { Box, Ball } kind;
+    enum Kind : uint32_t { Box, Ball, Shade, Hull, Lamp, Glass, Flame } kind;   // only the first two fall about
     uint32_t id;
     glm::dvec3 pos;        // world
     glm::dquat rot;
     glm::vec3 half;        // half the size
     glm::vec3 color;
     float mass;
-    bool asleep;
+    bool asleep = false, aboard = false;
 };
 
 struct ThingSpec {
@@ -40,7 +45,18 @@ struct Person {
     glm::dvec3 vel{0};
     glm::dquat rot{1, 0, 0, 0};    // of the eyes
     glm::dvec3 up{0, 1, 0};
-    bool on_ground = false;
+    bool on_ground = false, aboard = false, seated = false;
+};
+
+struct ShipState {
+    glm::dvec3 pos{0}, vel{0}, spin{0};   // world; pos is the middle of the floor, vel that of the middle of the mass
+    glm::dquat rot{1, 0, 0, 0};
+    glm::dvec3 com{0};                    // ship's axes
+    double mass = 0, height = 0;          // all aboard; feet above ground
+    double air_lift = 0, jet_lift = 0;    // newtons against gravity
+    double ramp = 0, door = 0, gear = 1;  // 0 shut or in, 1 open or out
+    int legs = 0;                         // that touch
+    bool ramp_wanted = false, door_wanted = false;
 };
 
 class Sim {
@@ -66,6 +82,22 @@ public:
     void want(const Walk& w);            // looking adds up, the rest holds until the next call
     Person person() const;               // between the last two steps
     Person person_now() const;           // exactly, after the last step
+
+    // The ship, one so far.
+    void put_ship(const glm::dvec3& ground, const glm::dvec3& forward, double above = 0);   // above ground
+    bool has_ship() const;
+    ShipState ship() const;                       // between the last two steps
+    ShipState ship_now() const;                   // exactly, after the last step
+    std::vector<Thing> ship_parts() const;        // for pictures, solid ones first
+    ship::Computer& computer();
+    void fly(const ship::Pilot& p);               // heard only while someone sits
+    void toggle_ramp();
+    void toggle_door();
+    void sit();
+    void stand_up();
+    enum class Use { Nothing, Seat, Door, Ramp };
+    Use in_reach() const;                         // what the person could use where they stand and look
+    void use();
 
     struct Stats {
         size_t things = 0, awake = 0, tiles = 0;

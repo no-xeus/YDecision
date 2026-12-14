@@ -9,6 +9,8 @@ struct Scene {
     Camera cam;
     std::vector<Thing> things;
     const Person* person = nullptr;   // only throws a shadow so far
+    std::vector<Thing> ship;          // as Sim::ship_parts gives them
+    ShipState at;                     // and where it is
 };
 
 class Renderer {
@@ -34,12 +36,12 @@ private:
     VkCommandBuffer start(const Scene& scene);
     struct Shown {
         std::vector<uint32_t> kinds;   // as they lie in the buffer
-        uint32_t shades;
+        uint32_t shades, hull_first = 0, hull_count = 0, clear_first = 0;   // what one sees through comes last
     };
     Shown put_things(const Scene& scene, void* out) const;
     void finish(VkCommandBuffer cmd);
     void resize();
-    VkPipeline pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write);
+    VkPipeline pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, bool clear = false);
 
     static constexpr size_t UPLOADS = 64;         // patches handed over in one frame
     static constexpr VkFormat HDR = VK_FORMAT_R16G16B16A16_SFLOAT, DEPTH = VK_FORMAT_D32_SFLOAT;
@@ -60,5 +62,5 @@ private:
     VkSampler sampler_;
     VkPipelineLayout layout_;
     VkShaderModule terrain_vert_, terrain_frag_, full_vert_, sky_frag_, post_frag_, thing_vert_, thing_frag_;
-    VkPipeline terrain_pipe_, thing_pipe_, sky_pipe_, post_pipe_ = VK_NULL_HANDLE;
+    VkPipeline terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, post_pipe_ = VK_NULL_HANDLE;
 };

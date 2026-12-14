@@ -61,8 +61,8 @@ World::World() {
     const dvec3 planet(1.5e10, 0, 0);
     const dvec3 moon = planet + 4.0e7 * glm::normalize(dvec3(-0.55, 0.12, 0.8));
     sun_radius = 7.0e7;
-    bodies = {{"Planet", Kind::Planet, planet, 1.0e6, 9.81, -6000, 12000},
-              {"Moon", Kind::Moon, moon, 2.5e5, 1.62, -14000, 6000}};
+    bodies = {{"Planet", Kind::Planet, planet, 1.0e6, 9.81, 1.225, -6000, 12000},
+              {"Moon", Kind::Moon, moon, 2.5e5, 1.62, 0, -14000, 6000}};
 }
 
 dvec3 World::gravity(const dvec3& world) const {
@@ -74,6 +74,13 @@ dvec3 World::gravity(const dvec3& world) const {
         sum += d * (b.pull * b.radius * b.radius / std::pow(std::max(r, b.radius * 0.5), 3));
     }
     return sum;
+}
+
+double World::air(const dvec3& world) const {
+    const Body& b = nearest(world);
+    const double high = glm::length(world - b.pos) - b.radius;
+    // Thins to a third every 7 km, as on Earth nearly; from 100 km on it is space.
+    return b.air <= 0 || high > 100e3 ? 0 : b.air * std::exp(-high / 7000);
 }
 
 const Body& World::nearest(const dvec3& world) const {
