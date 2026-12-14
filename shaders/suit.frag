@@ -11,20 +11,17 @@ layout(location = 0) in vec3 from_camera;
 layout(location = 1) in vec3 normal_in;
 layout(location = 2) in vec3 local;
 layout(location = 3) in vec3 local_normal;
-layout(location = 4) in vec3 fold;
-layout(location = 5) in float open_in;
-layout(location = 6) flat in uint what;
+layout(location = 4) in float open_in;
+layout(location = 5) flat in uint what;
 layout(location = 0) out vec4 color;
 
-// As in models/suit.py.
-const uint CLOTH = 0, CLOTH2 = 1, SHELL = 2, DARK = 3, METAL = 4, BRASS = 5, ORANGE = 6, RUBBER = 7, VISOR = 8, GLOW = 9, MARK = 10, REDMARK = 11, STRAP = 12;
+// As in models/body.py.
+const uint CLOTH = 0, CLOTH2 = 1, SHELL = 2, DARK = 3, METAL = 4, BRASS = 5, RED = 6, RUBBER = 7, VISOR = 8, GLOW = 9, MARK = 10, REDMARK = 11, STRAP = 12, MUSCLE = 13, GREY = 14;
 
 float seam(vec3 p) { return abs(fract(p.y / 0.115 + 0.06 * sin(p.x * 9)) - 0.5) * 0.115; }
 // Wrinkles as heights in metres.
-float wrinkles(vec3 p, float way, float pixel) {
+float wrinkles(vec3 p, float pixel) {
     float h = 0.0060 * (texture(puff_tex, p * 1.7).r - 0.5) + 0.0030 * (texture(puff_tex, p * vec3(3, 7, 3) + 0.4).b - 0.5);
-    // Along the bend the cloth gathers in finer lines between the rolls.
-    h += fold.x * 0.0022 * sin(way * 520 + 5 * texture(puff_tex, p * 3).r);
     // Seams round the limbs press it in.
     if (what == CLOTH) h -= 0.0010 * smoothstep(0.005, 0, seam(p));
     return h * smoothstep(0.02, 0.004, pixel);
@@ -52,8 +49,8 @@ void main() {
         rough = 0.85;
         if (what != STRAP) {
             vec3 lx = dFdx(local), ly = dFdy(local);
-            float here = wrinkles(local, fold.y, pixel);
-            slope = vec2(wrinkles(local + lx, fold.y + dFdx(fold.y), pixel), wrinkles(local + ly, fold.y + dFdy(fold.y), pixel)) - here;
+            float here = wrinkles(local, pixel);
+            slope = vec2(wrinkles(local + lx, pixel), wrinkles(local + ly, pixel)) - here;
         }
         // Threads, as long as a pixel is finer than they are.
         vec3 w = abs(local_normal);
@@ -71,12 +68,23 @@ void main() {
         float dirt = smoothstep(0.75, 0.05, local.y) * smoothstep(0.25, 0.7, worn) * 0.6;
         albedo = mix(albedo, vec3(0.24, 0.18, 0.13), dirt);
     } else if (what == SHELL) {
-        albedo = vec3(0.47, 0.515, 0.535) * (0.93 + 0.1 * worn);
+        albedo = vec3(0.60, 0.605, 0.60) * (0.93 + 0.1 * worn);
         rough = 0.34 + 0.12 * fine;
         // Scratches down to the bare stuff.
         float s = smoothstep(0.66, 0.74, texture(puff_tex, local * vec3(2.3, 9, 2.3) + 0.7).r * 0.55 + worn * 0.45);
         albedo = mix(albedo, vec3(0.20, 0.205, 0.21), s * 0.5);
         rough += 0.2 * s;
+        // Dust low down on the legs.
+        float dirt = smoothstep(0.55, 0.0, local.y) * smoothstep(0.25, 0.75, worn) * 0.55;
+        albedo = mix(albedo, vec3(0.24, 0.18, 0.13), dirt);
+        rough = mix(rough, 0.8, dirt);
+    } else if (what == MUSCLE) {   // fibres, a little shiny, dark in the grooves between them
+        float thread = pixel < 0.0015 ? texture(puff_tex, local * vec3(60, 4, 60)).b : 0.5;
+        albedo = vec3(0.40, 0.405, 0.41) * (0.8 + 0.4 * thread) * (0.35 + 0.65 * smoothstep(0.15, 0.75, open_in));
+        rough = 0.46;
+    } else if (what == GREY) {
+        albedo = vec3(0.135, 0.14, 0.145) * (0.85 + 0.3 * worn);
+        rough = 0.40 + 0.15 * fine;
     } else if (what == DARK || what == RUBBER) {
         albedo = vec3(0.028, 0.029, 0.031) * (0.8 + 0.5 * worn);
         rough = what == DARK ? 0.42 + 0.15 * fine : 0.72;
@@ -88,8 +96,8 @@ void main() {
         albedo = vec3(0.74, 0.50, 0.19) * (0.65 + 0.5 * worn);
         rough = 0.28 + 0.2 * fine;
         metal = 1;
-    } else if (what == ORANGE) {
-        albedo = vec3(0.66, 0.17, 0.02) * (0.85 + 0.25 * worn);
+    } else if (what == RED) {
+        albedo = vec3(0.56, 0.035, 0.022) * (0.85 + 0.25 * worn);
         rough = 0.42;
     } else if (what == VISOR) {
         albedo = vec3(0.006, 0.007, 0.009);
@@ -110,8 +118,8 @@ void main() {
 
     // ---- light
     vec3 round_ = normalize(normal_in);
-    float f0 = what == VISOR ? 0.16 : mix(0.04, 0.6, metal), closed = open_in * open_in * 0.4 + open_in * 0.6;
-    vec3 tint = what == VISOR ? vec3(1, 0.80, 0.52) : mix(vec3(1), albedo / max(max(albedo.r, max(albedo.g, albedo.b)), 1e-3), metal);
+    float f0 = what == VISOR ? 0.34 : mix(0.04, 0.6, metal), closed = open_in * open_in * 0.4 + open_in * 0.6;
+    vec3 tint = what == VISOR ? vec3(1, 0.86, 0.66) : mix(vec3(1), albedo / max(max(albedo.r, max(albedo.g, albedo.b)), 1e-3), metal);
     vec3 dull = albedo * (1 - metal * 0.9);
     vec2 past = past_things(from_camera, round_, sun, pixel, pc.suit.self);
     float light = dot(round_, sun) > -0.2 ? past.x * past_ship(from_camera, round_, pixel) : 0;

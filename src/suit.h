@@ -1,5 +1,5 @@
 #pragma once
-// The picture of the person: the mesh that models/suit.py makes, bent the way `Figure` says, and its shadow.
+// The picture of the person: the mesh that models/body.py makes, bent the way `Figure` says, and its shadow.
 #include "camera.h"
 #include "figure.h"
 #include "gpu.h"
@@ -18,11 +18,9 @@ public:
     Image map;                                       // seen from the sun, larger is nearer to it
 
 private:
-    enum Piece { Body, Helmet, Pack, PIECES };
     void draw(VkCommandBuffer cmd, bool helmet) const;
     Gpu& gpu_;
     Buffer vertices_, index_, frames_[Gpu::FRAMES];
-    uint32_t first_[PIECES], count_[PIECES];
-    std::array<glm::mat4, BONES> from_rest_;
-    bool shown_ = false, own_ = false, pack_ = true;
+    std::array<int, SLOTS> wears_{};
+    bool shown_ = false, own_ = false;
 };

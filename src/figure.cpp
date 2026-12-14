@@ -1,4 +1,7 @@
+#define GLM_ENABLE_EXPERIMENTAL
 #include "figure.h"
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/quaternion.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -10,9 +13,8 @@ using glm::mat3;
 using glm::quat;
 using glm::vec3;
 
-asm(".section .rodata\n.balign 16\nsuit_mesh:\n.incbin \"" SUIT_MESH "\"\nsuit_mesh_end:\n.previous\n");
-extern "C" const unsigned char suit_mesh[], suit_mesh_end[];
-std::span<const unsigned char> suit_file() { return {suit_mesh, suit_mesh_end}; }
+asm(".section .rodata\n.balign 16\nbody_mesh:\n.incbin \"" BODY_MESH "\"\nbody_mesh_end:\n.previous\n");
+extern "C" const unsigned char body_mesh[], body_mesh_end[];
 
 namespace {
 constexpr float LEAN = 0.011f;      // radians for each m/s2 of push
@@ -44,21 +46,54 @@ void swing(const Moves& m, Bones& p, int bone, const quat& by) {
 }
 }   // namespace
 
-Figure::Figure() {
-    const auto f = suit_file();
-    uint32_t head[2] = {};
-    if (f.size() > 16) memcpy(head, f.data(), 8);
-    const size_t at = 16 + head[1] * 8;
-    if (head[0] != 0x54495553 || f.size() < at + BONES * 28 + 24) throw std::runtime_error("models/suit.mesh does not fit this program");
-    float v[BONES * 7 + 6];
-    memcpy(v, f.data() + at, sizeof v);
-    for (size_t b = 0; b < BONES; ++b) {
-        const float* q = v + b * 7;
-        rest_at_[b] = {q[0], q[1], q[2]};
-        rest_[b] = glm::normalize(quat(q[6], q[3], q[4], q[5]));
-    }
-    const float* e = v + BONES * 7;
-    along_ = {e[0], e[1], e[2]}, back_ = {e[3], e[4], e[5]};
+const BodyFile& body_file() {
+    static const BodyFile file = [] {
+        const std::span<const unsigned char> f{body_mesh, body_mesh_end};
+        uint32_t head[8] = {};   // a mark, then how many parts, links, vertices, indices
+        if (f.size() > sizeof head) memcpy(head, f.data(), sizeof head);
+        constexpr size_t VERTEX = 28;
+        const size_t need = sizeof head + head[1] * 32 + BONES * 28 + 24 + head[2] * 32 + size_t(head[3]) * VERTEX + size_t(head[4]) * 4;
+        if (head[0] != 0x59444F42 || f.size() != need) throw std::runtime_error("models/body.mesh does not fit this program");
+        BodyFile b;
+        const unsigned char* p = f.data() + sizeof head;
+        auto take = [&](void* to, size_t bytes) {
+            memcpy(to, p, bytes);
+            p += bytes;
+        };
+        for (uint32_t i = 0; i < head[1]; ++i) {
+            uint32_t n[3];
+            char name[20];
+            take(n, sizeof n);
+            take(name, sizeof name);
+            name[19] = 0;
+            if (n[2] >= SLOTS) throw std::runtime_error("models/body.mesh has a part for an unknown place");
+            b.parts.push_back({n[0], n[1], Slot(n[2]), name});
+        }
+        for (size_t i = 0; i < BONES; ++i) {
+            float q[7];
+            take(q, sizeof q);
+            b.rest_at[i] = {q[0], q[1], q[2]};
+            b.rest[i] = glm::normalize(quat(q[6], q[3], q[4], q[5]));
+        }
+        take(&b.along, 12);
+        take(&b.back, 12);
+        b.links.resize(head[2]);
+        static_assert(sizeof(Link) == 32);
+        take(b.links.data(), head[2] * sizeof(Link));
+        b.vertices = {p, size_t(head[3]) * VERTEX};
+        b.indices = {p + b.vertices.size(), size_t(head[4]) * 4};
+        return b;
+    }();
+    return file;
+}
+std::vector<int> BodyFile::fitting(Slot s) const {
+    std::vector<int> out;
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (parts[i].slot == s) out.push_back(int(i));
+    return out;
+}
+
+Figure::Figure() : rest_(body_file().rest), rest_at_(body_file().rest_at) {
     // Degrees about the axes of the standing body: x forward (+) and back, y, z.
     rise_ = posed({{ThighL, {-50, 0, 0}}, {CalfL, {60, 0, 0}}, {ThighR, {5, 0, 0}}, {CalfR, {30, 0, 0}}, {FootR, {25, 0, 0}}, {UpperArmL, {15, 0, -20}},
                    {LowerArmL, {-35, 0, 0}}, {UpperArmR, {-25, 0, 20}}, {LowerArmR, {-35, 0, 0}}, {Spine1, {6, 0, 0}}});
@@ -98,7 +133,7 @@ void Figure::reach(Bones& p, int side, const Hand& h, float share) const {
     const vec3 rs = rest_at_[u], re = rest_at_[l], rw = rest_at_[w], rest_axis = glm::cross(rs - re, rw - re);
     const quat want[3] = {glm::quat_cast(axes(elbow - from, axis) * glm::transpose(axes(re - rs, rest_axis))) * rest_[u],
                           glm::quat_cast(axes(end - elbow, axis) * glm::transpose(axes(rw - re, rest_axis))) * rest_[l],
-                          glm::quat_cast(axes(vec3(h.along), vec3(h.back)) * glm::transpose(axes(mirrored(along_, side), mirrored(back_, side)))) * rest_[w]};
+                          glm::quat_cast(axes(vec3(h.along), vec3(h.back)) * glm::transpose(axes(mirrored(body_file().along, side), mirrored(body_file().back, side)))) * rest_[w]};
     for (size_t i = 0; i < 3; ++i) {
         p.rot[u + i] = glm::normalize(glm::slerp(p.rot[u + i], want[i], share));
         if (i) p.pos[u + i] = p.pos[u + i - 1] + p.rot[u + i - 1] * moves_.offset(int(u + i));
@@ -271,17 +306,29 @@ const Pose& Figure::follow(const Sim& sim, const Person& me, const std::array<Ha
     pose_.bones = p;
     pose_.shown = true;
     pose_.own = own;
-    pose_.pack = !me.seated;           // it hangs behind the seat
-    auto bent = [&](int a, int j, int b) { return std::acos(glm::clamp(glm::dot(glm::normalize(p.pos[size_t(j)] - p.pos[size_t(a)]), glm::normalize(p.pos[size_t(b)] - p.pos[size_t(j)])), -1.0f, 1.0f)); };
-    const vec3 down = glm::normalize(p.pos[Pelvis] - p.pos[Spine3]);
-    for (int s = 0; s < 2; ++s) {
-        const size_t k = size_t(s) * 4;
-        const int arm = s ? UpperArmR : UpperArmL, leg = s ? ThighR : ThighL;
-        auto from = [&](int a, const vec3& line) { return std::acos(glm::clamp(glm::dot(glm::normalize(p.pos[size_t(a) + 1] - p.pos[size_t(a)]), line), -1.0f, 1.0f)); };
-        pose_.bend[k] = glm::clamp((bent(arm, arm + 1, arm + 2) - 0.25f) / 1.5f, 0.0f, 1.0f);
-        pose_.bend[k + 1] = glm::clamp((bent(leg, leg + 1, leg + 2) - 0.15f) / 1.6f, 0.0f, 1.0f);
-        pose_.bend[k + 2] = glm::clamp(1 - from(arm, down) / 0.9f, 0.0f, 1.0f);
-        pose_.bend[k + 3] = glm::clamp(from(leg, down) / 1.5f, 0.0f, 1.0f);
+    pose_.wears = wears;
+    if (me.seated) pose_.wears[Pack] = -1;   // it hangs behind the seat
+    // From the resting body to this one; then what is stretched between two bones.
+    const auto& links = body_file().links;
+    pose_.moved.resize(BONES + links.size() * 3);
+    for (size_t b = 0; b < BONES; ++b)
+        pose_.moved[b] = glm::translate(glm::mat4(1), p.pos[b]) * glm::mat4_cast(glm::normalize(p.rot[b] * glm::conjugate(rest_[b]))) * glm::translate(glm::mat4(1), -rest_at_[b]);
+    for (size_t i = 0; i < links.size(); ++i) {
+        const Link& l = links[i];
+        const glm::mat4 &a = pose_.moved[size_t(l.from)], &b = pose_.moved[size_t(l.to)];
+        const vec3 at(a * glm::vec4(l.at, 1)), end(b * glm::vec4(l.end, 1)), was = l.end - l.at, is = end - at;
+        // Each end keeps the twist of the bone it sits on.
+        auto aimed = [&](const glm::mat4& bone, const vec3& from, const vec3& to) {
+            return glm::translate(glm::mat4(1), to) * glm::mat4_cast(glm::rotation(glm::normalize(mat3(bone) * was), glm::normalize(is))) * glm::mat4(mat3(bone)) * glm::translate(glm::mat4(1), -from);
+        };
+        glm::mat4* out = &pose_.moved[BONES + i * 3];
+        out[0] = aimed(a, l.at, at);
+        out[1] = aimed(b, l.end, end);
+        // A muscle keeps its bulk: shorter is thicker.
+        const vec3 d = glm::normalize(was);
+        const float longer = glm::clamp(glm::length(is) / glm::length(was), 0.3f, 2.0f), thick = glm::clamp(std::pow(longer, -0.7f), 0.75f, 1.45f);
+        const mat3 stretch = mat3(thick) + glm::outerProduct(d, d) * (longer - thick);
+        out[2] = out[0] * glm::translate(glm::mat4(1), l.at) * glm::mat4(stretch) * glm::translate(glm::mat4(1), -l.at);
     }
     return pose_;
 }

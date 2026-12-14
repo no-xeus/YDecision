@@ -69,9 +69,9 @@ target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
 
-# So do the recorded people, and the suit (`blender -b --factory-startup -P models/suit.py`).
+# So do the recorded people, and the person's body (`blender -b --factory-startup -P models/body.py`).
 set_source_files_properties(src/moves.cpp PROPERTIES COMPILE_DEFINITIONS MOVES_BIN="${CMAKE_SOURCE_DIR}/models/moves.bin" OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/models/moves.bin)
-set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS SUIT_MESH="${CMAKE_SOURCE_DIR}/models/suit.mesh" OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/models/suit.mesh)
+set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS BODY_MESH="${CMAKE_SOURCE_DIR}/models/body.mesh" OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/models/body.mesh)
 add_library(sim STATIC src/sim.cpp src/travel.cpp src/moves.cpp src/figure.cpp)
 target_compile_options(sim PRIVATE -Wall -Wextra)
 target_link_libraries(sim PUBLIC world PRIVATE Jolt)

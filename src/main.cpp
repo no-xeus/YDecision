@@ -134,6 +134,18 @@ static std::vector<Thing> gun_parts(const Gun& gun, const Held& held, double kic
     if (kick > 0.02) put(Thing::Flame, {0, -0.02, -0.5}, glm::vec3(0.06f, 0.06f, 0.3f), glow * float(6 * kick), glm::angleAxis(3.14159265, dvec3(0, 1, 0)));
     return all;
 }
+// Round who walks, with Alt: across and up from behind them, while they go on facing their way.
+static Camera around(const Sim& sim, const Person& me, const glm::dvec2& turn) {
+    const dvec3 level = me.rot * dvec3(1, 0, 0), back = glm::normalize(glm::cross(level, me.up));
+    const glm::dquat stand = glm::normalize(glm::quat_cast(glm::dmat3(glm::cross(me.up, back), me.up, back)));
+    Camera c;
+    c.rot = stand * glm::angleAxis(-turn.x, dvec3(0, 1, 0)) * glm::angleAxis(-turn.y, dvec3(1, 0, 0));
+    c.vel = me.vel;
+    const dvec3 middle = me.feet + me.up * 1.15, to = middle + c.rot * dvec3(0, 0, 2.9);
+    const double far = sim.ray(middle, to);
+    c.pos = glm::mix(middle, to, far < 1 ? std::max(0.15, far - 0.06) : 1.0);
+    return c;
+}
 // Over the right shoulder of who walks, as near as walls allow.
 static Camera behind(const Sim& sim, const Person& me) {
     Camera c;
@@ -176,8 +188,9 @@ static void shots(const Options& o, const World& world) {
     std::deque<Pose> bodies;
     std::deque<Person> persons;
     // Goes on for a while and keeps the body as it is then.
-    auto follow = [&](Sim& sim, double seconds, bool own, bool gun = false, const Walk& w = {}) {
+    auto follow = [&](Sim& sim, double seconds, bool own, bool gun = false, const Walk& w = {}, bool other = false) {
         Figure f;
+        if (other) f.wears[ForearmLeft] = f.wears[ForearmRight] = f.wears[ShinLeft] = f.wears[ShinRight] = 1, f.wears[Pack] = -1;
         const int pictures = std::max(int(seconds * 60), 1);
         for (int i = 0; i < pictures; ++i) {
             sim.want(w);
@@ -324,12 +337,14 @@ static void shots(const Options& o, const World& world) {
             dvec3 eye, at;   // from the feet: right, up, back
             bool own;
             double sun = -0.7;   // which way one faces from it
+            bool other = false;  // the other kind of every part, and no pack
         } views[] = {
             {"the suit from ahead", 3, {}, 2, {-1.1, 1.5, -2.7}, {0, 0.95, 0}, false},
             {"the suit from behind", 3, {}, 2, {1.0, 1.6, 2.2}, {0, 0.95, 0}, false, 2.4},
             {"helmet and shoulder", 3, {}, 2, {-0.55, 1.62, -0.95}, {0.02, 1.48, 0}, false},
             {"elbow and glove", 3, {}, 2, {0.95, 1.3, 0.55}, {0.22, 1.12, 0}, false, 2.2},
             {"knees and boots", 3, {}, 2, {-0.8, 0.65, -1.2}, {0, 0.40, 0}, false},
+            {"the other parts, no pack", 3, {}, 2, {-0.9, 1.1, -1.9}, {0, 0.85, 0}, false, -0.7, true},
             {"walking", 3, {{0, 1}}, 2.55, {-2.6, 1.2, -1.4}, {0, 0.95, 0}, false},
             {"running", 3, {{0, 1}, {}, true}, 2.3, {-3.0, 1.0, -1.0}, {0, 0.95, 0}, false},
             {"jumping on the moon", 5, {{0, 1}, {}, true, true}, 1.1, {-3.0, 0.8, -1.6}, {0, 0.95, 0}, false},
@@ -341,7 +356,7 @@ static void shots(const Options& o, const World& world) {
             const dvec3 up = glm::normalize(c.pos - world.nearest(c.pos).pos), sun = glm::normalize(-c.pos), low = glm::normalize(sun - up * glm::dot(sun, up));
             // The sun comes from ahead and the left.
             sim.enter(c.pos - up * Sim::EYES, glm::angleAxis(v.sun, up) * low);
-            const Pose* body = follow(sim, v.seconds, v.own, false, v.walk);
+            const Pose* body = follow(sim, v.seconds, v.own, false, v.walk, v.other);
             const Person me = sim.person();
             persons.push_back(me);
             Camera o;
@@ -562,6 +577,8 @@ static void play(const Options& o, const World& world) {
     bool outside = false;                    // sees ship or person from behind
     Figure figure;
     Pose shown;
+    bool circling = false;                   // on foot, Alt looks at the person from all sides
+    glm::dvec2 circle{0, 0.1};
     char* folder = SDL_GetPrefPath(nullptr, "yd");
     Menu menu(world, std::string(folder ? folder : "") + "places.txt");
     SDL_free(folder);
@@ -718,6 +735,7 @@ static void play(const Options& o, const World& world) {
         in.roll = axis(SDL_SCANCODE_E, SDL_SCANCODE_Q);
         in.fast = k[SDL_SCANCODE_LSHIFT];
         const bool flying = sim.present() && sim.person().seated;
+        circling = false;
         if (flying) {
             if (k[SDL_SCANCODE_LALT] || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_MMASK)) {
                 if (outside) round = {round.x + in.look.x, glm::clamp(round.y + in.look.y, -1.4, 1.4)};
@@ -733,7 +751,11 @@ static void play(const Options& o, const World& world) {
         } else if (sim.present()) {
             walk.move = {in.move.x, -in.move.z};
             turning = k[SDL_SCANCODE_R] && sim.held().id;
-            if (turning) sim.turn_held(in.look * 1.5);   // R turns the thing instead of the head
+            circling = k[SDL_SCANCODE_LALT];
+            if (circling) circle = {circle.x + in.look.x, glm::clamp(circle.y + in.look.y, -1.2, 1.4)};
+            else circle = {0, 0.1};
+            if (circling) {
+            } else if (turning) sim.turn_held(in.look * 1.5);   // R turns the thing instead of the head
             else walk.look = in.look;
             walk.run = in.fast;
             sim.want(walk);
@@ -750,7 +772,8 @@ static void play(const Options& o, const World& world) {
         }
         Camera view = cam;         // what one sees with; cam stays in the eyes
         if (sim.present()) {
-            if (outside && !flying) view = behind(sim, me);
+            if (circling) view = around(sim, me, circle);
+            else if (outside && !flying) view = behind(sim, me);
             if (flying && outside) {
                 const ShipState h = sim.ship();
                 const glm::dquat q = h.rot * glm::angleAxis(-round.x, dvec3(0, 1, 0)) * glm::angleAxis(-round.y, dvec3(1, 0, 0));
@@ -776,7 +799,26 @@ static void play(const Options& o, const World& world) {
             ImGui::Text("%.0f frames/s, card %.1f ms", 1 / smooth, gpu.gpu_ms);
             ImGui::Text("%zu patches, %zu awaited, %zu kept", r.stats.patches, r.stats.missing, r.stats.resident);
             ImGui::SliderFloat("exposure", &r.exposure, 0.1f, 10, "%.1f", ImGuiSliderFlags_Logarithmic);
-            if (!flying) ImGui::TextDisabled("M: go to   J: call the ship   E: use, pick up\nF: fly / on foot   WASD, Space, Shift: move, jump, run   T: from outside\nG: gravity gun   left: hold, right: throw, wheel: distance, R: turn\nno gun, click: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
+            // Parts of the body that there are more kinds of; both sides alike. The mouse gets here after Esc.
+            if (sim.present()) {
+                const BodyFile& f = body_file();
+                auto choose = [&](const char* what, Slot left, Slot right) {
+                    const auto fit = f.fitting(left);
+                    int& now = figure.wears[left];
+                    ImGui::SetNextItemWidth(140);
+                    if (ImGui::BeginCombo(what, now < 0 ? "none" : f.parts[size_t(fit[size_t(now)])].name.c_str())) {
+                        for (int i = 0; i < int(fit.size()); ++i)
+                            if (ImGui::Selectable(f.parts[size_t(fit[size_t(i)])].name.c_str(), i == now)) now = i;
+                        ImGui::EndCombo();
+                    }
+                    figure.wears[right] = now;
+                };
+                choose("forearms", ForearmLeft, ForearmRight);
+                choose("shins", ShinLeft, ShinRight);
+                bool pack = figure.wears[Pack] >= 0;
+                if (ImGui::Checkbox("backpack", &pack)) figure.wears[Pack] = pack ? 0 : -1;
+            }
+            if (!flying) ImGui::TextDisabled("M: go to   J: call the ship   E: use, pick up\nF: fly / on foot   WASD, Space, Shift: move, jump, run   T: from outside, Alt: look round yourself\nG: gravity gun   left: hold, right: throw, wheel: distance, R: turn\nno gun, click: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
             ImGui::End();
         }
         if (menu.open) {           // nothing over the map
@@ -832,9 +874,9 @@ static void play(const Options& o, const World& world) {
         if (!sim.present()) figure.start_over();
         else {
             const Gun g = hold_gun(me, gun ? kick : 0, drawn);
-            if (armed) extra = gun_parts(g, gun ? sim.held() : Held{}, gun ? kick : 0, time, !outside);
-            Pose& p = shown = figure.follow(sim, me, hands_for(sim, me, armed ? &g : nullptr), !outside, dt);
-            p.near_arms = armed && !outside ? 1 : 0;
+            if (armed) extra = gun_parts(g, gun ? sim.held() : Held{}, gun ? kick : 0, time, !(outside || circling));
+            Pose& p = shown = figure.follow(sim, me, hands_for(sim, me, armed ? &g : nullptr), !(outside || circling), dt);
+            p.near_arms = armed && !outside && !circling ? 1 : 0;
             body = &p;
         }
         ImGui::Render();

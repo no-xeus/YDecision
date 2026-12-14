@@ -4,15 +4,28 @@
 #include "moves.h"
 #include "sim.h"
 #include <span>
+#include <string>
+#include <vector>
+
+// The places for parts, as in models/body.py. Each part can be swapped for another that fits the same place.
+enum Slot {
+    Helmet, NeckPart, Torso, Waist, Hips, Pack, UpperArmLeft, UpperArmRight, ForearmLeft, ForearmRight, HandLeft, HandRight,
+    ThighLeft, ThighRight, ShinLeft, ShinRight, FootLeft, FootRight, SLOTS
+};
+struct Part {
+    uint32_t first, count;             // in the file's triangles
+    Slot slot;
+    std::string name;
+};
 
 struct Pose {
     glm::dvec3 at{0};                  // of the root, world
     glm::dquat rot{1, 0, 0, 0};
     Bones bones;                       // relative to the root
-    std::array<float, 8> bend{};       // how much elbow, knee, armpit and groin are folded, 0..1; left, then right
+    std::vector<glm::mat4> moved;      // from the resting body to this pose: the bones, then for each link its barrel, rod and muscle
+    std::array<int, SLOTS> wears{};    // which of the parts that fit each place, -1 for none
     bool shown = false;
     bool own = false;                  // seen with the person's own eyes: no helmet in the way
-    bool pack = true;
     float near_arms = 0;               // 1: arms are drawn before everything, so what the hand holds goes into no wall
 };
 
@@ -21,8 +34,21 @@ struct Hand {                          // where one should be; world
     glm::dvec3 wrist{0}, along{0}, back{0};   // along the fingers, out of the back of the hand
 };
 
-// The file of the suit: the resting skeleton, then what src/suit draws.
-std::span<const unsigned char> suit_file();
+// The file of the body: parts, the resting skeleton, what stretches between its bones, then what src/suit draws.
+struct Link {                          // a piston or a muscle: from a point on one bone to a point on another, of the resting body
+    int from, to;
+    glm::vec3 at, end;
+};
+struct BodyFile {
+    std::vector<Part> parts;           // those for one place follow each other
+    std::array<glm::quat, BONES> rest;
+    std::array<glm::vec3, BONES> rest_at;
+    glm::vec3 along, back;             // of the left hand
+    std::vector<Link> links;
+    std::span<const unsigned char> vertices, indices;
+    std::vector<int> fitting(Slot s) const;   // numbers of the parts
+};
+const BodyFile& body_file();
 
 class Figure {
 public:
@@ -32,6 +58,7 @@ public:
     const Pose& pose() const { return pose_; }
     const Moves& moves() const { return moves_; }
     void start_over() { known_ = false; }
+    std::array<int, SLOTS> wears{};     // which part is worn in each place, by its number among those that fit; -1 for none
 
 private:
     using Turns = std::array<glm::quat, BONES>;
@@ -39,9 +66,8 @@ private:
     void reach(Bones& p, int side, const Hand& h, float share) const;
 
     Moves moves_;
-    std::array<glm::quat, BONES> rest_;
-    std::array<glm::vec3, BONES> rest_at_;
-    glm::vec3 along_{0}, back_{0};     // of the left hand, at rest
+    const std::array<glm::quat, BONES>& rest_;
+    const std::array<glm::vec3, BONES>& rest_at_;
     Turns rise_, fall_, drift_, sit_, other_;
     Pose pose_;
 

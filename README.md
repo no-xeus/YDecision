@@ -2,7 +2,7 @@
 
 A planet, its moon and a sun, from space down to the ground without a break. C++20 and Vulkan, no game engine.
 So far: flying freely, walking on planet and moon, things that fall, roll and stack, a
-ship to fly, land and walk about in, air, clouds and shadows of mountains, a person in a suit with recorded steps. The Godot version is on the branch `main`.
+ship to fly, land and walk about in, air, clouds and shadows of mountains, a person with a mechanical body and recorded steps. The Godot version is on the branch `main`.
 
     cmake -B build && cmake --build build -j
     ./build/yd                          # fly
@@ -21,7 +21,8 @@ M opens the map: pick planet or moon, a place, ground, air or orbit, and how to 
 kept there under a name (`places.txt`, in `~/.local/share/yd/` on Linux). J calls the ship (places 4 and 6 bring it along);
 aboard it turns an overturned ship upright.
 E uses what is in reach: ramp, inner door, pilot's seat; or picks up what is light enough for hands, and puts it down.
-T shows ship or person from outside.
+T shows ship or person from outside; holding Alt on foot looks round the person from all sides.
+F1 and a free mouse (Esc): other forearms and shins, with or without backpack.
 G draws the gravity gun: left holds and lets go, right throws or pushes, the wheel moves it nearer or further, R and the mouse turn it.
 In the seat: WASD, Space and Ctrl push, the mouse is a stick that stays where it is put, Q E roll, wheel sets the top speed, X stands up,
 I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K breaks a thruster and mends it.
@@ -75,14 +76,18 @@ needed to change it). What one bumps into are the boxes in `src/ship.cpp`: **cha
 Inside is a second Jolt world in the axes of the ship, with its own 9.81 m/s2. People and things change worlds at the ramp.
 Not there yet: damage, fuel, cabin air.
 
-## The suit
+## The person
 
-`models/suit.py` builds `models/suit.mesh` round the skeleton in `models/skeleton.json`, 22 bones (run it like `ship.py`; both use `models/kit.py`).
+A machine of composite shells, pistons and artificial muscle. `models/body.py` builds `models/body.mesh` round the skeleton in `models/skeleton.json`,
+22 bones (run it like `ship.py`; both use `models/kit.py`). It is made of parts, each for one place (`Slot` in `src/figure.h`): helmet, torso, waist, each
+forearm and so on. **Another part for a place is another piece in `body.py`**: `'Shin:guarded'` fits where `'Shin'` does, and the game finds it by itself.
+Pistons and muscles are links between points on two bones (`link` in `body.py`). `src/figure` works out where each lies: barrels and rods slide
+in each other, muscles get thick when they are short. At most 78 links, since a vertex names its bone in 8 bits.
 `models/moves.bin` holds 34 minutes of recorded people fitted to that skeleton (Git LFS; made by `tools/fit_motion.py` on the branch `main`, see
 `CREDITS.md`). Ten times a second the moment is sought that best goes on from the pose towards where one walks. Feet that are down stay
 where they are, on the real ground below them. In the air, without weight and in the seat the body has poses of its own. Hands go to the sticks, the
 gun's grip or the sides of what is carried. With one's own eyes one sees the body without its helmet. In the seat the pack is left away.
-Sleeves and legs roll up where they bend (`shaders/suit.vert`). The shadow is a map of 2.4 mm per point.
+The shadow is a map of 2.4 mm per point.
 
 ## Holding things
 
@@ -100,4 +105,4 @@ Planet 1000 km radius, moon 250 km at 40 000 km, sun 70 000 km at 15 million km:
 
 ## Next
 
-6. Sound, and a ship in the style of the suit: moving parts, analog controls that show real values.
+6. Sound, and a ship in the style of the body: moving parts, analog controls that show real values.

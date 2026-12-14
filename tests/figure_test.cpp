@@ -137,6 +137,41 @@ int main() {
         Seen s = watch(sim, f, {{0, 0.2}}, 2, true);
         check(s.stretch < 1e-3 && s.slide < 0.03, "standing up in the hold", s.slide);
     }
+    printf("-- Parts\n");
+    {
+        const BodyFile& b = body_file();
+        bool all = true;
+        for (int s = 0; s < SLOTS; ++s) all &= !b.fitting(Slot(s)).empty();
+        check(all, "every place has a part", double(b.parts.size()));
+        check(b.fitting(ShinLeft).size() > 1 && b.fitting(ShinLeft).size() == b.fitting(ShinRight).size(), "there is a choice of shins", double(b.fitting(ShinLeft).size()));
+        // Running: pistons stay on both their bones and never come apart, muscles end where they are fixed.
+        const Body& ground = world.bodies[0];
+        const dvec3 dir = level(ground, glm::normalize(dvec3(-0.7, 0.3, 0.6)), 3000);
+        Sim sim(world);
+        Figure f;
+        sim.enter(ground.pos + dir * (ground.radius + ground.height(dir) + 0.1), glm::cross(dir, dvec3(0, 1, 0)));
+        size_t worst = 0;
+        double off = 0, least = 9, most = 0;
+        sim.want({{0, 1}, {}, true});
+        for (int i = 0; i < 300; ++i) {
+            sim.advance(1 / 60.0);
+            const Pose& p = f.follow(sim, sim.person(), {}, false, 1 / 60.0);
+            for (size_t k = 0; k < b.links.size(); ++k) {
+                const Link& l = b.links[k];
+                auto put = [&](size_t m, const vec3& v) { return vec3(p.moved[m] * glm::vec4(v, 1)); };
+                const vec3 at = put(size_t(l.from), l.at), end = put(size_t(l.to), l.end);
+                const size_t m = BONES + k * 3;
+                off = std::max({off, double(glm::length(put(m, l.at) - at)), double(glm::length(put(m + 1, l.end) - end)), double(glm::length(put(m + 2, l.at) - at))});
+                const double s = glm::length(end - at) / glm::length(l.end - l.at);
+                if (s > 0.3 && s < 2) off = std::max(off, double(glm::length(put(m + 2, l.end) - end)));
+                if (s < least || s > most) worst = k;
+                least = std::min(least, s), most = std::max(most, s);
+            }
+        }
+        check(off < 1e-3, "pistons and muscles end where they are fixed", off);
+        check(least > 0.35 && most < 1.75, "none is squashed flat or torn, shortest", least);
+        printf("      longest %.2f, the last to set a record: link %zu, bones %d and %d\n", most, worst, b.links[worst].from, b.links[worst].to);
+    }
     printf(failed ? "%d failed\n" : "all good\n", failed);
     return failed != 0;
 }

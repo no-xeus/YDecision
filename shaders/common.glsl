@@ -84,8 +84,7 @@ layout(buffer_reference, scalar) readonly buffer Ship {
 struct SuitVertex {
     vec3 pos;
     uint normal;
-    uint look;           // material, openness to light, how much cloth folds here, at which joint: 8 bits each
-    float way;           // along the limb, from the joint
+    uint look;           // material, openness to light: 8 bits each; then 1 on arms and hands
     uint bones, weights; // four of each
 };
 layout(buffer_reference, scalar) readonly buffer SuitVertices { SuitVertex v[]; };
@@ -98,8 +97,7 @@ layout(buffer_reference, scalar) readonly buffer Suit {
     float reach;
     int self;            // among the things, or -1
     uint shown;
-    float bend[8];       // elbow, knee, armpit, groin; left, then right
-    mat4x3 bone[22];
+    mat4x3 bone[];       // the bones, then barrel, rod and muscle of each link
 };
 layout(buffer_reference, scalar) buffer Eye { float used_to; };
 layout(buffer_reference, scalar) readonly buffer Frame {
