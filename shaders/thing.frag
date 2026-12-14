@@ -2,6 +2,10 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 #include "light.glsl"
+#include "sets.glsl"
+#include "air.glsl"
+#include "relief.glsl"
+#include "clouds.glsl"
 
 layout(location = 0) in vec3 from_camera;
 layout(location = 1) in vec3 normal_in;
@@ -57,8 +61,18 @@ void main() {
     float day = pc.ground.w;                         // none behind the planet
     float light = max(dot(n, sun), 0) * open.x * day;
     // From below comes what the lit ground throws back.
-    float around = (0.10 * (0.5 - 0.5 * dot(n, up)) * max(dot(up, sun), 0) + 0.03) * open.y * day + 0.0006;
+    vec3 sunny, sky, high;
+    if (!light_at(from_camera, sunny, sky, high)) sunny = vec3(1, 0.98, 0.95) * day, sky = vec3(0.03 * day + 0.0006);
+    else light = max(dot(n, sun), 0) * open.x;
+    vec3 around = (sky * (0.5 + 0.5 * dot(n, up)) + 0.14 * vec3(1, 0.9, 0.8) * sunny * (0.5 - 0.5 * dot(n, up)) * max(dot(up, sun), 0)) * open.y;
+    vec3 middle = normalize(pc.frame.map_centre);
+    float dist = length(from_camera), above = pc.frame.map_high;
+    float slope = dist > 0 ? -dot(from_camera / dist, middle) : 0, r = pc.frame.map_radius + above;
+    above += dist * (2 * r * slope + dist) / (sqrt(r * r + dist * (2 * r * slope + dist)) + r);
+    if (light > 0) light *= over_mountains(normalize(from_camera - pc.frame.map_centre), above, dist * pc.up.w * 2 / pc.back.w);
     vec4 lamps = in_ship(from_camera, n);
     around *= lamps.w;
-    color = vec4(albedo * (lamps.rgb + light * vec3(1.0, 0.96, 0.90) + around * vec3(1, 0.9, 0.8)), 1);
+    float far = length(from_camera);
+    vec3 left = vec3(1), air = far > 30 ? through_air(eye, far, 4, left) : vec3(0);
+    color = vec4(albedo * (lamps.rgb + light * sunny + around) * left + air, 1);
 }

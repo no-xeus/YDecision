@@ -1,0 +1,131 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Clouds at half the size of the picture: PART 0 looks through them along every ray, PART 1 settles the result over time.
+#include "common.glsl"
+#include "sets.glsl"
+#include "air.glsl"
+#include "clouds.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(constant_id = 0) const int PART = 0;
+layout(set = 1, binding = 6, rgba16f) uniform image2D now_io;       // light, share let through
+layout(set = 1, binding = 7, r32f) uniform image2D now_far_io;
+layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D out_;
+layout(set = 1, binding = 9, r32f) uniform writeonly image2D out_far;
+
+vec3 ray(vec2 uv) {
+    vec2 ndc = uv * 2 - 1;
+    return pc.right.xyz * ndc.x * pc.right.w - pc.up.xyz * ndc.y * pc.up.w - pc.back.xyz;
+}
+float lobe(float c, float g) { return (1 - g * g) / (4 * PI * pow(1 + g * g - 2 * g * c, 1.5)); }
+
+vec4 look(AirData a, vec3 d, float far, float jitter, out float middle) {
+    middle = 1e6;
+    float skip = nearer(a, d);
+    far -= skip;
+    if (far <= 0) return vec4(0, 0, 0, 1);
+    vec3 up = -a.centre / (a.radius + a.high);
+    float mu = dot(d, up), c = dot(d, a.sun);
+    vec2 outer, inner_;
+    if (!below(a, a.high, mu, a.cloud_high, outer)) return vec4(0, 0, 0, 1);
+    bool hole = below(a, a.high, mu, a.cloud_low, inner_);
+    vec2 t = vec2(max(outer.x, 0), outer.y);
+    if (hole) {
+        if (a.high < a.cloud_low) t.x = inner_.y;
+        else if (inner_.x > 0) t.y = inner_.x;
+    }
+    t.y = min(t.y, far);
+    if (a.high < 60000) t.y = min(t.y, t.x + 160e3);
+    if (t.y <= t.x) return vec4(0, 0, 0, 1);
+    float range = t.y - t.x;
+    set_blur(t.x + skip);
+    int steps = int(clamp(range / 110, 24, 72));
+    vec3 light = vec3(0);
+    float left = 1, weight = 0, sum = 0, last = 0;
+    float bend = range > 12000 ? 2 : 1;   // long flat rays: small steps near the eye
+    for (int i = 0; i < steps && left > 0.01; ++i) {
+        float s = pow((i + 1.0) / steps, bend), ds = (s - last) * range, at = t.x + (last + (s - last) * jitter) * range;
+        last = s;
+        float h = height_at(a, a.high, mu, at);
+        vec3 p = d * at - a.centre;
+        float cov = cover(a, p);
+        if (cov <= 0.01) continue;
+        float thick = cloud(a, p, h, cov, true);
+        if (thick <= 0) continue;
+        // Towards the sun, in growing steps.
+        vec3 pu = normalize(p);
+        float ps = dot(pu, a.sun), shade = 0, l = 45, lt = 0;
+        for (int k = 0; k < 5; ++k, l *= 1.9) {
+            lt += l;
+            float lh = height_at(a, h, ps, lt);
+            if (lh > a.cloud_high) break;
+            shade += cloud(a, p + a.sun * lt, lh, cov, k < 2) * l;
+        }
+        float tau = shade * THICK, x = clamp((h - a.cloud_low) / (a.cloud_high - a.cloud_low), 0, 1);
+        // Light that bounced more often spreads wider and gets deeper in (after Wrenninge).
+        float glow = 0, e = 1, w = 1, g = 1;
+        for (int k = 0; k < 5; ++k, e *= 0.36, w *= 0.72, g *= 0.6) glow += w * exp(-tau * e) * (lobe(c, 0.78 * g) * 0.65 + lobe(c, -0.25 * g) * 0.35);
+        vec3 in_ = sunlight(a, h, ps) * glow * PI * 1.35;
+        in_ += dome(a, h, ps) * (0.35 + 0.65 * x) * 0.75 + sunlight(a, a.low + 4000, ps) * max(ps, 0) * 0.05 * (1 - x);
+        float take = thick * THICK, keep = exp(-take * ds);
+        light += left * in_ * (1 - keep);
+        sum += left * (1 - keep) * at;
+        weight += left * (1 - keep);
+        left *= keep;
+    }
+    if (weight <= 0.001) return vec4(0, 0, 0, 1);
+    middle = sum / weight + skip;
+    left = left < 0.02 ? 0 : left;
+    // The air before them.
+    vec3 keep, air = through_air(d, middle, 8, keep);
+    vec4 c4 = vec4(light * keep + air * (1 - left), left);
+    // Over the edge of a far planet the layer is thinner than a pixel.
+    float wide = (t.x + skip) * pc.up.w * 4 / pc.back.w;
+    return far > 1e28 ? mix(vec4(0, 0, 0, 1), c4, min(12e3 / wide, 1)) : c4;
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(now_io);
+    if (any(greaterThanEqual(id, size))) return;
+    vec2 uv = (vec2(id) + 0.5) / size;
+    if (PART == 0) {
+        float depth = texelFetch(depth_tex, min(id * 2, ivec2(pc.frame.size) - 1), 0).r;
+        vec3 v = ray((vec2(id * 2) + 0.5) / pc.frame.size);
+        float long_ = length(v), far = depth > 0 ? 0.1 / depth * long_ : 1e30;
+        vec4 c = vec4(0, 0, 0, 1);
+        float middle = 1e6;
+        // Spread evenly over the picture, and in another place each time.
+        float jitter = fract(52.9829189 * fract(dot(vec2(id), vec2(0.06711056, 0.00583715))) + float(pc.frame.count & 63u) * 0.61803399);
+        for (uint i = 0; i < pc.frame.airs; ++i)
+            if (pc.frame.air[i].cloudy > 0) {
+                c = look(pc.frame.air[i], v / long_, far, jitter, middle);
+                break;
+            }
+        imageStore(now_io, id, c);
+        imageStore(now_far_io, id, vec4(middle));
+        return;
+    }
+    vec4 c = imageLoad(now_io, id), lo = c, hi = c, mean = vec4(0);
+    float middle = 1e30;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+            ivec2 q = clamp(id + ivec2(x, y), ivec2(0), size - 1);
+            vec4 n = imageLoad(now_io, q);
+            lo = min(lo, n), hi = max(hi, n), mean += n / 9;
+            middle = min(middle, imageLoad(now_far_io, q).r);
+        }
+    vec4 result = mix(c, mean, 0.5);
+    if (pc.frame.fresh == 0) {
+        // The same place as the last camera saw it.
+        vec3 p = normalize(ray(uv)) * middle + pc.frame.moved;
+        float z = -dot(p, pc.frame.old_back);
+        if (z > 0) {
+            vec2 ndc = vec2(dot(p, pc.frame.old_right) / pc.right.w, -dot(p, pc.frame.old_up) / pc.up.w) / z, old = ndc * 0.5 + 0.5;
+            if (all(greaterThan(old, vec2(0))) && all(lessThan(old, vec2(1)))) {
+                vec4 h = textureLod(cloud_old_tex, old, 0), wide = (hi - lo) * 0.35 + 0.01;
+                result = mix(result, clamp(h, lo - wide, hi + wide), 0.93);
+            }
+        }
+    }
+    imageStore(out_, id, result);
+    imageStore(out_far, id, vec4(middle));
+}

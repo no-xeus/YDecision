@@ -15,6 +15,8 @@ struct Place {
     bool stand;            // on the ground
 };
 std::vector<Place> places(const World& w);
+// The same kind of places where the sun is `high` radians over the horizon, for pictures of long shadows and dusk.
+Camera low_sun(const Body& b, double high, double above, double turn, double down = 0.12);
 
 // Somewhere on, over or round a body. Kept against the ground, so it stays right when the terrain gets finer.
 struct Spot {

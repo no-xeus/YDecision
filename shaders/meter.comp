@@ -1,0 +1,42 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// How bright the picture is, and how far the eye has got used to it. Looks at the brighter part, as a photographer would,
+// so a black sky around a planet does not make the planet glare.
+#include "common.glsl"
+#include "sets.glsl"
+layout(local_size_x = 1) in;
+shared uint bins[64];
+
+void main() {
+    for (int i = 0; i < 64; ++i) bins[i] = 0;
+    const ivec2 N = ivec2(80, 45);
+    float all = 0;
+    for (int y = 0; y < N.y; ++y)
+        for (int x = 0; x < N.x; ++x) {
+            vec2 uv = (vec2(x, y) + 0.5) / N;
+            float l = dot(textureLod(scene_tex, uv, 0).rgb, vec3(0.2126, 0.7152, 0.0722));
+            vec2 off = uv - 0.5;
+            uint weight = uint(16 * exp(-dot(off, off) * 4)) + 1;
+            bins[clamp(int((log2(max(l, 1e-6)) + 12) * 4), 0, 63)] += weight;   // a quarter of a stop each, from 2^-12
+            all += weight;
+        }
+    // Black space says nothing about how bright the rest is, unless there is hardly anything else.
+    float dark = 0;
+    for (int i = 0; i < 12; ++i) dark += bins[i];
+    dark *= smoothstep(0.02, 0.12, 1 - dark / all);
+    float seen = -dark, sum = 0, part = 0;
+    all -= dark;
+    for (int i = 0; i < 64; ++i) {
+        float lo = max(seen, all * 0.55), hi = min(seen + bins[i], all * 0.96);
+        seen += bins[i];
+        if (hi <= lo) continue;
+        sum += (hi - lo) * ((i + 0.5) / 4 - 12);
+        part += hi - lo;
+    }
+    float bright = exp2(sum / max(part, 1));
+    // Not all the way: dusk shall look like dusk.
+    float want = clamp(pow(0.20 / max(bright, 1e-4), 0.75) * 1.1, 0.35, 5.0);
+    float was = pc.frame.eye.used_to;
+    float k = pc.frame.fresh == 1 || pc.frame.at_once == 1 || !(was > 0) ? 1 : 1 - exp(-pc.frame.dt * (want < was ? 3.0 : 1.2));   // light blinds quickly, dark takes time
+    pc.frame.eye.used_to = k >= 1 ? want : was * pow(want / was, k);
+}

@@ -1,8 +1,8 @@
 # YD (working name)
 
 A planet, its moon and a sun, from space down to the ground without a break. C++20 and Vulkan, no game engine.
-So far: flying freely, walking on planet and moon, things that fall, roll and stack, and a
-ship of boxes to fly, land and walk about in. The Godot version is on the branch `main`.
+So far: flying freely, walking on planet and moon, things that fall, roll and stack, a
+ship of boxes to fly, land and walk about in, air, clouds and shadows of mountains. The Godot version is on the branch `main`.
 
     cmake -B build && cmake --build build -j
     ./build/yd                          # fly
@@ -34,6 +34,7 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
 - `src/ship`: shape, thrusters, wings and flight computer of the ship; knows nothing about Jolt or Vulkan. `src/sim` moves it.
 - `src/travel`: places, level ground, jumping there. `src/menu`: the map.
 - `src/gpu`: device, window, memory. `src/renderer`: what is drawn, in which order. `shaders/`: how it looks.
+- `src/sky`: what the card works out beside the triangles: air, shadows of mountains, clouds, exposure. `src/stones`: loose stones.
 
 ## Rules that keep it precise
 
@@ -49,7 +50,16 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
 `World::gravity`: GM / r2 of planet (9.81 m/s2 at its radius) and moon (1.62), on everything at every step, so orbits work. The sun's
 pull is left out, since planet and moon do not move around it. `World::air`: 1.225 kg/m3 at the planet's
 radius, thinner with height, none above 100 km and none on the moon. It slows everything that moves through it.
-Shadows of things are exact, worked out per pixel for the ship and the nearest 48 (`shaders/light.glsl`); the ground throws none yet.
+Shadows of things are exact, worked out per pixel for the ship and the nearest 48 (`shaders/light.glsl`); those of the ground are below.
+
+## Light
+
+- Air (`shaders/air.glsl`): three tables per body, made once at the start, then a march along every ray. It works from the ground, from space and from the moon.
+- Shadows of mountains (`shaders/relief.*`): six maps around the camera, from 4 km across to most of the globe, one made per frame at most.
+  Planet and moon do not turn, so a map stays good until one leaves it. `relief.comp` repeats `Body::height` on the card: **change both together**.
+- Clouds (`shaders/clouds.*`): looked through at half size, settled over several frames. They shade the ground and can be flown through.
+- Exposure (`shaders/meter.comp`) follows the brighter part of the picture; the slider under F1 comes on top.
+- Stones are only to look at: nothing bumps into them.
 
 ## The ship
 
@@ -66,7 +76,8 @@ still hit walls and take weight. Whoever floats is pushed back as hard, so a hea
 
 ## Another planet
 
-One line in `src/world.cpp`: place, radius, gravity, air. Ground, physics and map follow from the list. How it looks is still by `Kind`.
+One line in `src/world.cpp`: place, radius, gravity, air (`Air` in `src/world.h`: density, colours, haze, clouds; the defaults are the Earth's).
+Ground, physics, sky and map follow from the list. The shape and colour of the ground is still by `Kind`.
 
 ## Sizes
 
@@ -74,4 +85,4 @@ Planet 1000 km radius, moon 250 km at 40 000 km, sun 70 000 km at 15 million km:
 
 ## Next
 
-5. Air, clouds, finer ground, light. 6. The real ship, suit, motion, sound.
+6. The real ship, suit, motion, sound.

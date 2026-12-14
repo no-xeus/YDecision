@@ -35,6 +35,7 @@ public:
     void read_back(std::vector<uint8_t>& rgba);   // the last picture, without a window only
 
     Image make_image(VkFormat format, VkExtent2D size, VkImageUsageFlags usage, VkSampleCountFlagBits samples, VkImageAspectFlags aspect);
+    Image make_table(VkFormat format, VkExtent3D size, uint32_t layers, VkImageUsageFlags usage, VkImageViewType view);   // for shaders to read and write
     void drop(Image& i);
     Buffer make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool from_cpu);
     void drop(Buffer& b);

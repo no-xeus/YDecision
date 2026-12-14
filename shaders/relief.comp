@@ -1,0 +1,118 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+// Fills one map of relief.glsl: first the heights, then the shadows.
+#include "common.glsl"
+#include "sets.glsl"
+#include "relief.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(constant_id = 0) const int PART = 0;
+layout(set = 1, binding = 3, r32f) uniform writeonly image2DArray high_out;
+layout(set = 1, binding = 4, rg32f) uniform writeonly image2DArray shade_out;
+
+// The same ground as src/world.cpp and src/noise.h make, in floats, and only as fine as a map can show.
+uint hash3(ivec3 p, uint seed) {
+    uint64_t h = uint64_t(int64_t(p.x)) * 0x9E3779B97F4A7C15ul ^ uint64_t(int64_t(p.y)) * 0xC2B2AE3D27D4EB4Ful ^ uint64_t(int64_t(p.z)) * 0x165667B19E3779F9ul ^ (uint64_t(seed) * 0xD6E8FEB86659FD93ul);
+    h ^= h >> 32;
+    h *= 0xD6E8FEB86659FD93ul;
+    h ^= h >> 32;
+    return uint(h & 0xfffffffful);
+}
+float corner(ivec3 i, vec3 f, ivec3 o, uint seed) {
+    uint g = hash3(i + o, seed) & 15u;
+    vec3 d = f - vec3(o);
+    if (g >= 12) g = g == 12 ? 0 : g == 13 ? 1 : g == 14 ? 9 : 11;
+    float a = (g & 1u) == 0 ? 1 : -1, b = (g & 2u) == 0 ? 1 : -1;
+    return g < 4 ? a * d.x + b * d.y : g < 8 ? a * d.x + b * d.z : a * d.y + b * d.z;
+}
+float noise(vec3 p, uint seed) {
+    vec3 f0 = floor(p), f = p - f0, u = f * f * f * (f * (f * 6 - 15) + 10);
+    ivec3 i = ivec3(f0);
+    float c[8];
+    for (int k = 0; k < 8; ++k) c[k] = corner(i, f, ivec3(k & 1, k >> 1 & 1, k >> 2), seed);
+    return mix(mix(mix(c[0], c[1], u.x), mix(c[2], c[3], u.x), u.y), mix(mix(c[4], c[5], u.x), mix(c[6], c[7], u.x), u.y), u.z);
+}
+float texel;   // metres
+float fbm(vec3 p, float cell, int octaves, uint seed) {
+    float sum = 0, amp = 0.5;
+    p /= cell;
+    for (int i = 0; i < octaves && cell > texel * 2; ++i, p *= 2.03, cell /= 2.03, amp *= 0.5) sum += amp * noise(p, seed + i);
+    return sum;
+}
+float ridged(vec3 p, float cell, int octaves, uint seed) {
+    float sum = 0, amp = 0.5, weight = 1;
+    p /= cell;
+    for (int i = 0; i < octaves && cell > texel * 2; ++i, p *= 2.03, cell /= 2.03, amp *= 0.5) {
+        float n = 1 - abs(noise(p, seed + i));
+        n = n * n * weight;
+        weight = clamp(n * 1.6, 0, 1);
+        sum += n * amp;
+    }
+    return sum;
+}
+float planet_height(vec3 p) {
+    vec3 w = p / 300e3, q = p + 70e3 * vec3(noise(w, 1), noise(w, 2), noise(w, 3));
+    float plains = 4200 * fbm(q, 1100e3, 5, 10), m = smoothstep(-0.08, 0.3, fbm(q, 380e3, 4, 20));
+    return plains + 6500 * m * ridged(q, 75e3, 9, 30) + 320 * (0.2 + m) * fbm(p, 6e3, 6, 50) + 10 * fbm(p, 140, 7, 60);
+}
+float craters(vec3 p, float cell, uint seed) {
+    if (cell * 0.2 < texel) return 0;
+    vec3 q = p / cell, base = floor(q - 0.5);
+    float sum = 0;
+    for (int i = 0; i < 8; ++i) {
+        vec3 c = base + vec3(i & 1, i >> 1 & 1, i >> 2 & 1);
+        uint h = hash3(ivec3(c), seed);
+        if ((h & 1u) != 0) continue;
+        vec3 at = c + 0.25 + 0.5 * vec3(h >> 1 & 255u, h >> 9 & 255u, h >> 17 & 255u) / 255;
+        float size = 0.16 + 0.24 * float(h >> 25) / 127, d = length(q - at) / size;
+        if (d >= 1.8) continue;
+        float bowl = d < 1 ? -0.2 * (1 - d * d) * (1.1 - 0.1 * d) : 0, o = clamp((1.8 - d) / 0.8, 0, 1);
+        sum += (bowl + (d < 1 ? 0.045 * d * d * d * d : 0.045 * o * o * o)) * size * cell;
+    }
+    return sum;
+}
+float moon_height(vec3 p) {
+    const float cells[9] = float[9](110e3, 41e3, 13e3, 4.3e3, 1.4e3, 460, 150, 47, 14);
+    float h = 2600 * fbm(p, 190e3, 6, 100) + 350 * fbm(p, 9e3, 6, 110) + 5 * fbm(p, 90, 7, 120);
+    for (int i = 0; i < 9; ++i) h += craters(p, cells[i], 200 + i);
+    return h;
+}
+
+void main() {
+    ReliefData m = pc.frame.map[pc.frame.make];
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    vec3 dir = map_dir(m, (vec2(id) + 0.5) / MAP);
+    texel = 2 * m.half_wide * m.radius / MAP;
+    if (PART == 0) {
+        imageStore(high_out, ivec3(id, m.layer), vec4(m.kind == 0 ? planet_height(dir * m.radius) : moon_height(dir * m.radius)));
+        return;
+    }
+    // Towards the sun along the ground. What stands there at height h throws its shadow down to where the ray that just passes
+    // it comes out here; the curve of the globe bends away under the ray.
+    vec3 flat_ = m.sun - dir * dot(m.sun, dir);
+    float s = length(flat_), up = dot(m.sun, dir), reach = -1e5, soft = 1;
+    if (s > 1e-4 && up > -0.2) {
+        flat_ /= s;
+        float own = texelFetch(high_tex, ivec3(id, m.layer), 0).r, step_ = texel * 1.5;
+        for (float at = step_; at < 400e3; at += step_) {
+            float f = at / m.radius;
+            // Up there nothing stands any more.
+            if (up > 0 && (m.radius + own) * s / max(s * cos(f) - up * sin(f), 1e-3) - m.radius > m.top) break;
+            vec3 there = dir * cos(f) + flat_ * sin(f);
+            float h = -1e5;
+            for (uint i = pc.frame.make; i < pc.frame.maps; ++i) {
+                ReliefData k = pc.frame.map[i];
+                if (i + 1 < pc.frame.maps && 2 * k.half_wide * k.radius / MAP * 2.5 < step_) continue;
+                vec2 uv = map_place(k, there);
+                if (any(lessThan(uv, vec2(0.002))) || any(greaterThan(uv, vec2(0.998)))) continue;
+                h = textureLod(high_tex, vec3(uv, k.layer), 0).r;
+                break;
+            }
+            float r = (m.radius + h) * (cos(f) - up / s * sin(f)) - m.radius;   // height of that ray here
+            if (r > reach) reach = r, soft = at * 0.0093 / max(s * s, 0.01);
+            step_ = max(texel * 1.5, at * 0.07);
+        }
+        reach -= texel * 0.12;   // no shade from the next slope of the same plane
+    }
+    imageStore(shade_out, ivec3(id, m.layer), vec4(reach, max(soft, texel * 0.12), 0, 0));
+}

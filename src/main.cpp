@@ -114,6 +114,7 @@ static void shots(const Options& o, const World& world) {
     std::filesystem::create_directories(o.shots);
     Gpu gpu(nullptr, o.size, false, o.validate);
     Renderer r(gpu, world);
+    r.hurry();
     int n = 0;
     struct Shot {
         std::string name;
@@ -209,10 +210,16 @@ static void shots(const Options& o, const World& world) {
         keep(m ? "moon, the gun lifts 3.7 t" : "planet, the gun lifts a crate", sim, c, true);
         all.back().scene.extra = gun_parts(c, sim.held(), 0, 1, 0.3);
     }
+    const Body &pl = world.bodies[0], &mo = world.bodies[1];
+    all.push_back({"planet, low sun, 3 km up", {low_sun(pl, 0.12, 3000, 1.2)}});
+    all.push_back({"planet, into the setting sun", {low_sun(pl, 0.03, 1.7, 0.15)}});
+    all.push_back({"planet, dusk", {low_sun(pl, -0.06, 800, 0.3)}});
+    all.push_back({"moon, low sun, 3 km up", {low_sun(mo, 0.10, 3000, 1.2)}});
+    all.push_back({"planet, edge of night from space", {low_sun(pl, 0.1, 300e3, 1.6, 0.6)}});
     for (const Shot& p : all) {
         const auto t0 = Clock::now();
         int settled = 0;
-        while (settled < 3) {
+        while (settled < 24) {
             r.draw(p.scene, [](VkCommandBuffer) {});
             settled = r.stats.missing ? 0 : settled + 1;
             if (Clock::now() - t0 > std::chrono::seconds(30)) throw std::runtime_error(("ground never completes: " + p.name));
@@ -619,7 +626,7 @@ static void play(const Options& o, const World& world) {
             ImGui::Text("%zu things, %zu moving, physics %.2f ms a step", sim.stats.things, sim.stats.awake, sim.stats.ms);
             ImGui::Text("%.0f frames/s, card %.1f ms", 1 / smooth, gpu.gpu_ms);
             ImGui::Text("%zu patches, %zu awaited, %zu kept", r.stats.patches, r.stats.missing, r.stats.resident);
-            ImGui::SliderFloat("exposure", &r.exposure, 0.2f, 50, "%.1f", ImGuiSliderFlags_Logarithmic);
+            ImGui::SliderFloat("exposure", &r.exposure, 0.1f, 10, "%.1f", ImGuiSliderFlags_Logarithmic);
             if (!flying) ImGui::TextDisabled("M: go to   J: call the ship   E: use, pick up\nF: fly / on foot   WASD, Space, Shift: move, jump, run\nG: gravity gun   left: hold, right: throw, wheel: distance, R: turn\nno gun, click: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
             ImGui::End();
         }

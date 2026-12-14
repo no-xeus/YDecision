@@ -5,13 +5,26 @@
 
 enum class Kind { Planet, Moon };
 
+// What the air of a body does to bodies and to light. The defaults are the Earth's.
+struct Air {
+    double density = 0;                         // at the radius, kg/m3; 0 for none
+    double thins = 7000;                        // metres of height in which it falls to a third
+    double top = 100e3;                         // space begins
+    glm::dvec3 blue{5.8e-6, 13.5e-6, 33.1e-6};  // scattered by the gas per metre at the radius: red, green, blue
+    glm::dvec3 haze{6e-6};                      // scattered by dust and mist
+    double haze_thins = 2500;
+    glm::dvec3 ozone{0.65e-6, 1.88e-6, 0.085e-6};   // swallowed around 25 km up
+    double cloudy = 0;                          // share of the sky with clouds, 0..1
+    double cloud_low = 6800, cloud_high = 9800; // above the radius
+};
+
 struct Body {
     const char* name;
     Kind kind;
     glm::dvec3 pos;
     double radius;
     double pull;        // gravity at the radius, m/s2
-    double air;         // density at the radius, kg/m3; 0 for none
+    Air air;
     double low, high;   // bounds of height(), safe for hiding what is below the horizon
 
     // Ground above the radius, in metres. The only source of terrain: pictures, camera and later physics all ask it.

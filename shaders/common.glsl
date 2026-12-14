@@ -31,6 +31,59 @@ layout(buffer_reference, scalar) readonly buffer Things { Thing t[]; };
 layout(buffer_reference, scalar) readonly buffer Vertices { Vertex v[]; };
 layout(buffer_reference, scalar) readonly buffer Patches { Patch p[]; };
 
+struct AirData {
+    vec3 centre;         // of the body, from the camera
+    float radius;
+    vec3 blue;
+    float thins;
+    vec3 haze;
+    float haze_thins;
+    vec3 ozone;
+    float top;
+    vec3 sun;            // direction, the same all over the body
+    float high;          // of the camera
+    float low;           // below all ground
+    uint layer;          // in the tables
+    float cloudy, cloud_low, cloud_high;
+};
+struct ReliefData {     // see relief.glsl
+    vec3 mid;            // from the middle of the body
+    float half_wide;     // in radii
+    vec3 east;
+    float radius;
+    vec3 north;
+    uint layer;
+    vec3 sun;
+    uint kind;
+    float top;           // nothing is higher
+};
+struct Stone {
+    vec3 pos;            // from the camera
+    float size;          // 0 where none lies
+    uint seed;
+};
+layout(buffer_reference, scalar) readonly buffer Stones { Stone s[]; };
+layout(buffer_reference, scalar) buffer Eye { float used_to; };
+layout(buffer_reference, scalar) readonly buffer Frame {
+    uint airs;
+    float exposure;      // by hand; the eye adapts on top of it
+    float time, dt;
+    uint count, fresh;   // frames so far; 1 when nothing of the last frame is of use
+    vec2 size;
+    Eye eye;
+    uint at_once;        // the eye needs no time, for single pictures
+    uint maps, make;     // how many are good; the one being made
+    vec3 map_centre;     // of the body they are for, from the camera
+    float map_radius, map_high;   // and how high the camera is over it
+    vec3 old_right, old_up, old_back, moved;   // the last camera, and the way since
+    Stones stones;       // see stones.glsl
+    vec3 stone_across, stone_along;
+    vec2 stone_zero;
+    uint has_stones;
+    AirData air[4];
+    ReliefData map[6];
+};
+
 layout(push_constant, scalar) uniform Push {
     mat4 clip;           // from camera-centred world directions
     Vertices vertices;
@@ -43,6 +96,7 @@ layout(push_constant, scalar) uniform Push {
     vec4 ground;         // up at the camera; w: 1 where the sun shines, 0 behind the body
     vec4 ship_rot, ship_at;   // at: from the camera; w: 0 when there is none
     uint hull_first, hull_count;   // its parts among the things
+    Frame frame;
 } pc;
 
 uint hash(ivec3 p) {

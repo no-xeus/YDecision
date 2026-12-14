@@ -91,8 +91,9 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     f13.dynamicRendering = f13.synchronization2 = VK_TRUE;
     VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13};
-    f12.bufferDeviceAddress = f12.scalarBlockLayout = VK_TRUE;
+    f12.bufferDeviceAddress = f12.scalarBlockLayout = f12.descriptorBindingPartiallyBound = VK_TRUE;
     VkPhysicalDeviceFeatures2 f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f12};
+    f.features.shaderInt64 = f.features.shaderStorageImageExtendedFormats = VK_TRUE;
     const char* swap = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f};
     dci.queueCreateInfoCount = 1;
@@ -345,6 +346,24 @@ Image Gpu::make_image(VkFormat fmt, VkExtent2D e, VkImageUsageFlags usage, VkSam
     return i;
 }
 
+Image Gpu::make_table(VkFormat fmt, VkExtent3D e, uint32_t layers, VkImageUsageFlags usage, VkImageViewType view) {
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.imageType = view == VK_IMAGE_VIEW_TYPE_3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
+    ci.format = fmt;
+    ci.extent = e;
+    ci.mipLevels = 1;
+    ci.arrayLayers = layers;
+    ci.samples = VK_SAMPLE_COUNT_1_BIT;
+    ci.usage = usage;
+    VmaAllocationCreateInfo aci{};
+    aci.usage = VMA_MEMORY_USAGE_AUTO;
+    Image i;
+    VK(vmaCreateImage(memory, &ci, &aci, &i.image, &i.memory, nullptr));
+    VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0, i.image, view, fmt, {}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, layers}};
+    VK(vkCreateImageView(device, &vci, nullptr, &i.view));
+    return i;
+}
+
 void Gpu::drop(Image& i) {
     if (i.view) vkDestroyImageView(device, i.view, nullptr);
     if (i.image) vmaDestroyImage(memory, i.image, i.memory);
@@ -393,7 +412,7 @@ void Gpu::barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImag
     b.newLayout = to;
     b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     b.image = image;
-    b.subresourceRange = {aspect, 0, 1, 0, 1};
+    b.subresourceRange = {aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
     VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
     d.imageMemoryBarrierCount = 1;
     d.pImageMemoryBarriers = &b;

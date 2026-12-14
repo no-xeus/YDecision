@@ -3,6 +3,7 @@
 #include "camera.h"
 #include "gpu.h"
 #include "sim.h"
+#include "sky.h"
 #include "terrain.h"
 
 struct Scene {
@@ -28,7 +29,8 @@ public:
         return true;
     }
 
-    float exposure = 1.7f;
+    float exposure = 1;                  // on top of what the eye does by itself
+    void hurry() { sky_.at_once = true; }   // for single pictures
     struct Stats {
         size_t patches = 0, missing = 0, resident = 0, uploaded = 0;
     } stats;
@@ -42,7 +44,8 @@ private:
     Shown put_things(const Scene& scene, void* out) const;
     void finish(VkCommandBuffer cmd);
     void resize();
-    VkPipeline pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, bool clear = false);
+    enum class Over { None, Dim, Keep };   // how a picture is laid over what is there
+    VkPipeline pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, Over over = Over::None);
 
     static constexpr size_t UPLOADS = 64;         // patches handed over in one frame
     static constexpr VkFormat HDR = VK_FORMAT_R16G16B16A16_SFLOAT, DEPTH = VK_FORMAT_D32_SFLOAT;
@@ -51,17 +54,14 @@ private:
     Gpu& gpu_;
     const World& world_;
     terrain::Streamer streamer_;
+    Sky sky_;
+    Stones stones_;
     Buffer vertices_, index_;
     Buffer staging_[Gpu::FRAMES], patches_[Gpu::FRAMES], things_[Gpu::FRAMES];
     uint32_t index_count_ = 0;
-    Image color_, resolved_, depth_;
+    Image color_, resolved_, depth_, seen_depth_;
     uint32_t generation_ = UINT32_MAX;
     VkFormat post_format_ = VK_FORMAT_UNDEFINED;
-    VkDescriptorSetLayout set_layout_;
-    VkDescriptorPool pool_;
-    VkDescriptorSet set_;
-    VkSampler sampler_;
-    VkPipelineLayout layout_;
-    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, sky_frag_, post_frag_, thing_vert_, thing_frag_;
-    VkPipeline terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, post_pipe_ = VK_NULL_HANDLE;
+    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, sky_frag_, stone_vert_, stone_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_;
+    VkPipeline terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, clouds_pipe_, post_pipe_ = VK_NULL_HANDLE;
 };

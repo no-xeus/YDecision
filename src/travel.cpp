@@ -69,6 +69,14 @@ std::vector<Place> places(const World& w) {
     return out;
 }
 
+Camera low_sun(const Body& b, double high, double above, double turn, double down) {
+    const dvec3 sun = glm::normalize(-b.pos), side = glm::normalize(glm::cross(sun, dvec3(0.2, 1, 0)));
+    dvec3 d = sun * std::sin(high) + side * std::cos(high);
+    const dvec3 ahead = glm::normalize(sun - d * glm::dot(sun, d));
+    if (above < 10) d = level(b, peak(b, d, 0.01), 3000);
+    return camera_at(b, d, above, glm::angleAxis(turn, d) * ahead, above < 10 ? -0.06 : down);
+}
+
 // Something level to look along, also when asked to look straight up.
 static dvec3 along_ground(const dvec3& v, const dvec3& up) {
     const dvec3 f = v - up * glm::dot(v, up);
@@ -76,7 +84,7 @@ static dvec3 along_ground(const dvec3& v, const dvec3& up) {
     return glm::normalize(glm::cross(up, std::abs(up.y) < 0.9 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)));
 }
 
-double orbit_height(const Body& b) { return b.air > 0 ? 150e3 : b.high + 70e3; }
+double orbit_height(const Body& b) { return b.air.density > 0 ? b.air.top + 50e3 : b.high + 70e3; }
 
 Spot here(const World& w, const Sim& sim, const Camera& cam) {
     Spot s;

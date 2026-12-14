@@ -1,13 +1,13 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
+#include "sets.glsl"
 
-layout(binding = 0) uniform sampler2D scene;
 layout(location = 0) in vec2 ndc;
 layout(location = 0) out vec4 color;
 
 void main() {
-    vec3 c = texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb * pc.exposure;
+    vec3 c = texelFetch(scene_tex, ivec2(gl_FragCoord.xy), 0).rgb * pc.frame.exposure * pc.frame.eye.used_to;
     // Filmic curve (Narkowicz's fit of ACES), then sRGB.
     c = clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0, 1);
     c = mix(12.92 * c, 1.055 * pow(c, vec3(1 / 2.4)) - 0.055, greaterThan(c, vec3(0.0031308)));

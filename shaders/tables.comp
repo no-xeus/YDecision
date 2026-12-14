@@ -1,0 +1,70 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// The three tables of the air of a body, worked out once. After Hillaire, "A Scalable and Production Ready Sky and Atmosphere
+// Rendering Technique", 2020.
+#include "common.glsl"
+#include "sets.glsl"
+#include "air.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(constant_id = 0) const int PART = 0;
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image2DArray sun_out;
+layout(set = 1, binding = 1, rgba16f) uniform writeonly image2DArray again_out;
+layout(set = 1, binding = 2, rgba16f) uniform writeonly image2DArray dome_out;
+
+void back_place(AirData a, vec2 uv, out float h, out float mu) {   // dome_place the other way round
+    float x = uv.x * 2 - 1;
+    mu = sign(x) * x * x;
+    h = a.low + uv.y * uv.y * (a.top - a.low);
+}
+
+void main() {
+    ivec3 id = ivec3(gl_GlobalInvocationID);
+    AirData a = pc.frame.air[0];
+    for (uint i = 1; i < pc.frame.airs; ++i)
+        if (pc.frame.air[i].layer == id.z) a = pc.frame.air[i];
+    if (PART == 0) {
+        vec2 uv = vec2(id.xy) / vec2(255, 63);
+        float b = a.radius + a.low, t = a.radius + a.top, H = sqrt((t - b) * (t + b)), rho = H * uv.y, r = sqrt(rho * rho + b * b);
+        float d = (t - r) + uv.x * (rho + H - (t - r)), mu = d <= 0 ? 1 : clamp((H * H - rho * rho - d * d) / (2 * r * d), -1, 1);
+        float h = r - a.radius;
+        vec3 sum = vec3(0);
+        for (int i = 0; i < 80; ++i) sum += takes(a, thickness(a, height_at(a, h, mu, d * (i + 0.5) / 80))) * d / 80;
+        imageStore(sun_out, id, vec4(exp(-sum), 1));
+        return;
+    }
+    float h, mu;
+    back_place(a, vec2(id.xy) / (PART == 1 ? vec2(31) : vec2(63, 31)), h, mu);
+    vec3 sun = vec3(sqrt(max(1 - mu * mu, 0)), mu, 0), light = vec3(0), share = vec3(0);
+    const int N = 16;
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j) {
+            float y = PART == 1 ? 1 - (i + 0.5) * 2 / N : sqrt((i + 0.5) / N);      // the whole sphere; the half above, as level ground sees it
+            float f = (j + 0.5) * 2 * PI / N;
+            vec3 d = vec3(sqrt(max(1 - y * y, 0)) * vec2(cos(f), sin(f)), y).xzy, left;
+            if (PART == 2) {
+                light += march(a, h, d.y, mu, dot(d, sun), 1e30, 24, left) / (N * N);
+                continue;
+            }
+            // One round of scattering with light from everywhere alike, and how much of it goes on to another round.
+            vec2 t, g;
+            if (!below(a, h, d.y, a.top, t)) continue;
+            bool lands = h > a.low + 1 && below(a, h, d.y, a.low, g) && g.x > 0;
+            float far = lands ? g.x : t.y, last = 0;
+            left = vec3(1);
+            for (int k = 0; k < 24; ++k) {
+                float s = float(k + 1) / 24;
+                s *= s;
+                float at = far * (s + last) * 0.5, ds = far * (s - last);
+                last = s;
+                float high = height_at(a, h, d.y, at), up = ((a.radius + h) * mu + at * dot(d, sun)) / (a.radius + high);
+                vec3 thick = thickness(a, high), take = max(takes(a, thick), vec3(1e-12)), give = a.blue * thick.x + a.haze * thick.y;
+                vec3 keep = exp(-take * ds), part = left * give * (1 - keep) / take;
+                light += part * sunlight(a, high, up) * 0.25 / (N * N);   // the phase 1 / 4 pi times the sun's pi
+                share += part / (N * N);
+                left *= keep;
+            }
+            if (lands) light += left * sunlight(a, a.low, ((a.radius + h) * mu + far * dot(d, sun)) / (a.radius + a.low)) * 0.25 * max(mu, 0) / (N * N);
+        }
+    if (PART == 1) imageStore(again_out, id, vec4(light / (1 - min(share, vec3(0.95))), 1));
+    else imageStore(dome_out, id, vec4(light, 1));
+}

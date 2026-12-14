@@ -107,7 +107,7 @@ std::optional<Menu::Order> Menu::draw(const Sim& sim, const Camera& cam) {
     }
     const Body& b = world_.bodies[size_t(to_.body)];
     ImGui::SameLine(0, 30);
-    ImGui::TextDisabled("%.2f m/s2, %s", b.pull, b.air > 0 ? "with air" : "no air");
+    ImGui::TextDisabled("%.2f m/s2, %s", b.pull, b.air.density > 0 ? "with air" : "no air");
     chart(sim, cam);
 
     int at = to_.at;

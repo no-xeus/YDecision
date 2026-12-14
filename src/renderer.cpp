@@ -22,6 +22,15 @@ static const uint32_t THING_FRAG[] =
 static const uint32_t FULL_VERT[] =
 #include "fullscreen.vert.inc"
     ;
+static const uint32_t STONE_VERT[] =
+#include "stone.vert.inc"
+    ;
+static const uint32_t STONE_FRAG[] =
+#include "stone.frag.inc"
+    ;
+static const uint32_t CLOUDS_FRAG[] =
+#include "clouds.frag.inc"
+    ;
 static const uint32_t SKY_FRAG[] =
 #include "sky.frag.inc"
     ;
@@ -61,12 +70,12 @@ struct Push {
     vec4 ground;
     vec4 ship_rot, ship_at;
     uint32_t hull_first, hull_count;
+    VkDeviceAddress frame;
 };
-static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 && sizeof(Push) == 216);
-constexpr VkShaderStageFlags STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 && sizeof(Push) == Sky::PUSH);
 constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
 
-Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS) {
+Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), stones_(gpu, world) {
     const auto idx = terrain::indices();
     index_count_ = uint32_t(idx.size());
     vertices_ = gpu.make_buffer(PATCH_BYTES * terrain::SLOTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false);
@@ -78,42 +87,29 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
         things_[i] = gpu.make_buffer(sizeof(ThingData) * (Sim::MOST + 260), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
     }
 
-    VkDescriptorSetLayoutBinding bind{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
-    VkDescriptorSetLayoutCreateInfo lci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 1, &bind};
-    VK(vkCreateDescriptorSetLayout(gpu.device, &lci, nullptr, &set_layout_));
-    VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
-    VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 1, 1, &ps};
-    VK(vkCreateDescriptorPool(gpu.device, &pci, nullptr, &pool_));
-    VkDescriptorSetAllocateInfo dai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, pool_, 1, &set_layout_};
-    VK(vkAllocateDescriptorSets(gpu.device, &dai, &set_));
-    VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-    VK(vkCreateSampler(gpu.device, &sci, nullptr, &sampler_));
-    VkPushConstantRange range{STAGES, 0, sizeof(Push)};
-    VkPipelineLayoutCreateInfo plci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 1, &set_layout_, 1, &range};
-    VK(vkCreatePipelineLayout(gpu.device, &plci, nullptr, &layout_));
-
     terrain_vert_ = gpu.shader(TERRAIN_VERT);
     terrain_frag_ = gpu.shader(TERRAIN_FRAG);
     full_vert_ = gpu.shader(FULL_VERT);
     sky_frag_ = gpu.shader(SKY_FRAG);
+    stone_vert_ = gpu.shader(STONE_VERT);
+    stone_frag_ = gpu.shader(STONE_FRAG);
+    clouds_frag_ = gpu.shader(CLOUDS_FRAG);
     post_frag_ = gpu.shader(POST_FRAG);
     thing_vert_ = gpu.shader(THING_VERT);
     thing_frag_ = gpu.shader(THING_FRAG);
     thing_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
     terrain_pipe_ = pipeline(terrain_vert_, terrain_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
-    clear_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, true);
+    stone_pipe_ = pipeline(stone_vert_, stone_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
+    clear_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, Over::Dim);
     sky_pipe_ = pipeline(full_vert_, sky_frag_, HDR, true, VK_COMPARE_OP_GREATER_OR_EQUAL, false);
+    clouds_pipe_ = pipeline(full_vert_, clouds_frag_, HDR, true, VK_COMPARE_OP_ALWAYS, false, Over::Keep);
 }
 
 Renderer::~Renderer() {
     vkDeviceWaitIdle(gpu_.device);
-    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, post_pipe_}) vkDestroyPipeline(gpu_.device, p, nullptr);
-    for (VkShaderModule m : {terrain_vert_, terrain_frag_, full_vert_, sky_frag_, post_frag_, thing_vert_, thing_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
-    vkDestroyPipelineLayout(gpu_.device, layout_, nullptr);
-    vkDestroySampler(gpu_.device, sampler_, nullptr);
-    vkDestroyDescriptorPool(gpu_.device, pool_, nullptr);
-    vkDestroyDescriptorSetLayout(gpu_.device, set_layout_, nullptr);
-    for (Image* i : {&color_, &resolved_, &depth_}) gpu_.drop(*i);
+    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, clouds_pipe_, post_pipe_}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkShaderModule m : {terrain_vert_, terrain_frag_, full_vert_, stone_vert_, stone_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
+    for (Image* i : {&color_, &resolved_, &depth_, &seen_depth_}) gpu_.drop(*i);
     for (Buffer& b : staging_) gpu_.drop(b);
     for (Buffer& b : patches_) gpu_.drop(b);
     for (Buffer& b : things_) gpu_.drop(b);
@@ -121,7 +117,7 @@ Renderer::~Renderer() {
     gpu_.drop(index_);
 }
 
-VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, bool clear) {
+VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, Over over) {
     VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, vert, "main", nullptr},
                                              {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, frag, "main", nullptr}};
     VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
@@ -129,7 +125,7 @@ VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat
     VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, nullptr, 0, 1, nullptr, 1, nullptr};
     VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
     rs.polygonMode = VK_POLYGON_MODE_FILL;
-    rs.cullMode = write || clear ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
+    rs.cullMode = write || over == Over::Dim ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
     rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     rs.lineWidth = 1;
     VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
@@ -140,10 +136,10 @@ VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat
     ds.depthCompareOp = depth;
     VkPipelineColorBlendAttachmentState at{};
     at.colorWriteMask = 15;
-    if (clear) {   // glass dims what is behind it, flames only add
+    if (over != Over::None) {   // glass dims what is behind it, flames only add; clouds say what they let through
         at.blendEnable = VK_TRUE;
         at.srcColorBlendFactor = at.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-        at.dstColorBlendFactor = at.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        at.dstColorBlendFactor = at.dstAlphaBlendFactor = over == Over::Dim ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_SRC_ALPHA;
     }
     VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     cb.attachmentCount = 1;
@@ -165,7 +161,7 @@ VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat
     ci.pDepthStencilState = &ds;
     ci.pColorBlendState = &cb;
     ci.pDynamicState = &dy;
-    ci.layout = layout_;
+    ci.layout = sky_.layout;
     VkPipeline p;
     VK(vkCreateGraphicsPipelines(gpu_.device, VK_NULL_HANDLE, 1, &ci, nullptr, &p));
     return p;
@@ -173,13 +169,12 @@ VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat
 
 void Renderer::resize() {
     vkDeviceWaitIdle(gpu_.device);
-    for (Image* i : {&color_, &resolved_, &depth_}) gpu_.drop(*i);
+    for (Image* i : {&color_, &resolved_, &depth_, &seen_depth_}) gpu_.drop(*i);
     color_ = gpu_.make_image(HDR, gpu_.size, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, SAMPLES, VK_IMAGE_ASPECT_COLOR_BIT);
     depth_ = gpu_.make_image(DEPTH, gpu_.size, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, SAMPLES, VK_IMAGE_ASPECT_DEPTH_BIT);
+    seen_depth_ = gpu_.make_image(DEPTH, gpu_.size, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
     resolved_ = gpu_.make_image(HDR, gpu_.size, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    VkDescriptorImageInfo ii{sampler_, resolved_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, 0, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &ii, nullptr, nullptr};
-    vkUpdateDescriptorSets(gpu_.device, 1, &w, 0, nullptr);
+    sky_.resize(resolved_.view, seen_depth_.view);
     if (post_format_ != gpu_.format) {
         if (post_pipe_) vkDestroyPipeline(gpu_.device, post_pipe_, nullptr);
         post_pipe_ = pipeline(full_vert_, post_frag_, gpu_.format, false, VK_COMPARE_OP_ALWAYS, false);
@@ -270,7 +265,10 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     view.planes[2] = glm::normalize(up - back * ty);
     view.planes[3] = glm::normalize(-up - back * ty);
 
-    const auto draws = streamer_.select(view);
+    auto draws = streamer_.select(view);
+    std::sort(draws.begin(), draws.end(), [&](const terrain::Draw& a, const terrain::Draw& c) {
+        return glm::length(a.centre + world_.bodies[a.key.body].pos - cam.pos) < glm::length(c.centre + world_.bodies[c.key.body].pos - cam.pos);
+    });
     stats.patches = draws.size();
     stats.missing = streamer_.missing();
     stats.resident = streamer_.resident();
@@ -318,7 +316,11 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const double edge = -std::sqrt(std::max(0.0, 1 - std::pow(near_body.radius / glm::length(cam.pos - near_body.pos), 2)));
     const double rise = glm::dot(ground_up, -cam.pos / sun);
     push.ground = vec4(vec3(ground_up), glm::smoothstep(edge - 0.02, edge + 0.03, rise));
-    vkCmdPushConstants(cmd, layout_, STAGES, 0, sizeof push, &push);
+    push.frame = sky_.start(cmd, cam, exposure, stones_.update(cam));
+    vkCmdPushConstants(cmd, sky_.layout, Sky::STAGES, 0, sizeof push, &push);
+    sky_.bind(cmd);
+    sky_.tables(cmd);
+    sky_.relief(cmd);
 
     const VkPipelineStageFlags2 COLOR = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     const VkPipelineStageFlags2 Z = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -326,22 +328,23 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const VkAccessFlags2 ZW = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     const VkImageLayout ATTACH = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL, NEW = VK_IMAGE_LAYOUT_UNDEFINED;
     gpu_.barrier(cmd, color_.image, NEW, ATTACH, COLOR, CW, COLOR, CW);
-    gpu_.barrier(cmd, resolved_.image, NEW, ATTACH, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | COLOR, CW, COLOR, CW);
+    gpu_.barrier(cmd, resolved_.image, NEW, ATTACH, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | COLOR, CW, COLOR, CW);
     gpu_.barrier(cmd, depth_.image, NEW, ATTACH, Z, ZW, Z, ZW, VK_IMAGE_ASPECT_DEPTH_BIT);
+    gpu_.barrier(cmd, seen_depth_.image, NEW, ATTACH, COLOR | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | Z, CW | ZW, COLOR | Z, CW | ZW, VK_IMAGE_ASPECT_DEPTH_BIT);
 
     VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     ca.imageView = color_.view;
     ca.imageLayout = ATTACH;
-    ca.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
-    ca.resolveImageView = resolved_.view;
-    ca.resolveImageLayout = ATTACH;
     ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    ca.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     da.imageView = depth_.view;
     da.imageLayout = ATTACH;
+    da.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+    da.resolveImageView = seen_depth_.view;
+    da.resolveImageLayout = ATTACH;
     da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;   // clears to 0, infinitely far
+    da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;   // clears to 0, infinitely far
     VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
     ri.renderArea = {{0, 0}, gpu_.size};
     ri.layerCount = 1;
@@ -353,10 +356,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     vkCmdSetViewport(cmd, 0, 1, &vp);
     vkCmdSetScissor(cmd, 0, 1, &sc);
     vkCmdBeginRendering(cmd, &ri);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, terrain_pipe_);
-    vkCmdBindIndexBuffer(cmd, index_.buffer, 0, VK_INDEX_TYPE_UINT16);
-    for (uint32_t i = 0; i < draws.size(); ++i)
-        vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i);
+    // What is near goes first, so nothing is worked out for ground that it hides.
     // Boxes are 6 squares and balls many, so each gets a call of its own.
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, thing_pipe_);
     auto draw_thing = [&](uint32_t i) {
@@ -364,14 +364,39 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         if (k != Thing::Shade) vkCmdDraw(cmd, k == Thing::Ball || k == Thing::Flame ? 48 * 24 * 6 : 6 * 6, 1, 0, i);
     };
     for (uint32_t i = 0; i < shown.clear_first; ++i) draw_thing(i);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, terrain_pipe_);
+    vkCmdBindIndexBuffer(cmd, index_.buffer, 0, VK_INDEX_TYPE_UINT16);
+    for (uint32_t i = 0; i < draws.size(); ++i)
+        vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, stone_pipe_);
+    stones_.draw(cmd);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sky_pipe_);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdEndRendering(cmd);
+
+    // Clouds, as far as nothing stands before them; then what one sees through: glass, flames, the beam.
+    const VkPipelineStageFlags2 READS = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    gpu_.barrier(cmd, seen_depth_.image, ATTACH, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, COLOR | Z, CW | ZW, READS, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                 VK_IMAGE_ASPECT_DEPTH_BIT);
+    sky_.clouds(cmd);
+    gpu_.barrier(cmd, color_.image, ATTACH, ATTACH, COLOR, CW, COLOR, CW | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+    gpu_.barrier(cmd, depth_.image, ATTACH, ATTACH, Z, ZW, Z, ZW, VK_IMAGE_ASPECT_DEPTH_BIT);
+    ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    ca.storeOp = da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    ca.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+    ca.resolveImageView = resolved_.view;
+    ca.resolveImageLayout = ATTACH;
+    da.resolveMode = VK_RESOLVE_MODE_NONE;
+    vkCmdBeginRendering(cmd, &ri);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds_pipe_);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, clear_pipe_);
     for (uint32_t i = shown.clear_first; i < shown.kinds.size(); ++i) draw_thing(i);
     vkCmdEndRendering(cmd);
 
-    gpu_.barrier(cmd, resolved_.image, ATTACH, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, COLOR, CW, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                 VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    gpu_.barrier(cmd, resolved_.image, ATTACH, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, COLOR, CW,
+                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    sky_.meter(cmd);
     gpu_.barrier(cmd, gpu_.target(), NEW, ATTACH, COLOR, 0, COLOR, CW);
     VkRenderingAttachmentInfo ta{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     ta.imageView = gpu_.target_view();
@@ -382,7 +407,6 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     ri.pDepthAttachment = nullptr;
     vkCmdBeginRendering(cmd, &ri);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, post_pipe_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     return cmd;
 }
