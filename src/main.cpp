@@ -1,3 +1,4 @@
+#include "figure.h"
 #include "menu.h"
 #include "renderer.h"
 #include <SDL3/SDL.h>
@@ -9,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <stdexcept>
 
@@ -58,17 +60,53 @@ static uint32_t hurl(Sim& sim, const Camera& c, Thing::Kind kind, double speed) 
     return sim.add(s);
 }
 
-// The gun as one sees it in one's own hand. It is really a third as big and as far away, which looks the same but keeps it
-// out of walls. `kick` runs from 1 to 0 after a shot, `out` from 0 to 1 while it is drawn.
-static std::vector<Thing> gun_parts(const Camera& c, const Held& held, double kick, double out, double time) {
-    constexpr double S = 0.33;
+// Where the gun is held, as seen from the eyes. `kick` runs from 1 to 0 after a shot, `out` from 0 to 1 while it is drawn.
+struct Gun {
+    dvec3 at;
+    glm::dquat rot;
+};
+static Gun hold_gun(const Person& me, double kick, double out) {
+    return {me.eyes + me.rot * dvec3(0.21, -0.23 - (1 - out) * 0.35, -0.50 + kick * 0.08),
+            me.rot * glm::angleAxis(0.07 + (1 - out) * -0.9, dvec3(1, 0, 0)) * glm::angleAxis(0.05, dvec3(0, 1, 0))};
+}
+// Where the hands belong: on the ship's sticks, round the gun's grip, at the sides of what is carried.
+static std::array<Hand, 2> hands_for(const Sim& sim, const Person& me, const Gun* gun) {
+    std::array<Hand, 2> h;   // left, right
+    if (me.seated) {
+        const ShipState s = sim.ship();
+        for (int i = 0; i < 2; ++i) {
+            const double side = i ? 1 : -1;
+            h[size_t(i)] = {true, s.pos + s.rot * dvec3(side * 0.39, 0.885, -3.435), s.rot * dvec3(-side * 0.1, -0.15, -1), s.rot * dvec3(side, 0.25, 0)};
+        }
+        return h;
+    }
+    if (gun) {
+        h[1] = {true, gun->at + gun->rot * dvec3(0.028, -0.105, 0.215), gun->rot * dvec3(-0.08, -0.12, -1), gun->rot * dvec3(1, 0.1, 0)};
+        return h;
+    }
+    const Held held = sim.held();
+    if (!held.id) return h;
+    const Thing t = sim.thing(held.id);
+    const dvec3 right = me.rot * dvec3(1, 0, 0), ahead = me.rot * dvec3(0, 0, -1);
+    double wide = t.half.x;
+    if (t.kind == Thing::Box) {
+        wide = 0;
+        for (int i = 0; i < 3; ++i) wide += std::abs(glm::dot(glm::mat3_cast(t.rot)[i], right)) * double(t.half[i]);
+    }
+    for (int i = 0; i < 2; ++i) {
+        const dvec3 out = right * (i ? 1.0 : -1.0);
+        h[size_t(i)] = {true, held.pos + out * (wide + 0.03) - ahead * 0.12 - me.up * 0.05, glm::normalize(ahead - out * 0.12), out};
+    }
+    return h;
+}
+// near: seen with the eyes of who holds it.
+static std::vector<Thing> gun_parts(const Gun& gun, const Held& held, double kick, double time, bool near) {
     std::vector<Thing> all;
-    const glm::dquat hand = c.rot * glm::angleAxis(0.09 + (1 - out) * -0.9, dvec3(1, 0, 0)) * glm::angleAxis(0.05, dvec3(0, 1, 0));
-    const dvec3 grip = dvec3(0.30, -0.27 - (1 - out) * 0.35, -0.62 + kick * 0.10);
+    const glm::dquat& hand = gun.rot;
     const double use = held.id ? 0.35 + 0.65 * held.strain : 0.12;
     const glm::vec3 glow = glm::mix(glm::vec3(0.15f, 0.65f, 1.0f), glm::vec3(1.0f, 0.35f, 0.08f), float(held.id ? glm::smoothstep(0.5, 1.0, held.strain) : 0));
     auto put = [&](Thing::Kind k, const dvec3& at, const glm::vec3& half, const glm::vec3& color, const glm::dquat& turn = {1, 0, 0, 0}) {
-        all.push_back({k, 0, c.pos + (c.rot * grip + hand * at) * S, hand * turn, half * float(S), color, 0});
+        all.push_back({k, 0, gun.at + hand * at, hand * turn, half, color, 0, false, false, near});
     };
     const glm::vec3 dark(0.06f, 0.065f, 0.07f), pale(0.42f, 0.43f, 0.42f), orange(0.62f, 0.20f, 0.03f);
     put(Thing::Plain, {0, 0, 0.02}, {0.045f, 0.055f, 0.17f}, pale);
@@ -83,7 +121,7 @@ static std::vector<Thing> gun_parts(const Camera& c, const Held& held, double ki
     put(Thing::Lamp, {0, -0.02, -0.293}, {0.020f, 0.020f, 0.006f}, glow * float(0.6 + 1.6 * use));
     for (double s : {-1.0, 1.0}) put(Thing::Lamp, {s * 0.046, 0.02, 0.0}, {0.001f, 0.006f, 0.08f}, glow * float(0.3 + use));
     if (held.id) {
-        const dvec3 from = c.pos + (c.rot * grip + hand * dvec3(0, -0.02, -0.34)) * S;
+        const dvec3 from = gun.at + hand * dvec3(0, -0.02, -0.34);
         const glm::dquat along(dvec3(0, 0, 1), glm::normalize(held.pos - from));
         for (int i = 0; i < 4; ++i) {   // strands that part towards the thing and wind round each other
             const double t = time * 7 + i * 2.0943951;
@@ -95,6 +133,17 @@ static std::vector<Thing> gun_parts(const Camera& c, const Held& held, double ki
     }
     if (kick > 0.02) put(Thing::Flame, {0, -0.02, -0.5}, glm::vec3(0.06f, 0.06f, 0.3f), glow * float(6 * kick), glm::angleAxis(3.14159265, dvec3(0, 1, 0)));
     return all;
+}
+// Over the right shoulder of who walks, as near as walls allow.
+static Camera behind(const Sim& sim, const Person& me) {
+    Camera c;
+    c.rot = me.rot;
+    c.vel = me.vel;
+    const dvec3 side = me.eyes + me.rot * dvec3(0.62, 0, 0), to = me.rot * dvec3(0.62, 0.15, 2.5);
+    const dvec3 from = glm::mix(me.eyes, side, std::max(0.0, sim.ray(me.eyes, side) - 0.2));
+    const double far = sim.ray(from, me.eyes + to);
+    c.pos = glm::mix(from, me.eyes + to, far < 1 ? std::max(0.0, far - 0.06) : 1.0);
+    return c;
 }
 // Into the pilot's seat of a ship that hangs `above` metres over a place.
 static void take_off(Sim& sim, const dvec3& from, const dvec3& front, double above) {
@@ -124,6 +173,23 @@ static void shots(const Options& o, const World& world) {
     const auto spots = places(world);
     for (const Place& p : spots) all.push_back({p.name, {p.cam, {}, nullptr}});
     Person people[2];
+    std::deque<Pose> bodies;
+    std::deque<Person> persons;
+    // Goes on for a while and keeps the body as it is then.
+    auto follow = [&](Sim& sim, double seconds, bool own, bool gun = false, const Walk& w = {}) {
+        Figure f;
+        const int pictures = std::max(int(seconds * 60), 1);
+        for (int i = 0; i < pictures; ++i) {
+            sim.want(w);
+            sim.advance(1 / 60.0);
+            const Person me = sim.person();
+            const Gun g = hold_gun(me, 0, 1);
+            f.follow(sim, me, hands_for(sim, me, gun ? &g : nullptr), own, 1 / 60.0);
+        }
+        bodies.push_back(f.pose());
+        bodies.back().near_arms = own && gun ? 1 : 0;
+        return &bodies.back();
+    };
     for (int k = 0; k < 2; ++k) {
         // Someone stands before a pile and has thrown a ball into it.
         Camera c = spots[k ? 5 : 3].cam;
@@ -136,13 +202,13 @@ static void shots(const Options& o, const World& world) {
         pile(sim, world, c, 8);
         for (int i = 0; i < 180; ++i) sim.step();
         hurl(sim, c, Thing::Ball, 16);
-        for (int i = 0; i < 75; ++i) sim.step();
+        const Pose* body = follow(sim, 75 / 120.0, true);
         people[k] = sim.person();
         c.pos = people[k].eyes;
-        all.push_back({k ? "moon, a ball into crates" : "planet, a ball into crates", {c, sim.things(), &people[k]}});
+        all.push_back({k ? "moon, a ball into crates" : "planet, a ball into crates", {c, sim.things(), &people[k], {}, {}, {}, body}});
     }
     // The ship: landed, from its seat, its hold, and from outside in flight.
-    Person seen[16];
+    Person seen[24];
     int k = 0;
     auto keep = [&](const char* name, const Sim& sim, const Camera& c, bool person) {
         seen[k] = sim.person();
@@ -186,11 +252,20 @@ static void shots(const Options& o, const World& world) {
         steps(sim, 12);
         sim.fly({.move = {0, 0.1, -1}, .turn = {0.0, 0.3, 0.35}});
         steps(sim, 0.8);
+        const Pose* body = follow(sim, 0.02, true);   // moves on a little, so it goes before the pictures
         Camera c;
         c.pos = sim.person().eyes;
         c.rot = sim.person().rot;
         keep("from the pilot's seat", sim, c, false);
+        all.back().scene.body = body;
+        c.rot = c.rot * glm::angleAxis(-0.75, dvec3(1, 0, 0));
+        keep("down at the sticks", sim, c, false);
+        all.back().scene.body = body;
+        body = follow(sim, 0.02, false);
         keep("the cockpit", sim, from_ship(sim, {0.75, 1.65, -2.2}, {-0.25, 0.95, -4.4}), false);
+        all.back().scene.body = body;
+        keep("the pilot", sim, from_ship(sim, {1.15, 1.45, -4.35}, {0.0, 0.95, -3.4}), false);
+        all.back().scene.body = body;
         sim.fly({.move = {0, 1, -1}});
         steps(sim, 0.4);
         keep("the ship in flight", sim, from_ship(sim, {-11, 4.5, 17}, {0.5, 0.8, 0}), false);
@@ -207,11 +282,75 @@ static void shots(const Options& o, const World& world) {
         sim.want({.look = {std::atan2(d.x, -d.z), -std::asin(d.y)}});
         sim.grab(GUN);
         sim.want({.look = {0.1, -0.12}});
-        steps(sim, 1);
+        const Pose* body = follow(sim, 1, true, true);
         c.pos = sim.person().eyes;
         c.rot = sim.person().rot;
         keep(m ? "moon, the gun lifts 3.7 t" : "planet, the gun lifts a crate", sim, c, true);
-        all.back().scene.extra = gun_parts(c, sim.held(), 0, 1, 0.3);
+        all.back().scene.extra = gun_parts(hold_gun(sim.person(), 0, 1), sim.held(), 0, 0.3, true);
+        all.back().scene.body = body;
+        if (m) continue;
+        const Pose* armed = follow(sim, 0.5, false, true);
+        const Person me = sim.person();
+        persons.push_back(me);
+        Camera o;
+        o.pos = me.eyes + me.rot * dvec3(1.0, 0.1, -0.9);
+        o.look_along(me.eyes + me.rot * dvec3(0.05, -0.45, -0.3) - o.pos, me.up);
+        all.push_back({"the gun from outside", {o, sim.things(), &persons.back(), sim.flames(), sim.ship(), gun_parts(hold_gun(me, 0, 1), sim.held(), 0, 0.3, false), armed}});
+    }
+    {   // carried by hand
+        Sim sim(world);
+        const Camera& c = spots[3].cam;
+        const dvec3 up = glm::normalize(c.pos - world.nearest(c.pos).pos);
+        sim.enter(c.pos - up * Sim::EYES, c.forward());
+        Person me = sim.person_now();
+        sim.add({.pos = me.eyes + me.rot * dvec3(0, 0, -1.2), .rot = me.rot, .half = glm::vec3(0.22f), .color = paint(1)});
+        sim.step();
+        sim.grab(HANDS);
+        const Pose* body = follow(sim, 1.5, false);
+        me = sim.person();
+        persons.push_back(me);
+        Camera o;
+        o.pos = me.eyes + me.rot * dvec3(1.6, 0.2, -1.6);
+        o.look_along(me.eyes + me.rot * dvec3(0, -0.4, -0.5) - o.pos, me.up);
+        all.push_back({"a crate in both hands", {o, sim.things(), &persons.back(), {}, {}, {}, body}});
+        all.push_back({"from behind, as T shows it", {behind(sim, me), sim.things(), &persons.back(), {}, {}, {}, body}});
+    }
+    {   // the suit
+        const struct {
+            const char* name;
+            int where;
+            Walk walk;
+            double seconds;
+            dvec3 eye, at;   // from the feet: right, up, back
+            bool own;
+            double sun = -0.7;   // which way one faces from it
+        } views[] = {
+            {"the suit from ahead", 3, {}, 2, {-1.1, 1.5, -2.7}, {0, 0.95, 0}, false},
+            {"the suit from behind", 3, {}, 2, {1.0, 1.6, 2.2}, {0, 0.95, 0}, false, 2.4},
+            {"helmet and shoulder", 3, {}, 2, {-0.55, 1.62, -0.95}, {0.02, 1.48, 0}, false},
+            {"elbow and glove", 3, {}, 2, {0.95, 1.3, 0.55}, {0.22, 1.12, 0}, false, 2.2},
+            {"knees and boots", 3, {}, 2, {-0.8, 0.65, -1.2}, {0, 0.40, 0}, false},
+            {"walking", 3, {{0, 1}}, 2.55, {-2.6, 1.2, -1.4}, {0, 0.95, 0}, false},
+            {"running", 3, {{0, 1}, {}, true}, 2.3, {-3.0, 1.0, -1.0}, {0, 0.95, 0}, false},
+            {"jumping on the moon", 5, {{0, 1}, {}, true, true}, 1.1, {-3.0, 0.8, -1.6}, {0, 0.95, 0}, false},
+            {"down at oneself", 3, {{0, 1}}, 1.9, {}, {}, true},
+        };
+        for (const auto& v : views) {
+            Sim sim(world);
+            const Camera& c = spots[size_t(v.where)].cam;
+            const dvec3 up = glm::normalize(c.pos - world.nearest(c.pos).pos), sun = glm::normalize(-c.pos), low = glm::normalize(sun - up * glm::dot(sun, up));
+            // The sun comes from ahead and the left.
+            sim.enter(c.pos - up * Sim::EYES, glm::angleAxis(v.sun, up) * low);
+            const Pose* body = follow(sim, v.seconds, v.own, false, v.walk);
+            const Person me = sim.person();
+            persons.push_back(me);
+            Camera o;
+            const dvec3 ahead = glm::normalize(me.rot * dvec3(0, 0, -1) - me.up * glm::dot(me.rot * dvec3(0, 0, -1), me.up));
+            const glm::dmat3 to(glm::cross(ahead, me.up), me.up, -ahead);
+            o.pos = v.own ? me.eyes : me.feet + to * v.eye;
+            o.look_along(v.own ? ahead * 0.45 - me.up : to * (v.at - v.eye), v.own ? ahead : me.up);
+            all.push_back({v.name, {o, {}, &persons.back(), {}, {}, {}, body}});
+        }
     }
     const Body &pl = world.bodies[0], &mo = world.bodies[1];
     all.push_back({"planet, low sun, 3 km up", {low_sun(pl, 0.12, 3000, 1.2)}});
@@ -420,7 +559,9 @@ static void play(const Options& o, const World& world) {
     Camera cam = spots[0].cam;
     Sim sim(world);
     glm::dvec2 stick{0}, round{0.35, 0.2};   // the pilot's stick; the view from outside
-    bool outside = false;
+    bool outside = false;                    // sees ship or person from behind
+    Figure figure;
+    Pose shown;
     char* folder = SDL_GetPrefPath(nullptr, "yd");
     Menu menu(world, std::string(folder ? folder : "") + "places.txt");
     SDL_free(folder);
@@ -533,6 +674,7 @@ static void play(const Options& o, const World& world) {
                         outside = false;
                     }
                 }
+                if (e.key.scancode == SDL_SCANCODE_T && sim.present()) outside = !outside;
                 if (e.key.scancode == SDL_SCANCODE_G && sim.present()) {
                     gun = !gun;
                     sim.let_go();
@@ -605,13 +747,17 @@ static void play(const Options& o, const World& world) {
             cam.pos = me.eyes;
             cam.rot = me.rot;
             cam.vel = me.vel;
+        }
+        Camera view = cam;         // what one sees with; cam stays in the eyes
+        if (sim.present()) {
+            if (outside && !flying) view = behind(sim, me);
             if (flying && outside) {
                 const ShipState h = sim.ship();
                 const glm::dquat q = h.rot * glm::angleAxis(-round.x, dvec3(0, 1, 0)) * glm::angleAxis(-round.y, dvec3(1, 0, 0));
-                cam.pos = h.pos + h.rot * dvec3(0, 1.2, 0) + q * dvec3(0, 0, 22);
-                const double under = world.nearest(cam.pos).altitude(cam.pos);
-                if (under < 1) cam.pos += me.up * (1 - under);
-                cam.rot = q;
+                view.pos = h.pos + h.rot * dvec3(0, 1.2, 0) + q * dvec3(0, 0, 22);
+                const double under = world.nearest(view.pos).altitude(view.pos);
+                if (under < 1) view.pos += me.up * (1 - under);
+                view.rot = q;
             }
         }
 
@@ -630,11 +776,11 @@ static void play(const Options& o, const World& world) {
             ImGui::Text("%.0f frames/s, card %.1f ms", 1 / smooth, gpu.gpu_ms);
             ImGui::Text("%zu patches, %zu awaited, %zu kept", r.stats.patches, r.stats.missing, r.stats.resident);
             ImGui::SliderFloat("exposure", &r.exposure, 0.1f, 10, "%.1f", ImGuiSliderFlags_Logarithmic);
-            if (!flying) ImGui::TextDisabled("M: go to   J: call the ship   E: use, pick up\nF: fly / on foot   WASD, Space, Shift: move, jump, run\nG: gravity gun   left: hold, right: throw, wheel: distance, R: turn\nno gun, click: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
+            if (!flying) ImGui::TextDisabled("M: go to   J: call the ship   E: use, pick up\nF: fly / on foot   WASD, Space, Shift: move, jump, run   T: from outside\nG: gravity gun   left: hold, right: throw, wheel: distance, R: turn\nno gun, click: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
             ImGui::End();
         }
         if (menu.open) {           // nothing over the map
-        } else if (flying) flight_display(world, sim, cam, stick, outside);
+        } else if (flying) flight_display(world, sim, view, stick, outside);
         else if (sim.present()) {
             const Sim::Use u = sim.in_reach();
             const ShipState h = sim.ship();
@@ -681,9 +827,18 @@ static void play(const Options& o, const World& world) {
         }
         drawn = glm::clamp(drawn + (gun ? dt : -dt) * 5, 0.0, 1.0);
         std::vector<Thing> extra;
-        if (sim.present() && !me.seated && drawn > 0) extra = gun_parts(cam, gun ? sim.held() : Held{}, gun ? kick : 0, drawn, time);
+        const bool armed = sim.present() && !me.seated && drawn > 0;
+        const Pose* body = nullptr;
+        if (!sim.present()) figure.start_over();
+        else {
+            const Gun g = hold_gun(me, gun ? kick : 0, drawn);
+            if (armed) extra = gun_parts(g, gun ? sim.held() : Held{}, gun ? kick : 0, time, !outside);
+            Pose& p = shown = figure.follow(sim, me, hands_for(sim, me, armed ? &g : nullptr), !outside, dt);
+            p.near_arms = armed && !outside ? 1 : 0;
+            body = &p;
+        }
         ImGui::Render();
-        if (!r.draw({cam, sim.things(), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
+        if (!r.draw({view, sim.things(), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra, body}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
     vkDeviceWaitIdle(gpu.device);
     ImGui_ImplVulkan_Shutdown();

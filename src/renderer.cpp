@@ -28,6 +28,12 @@ static const uint32_t SHIP_VERT[] =
 static const uint32_t SHIP_FRAG[] =
 #include "ship.frag.inc"
     ;
+static const uint32_t SUIT_VERT[] =
+#include "suit.vert.inc"
+    ;
+static const uint32_t SUIT_FRAG[] =
+#include "suit.frag.inc"
+    ;
 static const uint32_t STONE_VERT[] =
 #include "stone.vert.inc"
     ;
@@ -75,13 +81,14 @@ struct Push {
     VkDeviceAddress things;
     vec4 ground;
     vec4 ship_rot, ship_at;
-    VkDeviceAddress ship, frame;
+    VkDeviceAddress ship, frame, suit;
 };
 static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 && sizeof(Push) == Sky::PUSH);
 constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
 
-Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), stones_(gpu, world), hull_(gpu) {
+Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), stones_(gpu, world), hull_(gpu), suit_(gpu) {
     sky_.show_ship(hull_.map.view);
+    sky_.show_suit(suit_.map.view);
     const auto idx = terrain::indices();
     index_count_ = uint32_t(idx.size());
     vertices_ = gpu.make_buffer(PATCH_BYTES * terrain::SLOTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false);
@@ -99,6 +106,8 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     sky_frag_ = gpu.shader(SKY_FRAG);
     ship_vert_ = gpu.shader(SHIP_VERT);
     ship_frag_ = gpu.shader(SHIP_FRAG);
+    suit_vert_ = gpu.shader(SUIT_VERT);
+    suit_frag_ = gpu.shader(SUIT_FRAG);
     stone_vert_ = gpu.shader(STONE_VERT);
     stone_frag_ = gpu.shader(STONE_FRAG);
     clouds_frag_ = gpu.shader(CLOUDS_FRAG);
@@ -110,6 +119,8 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     ship_pipe_ = pipeline(ship_vert_, ship_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
     glass_pipe_ = pipeline(ship_vert_, ship_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, Over::Pane, 1);
     shade_pipe_ = pipeline(ship_vert_, VK_NULL_HANDLE, VK_FORMAT_UNDEFINED, true, VK_COMPARE_OP_GREATER, true, Over::None, 1);
+    suit_pipe_ = pipeline(suit_vert_, suit_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
+    suit_shade_pipe_ = pipeline(suit_vert_, VK_NULL_HANDLE, VK_FORMAT_UNDEFINED, true, VK_COMPARE_OP_GREATER, true, Over::None, 1);
     stone_pipe_ = pipeline(stone_vert_, stone_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
     clear_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, Over::Dim);
     sky_pipe_ = pipeline(full_vert_, sky_frag_, HDR, true, VK_COMPARE_OP_GREATER_OR_EQUAL, false);
@@ -118,8 +129,8 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
 
 Renderer::~Renderer() {
     vkDeviceWaitIdle(gpu_.device);
-    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, clouds_pipe_, post_pipe_}) vkDestroyPipeline(gpu_.device, p, nullptr);
-    for (VkShaderModule m : {terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, full_vert_, stone_vert_, stone_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
+    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkShaderModule m : {terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_, full_vert_, stone_vert_, stone_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
     for (Image* i : {&color_, &resolved_, &depth_, &seen_depth_}) gpu_.drop(*i);
     for (Buffer& b : staging_) gpu_.drop(b);
     for (Buffer& b : patches_) gpu_.drop(b);
@@ -215,7 +226,7 @@ Renderer::Shown Renderer::put_things(const Scene& scene, void* to) const {
     }
     auto put_thing = [&](const Thing& t) {
         const float reach = t.kind == Thing::Ball ? t.half.x : glm::length(t.half);
-        put({vec3(t.pos - scene.cam.pos), t.kind, vec4(t.rot.x, t.rot.y, t.rot.z, t.rot.w), t.half, reach, t.color, float(t.id)});
+        put({vec3(t.pos - scene.cam.pos), t.kind, vec4(t.rot.x, t.rot.y, t.rot.z, t.rot.w), t.half, reach, t.color, t.in_hand ? -1.0f : float(t.id)});
     };
     std::vector<std::pair<double, const Thing*>> order;
     for (const Thing& t : scene.things)
@@ -314,6 +325,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     push.ship = hull_.update(ship, cam);
     push.ship_rot = vec4(ship.rot.x, ship.rot.y, ship.rot.z, ship.rot.w);
     push.ship_at = vec4(vec3(ship.pos - cam.pos), ship_near ? 1 : 0);
+    push.suit = suit_.update(scene.body, cam, scene.person ? 0 : -1);
     push.things = things_[f].address;
     const Body& near_body = world_.nearest(cam.pos);
     const dvec3 ground_up = glm::normalize(cam.pos - near_body.pos);
@@ -327,6 +339,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     sky_.tables(cmd);
     sky_.relief(cmd);
     hull_.shade(cmd, ship_near ? shade_pipe_ : VK_NULL_HANDLE);
+    suit_.shade(cmd, suit_shade_pipe_);
 
     const VkPipelineStageFlags2 COLOR = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     const VkPipelineStageFlags2 Z = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -364,6 +377,8 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     vkCmdBeginRendering(cmd, &ri);
     // What is near goes first, so nothing is worked out for ground that it hides.
     // Boxes are 6 squares and balls many, so each gets a call of its own.
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, suit_pipe_);
+    suit_.draw(cmd);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, thing_pipe_);
     auto draw_thing = [&](uint32_t i) {
         const uint32_t k = shown.kinds[i];

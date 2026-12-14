@@ -209,7 +209,7 @@ int main() {
         check(s.grab(HANDS), "hands take a small crate", s.aim(HANDS).distance);
         s.want({.look = {0, -0.6}});
         run(s, 1.5);
-        check(off(small) < 0.1 && s.held().id == small, "and carry it, metres off", off(small));
+        check(std::abs(off(small) - HANDS.low) < 0.1 && s.held().id == small, "and carry it below the line of sight, metres", off(small));
         // One cannot stand on it and lift oneself.
         s.fling(HANDS);
         run(s, 0.3);

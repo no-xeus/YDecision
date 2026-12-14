@@ -23,6 +23,7 @@ struct Thing {
     glm::vec3 color;
     float mass;
     bool asleep = false, aboard = false;
+    bool in_hand = false;  // of the person whose eyes one sees with: drawn before all else, so it goes into no wall
 };
 
 struct ThingSpec {
@@ -45,6 +46,8 @@ struct Person {
     glm::dvec3 vel{0};
     glm::dquat rot{1, 0, 0, 0};    // of the eyes
     glm::dvec3 up{0, 1, 0};
+    glm::dvec3 going{0}, wish{0};  // speed over what the person stands on, and the one they want; world axes
+    double grip = 0;               // how fast that can change on their feet, m/s2
     bool on_ground = false, aboard = false, seated = false;
 };
 
@@ -54,9 +57,10 @@ struct Grip {
     double least, most;            // how far from the eyes the thing is held
     double force;                  // newtons; what weighs more stays down
     double throw_speed, throw_push;   // m/s at most, and N s at most
+    double gap, low;               // between body and thing at least, and how far below the line of sight it is held, metres
 };
-inline constexpr Grip HANDS{2.3, 0.9, 1.4, 700, 7, 250};
-inline constexpr Grip GUN{30, 1.6, 12, 6000, 25, 3000};
+inline constexpr Grip HANDS{2.3, 0.5, 0.8, 700, 7, 250, 0.02, 0.28};
+inline constexpr Grip GUN{30, 1.6, 12, 6000, 25, 3000, 0.25, 0};
 
 struct Target {                    // what one looks at; id 0 when it cannot be taken
     uint32_t id = 0;
@@ -124,6 +128,9 @@ public:
     enum class Use { Nothing, Seat, Door, Ramp };
     Use in_reach() const;                         // what the person could use where they stand and look
     void use();
+
+    // How far one gets from one place to another, 0..1, before something is in the way; in the space the person is in.
+    double ray(const glm::dvec3& from, const glm::dvec3& to) const;
 
     // Lifting, carrying and throwing. The thing is pushed with a limited force, so weight, walls and speed stay real; in
     // free fall the person is pushed back as hard.

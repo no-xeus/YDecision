@@ -169,7 +169,7 @@ VkPipeline Sky::compute(std::span<const uint32_t> code, int part) {
 
 void Sky::show(uint32_t binding, VkImageView view, VkSampler s, int set) {
     // The finished picture and its depth change their use; all else stays general.
-    const VkImageLayout l = binding < 2 || binding == 12 ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
+    const VkImageLayout l = binding < 2 || binding >= 12 ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
     const VkDescriptorImageInfo ii{s, view, l};
     for (int i = 0; i < Gpu::FRAMES; ++i) {
         if (set >= 0 && set != i) continue;

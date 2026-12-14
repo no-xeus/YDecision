@@ -94,27 +94,9 @@ void Hull::draw_glass(VkCommandBuffer cmd) const {
 }
 
 void Hull::shade(VkCommandBuffer cmd, VkPipeline p) {
-    const VkPipelineStageFlags2 Z = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-    gpu_.barrier(cmd, map.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, Z,
-                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
-    VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-    da.imageView = map.view;
-    da.imageLayout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
-    da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;   // to 0, nothing in the way
-    da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
-    ri.renderArea = {{0, 0}, {MAP, MAP}};
-    ri.layerCount = 1;
-    ri.pDepthAttachment = &da;
-    const VkViewport vp{0, 0, float(MAP), float(MAP), 0, 1};
-    vkCmdSetViewport(cmd, 0, 1, &vp);
-    vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
-    vkCmdBeginRendering(cmd, &ri);
-    if (p) {   // without a ship the map only has to be empty
+    gpu_.shadow_map(cmd, map, MAP, [&] {
+        if (!p) return;   // without a ship the map only has to be empty
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
         draw(cmd);
-    }
-    vkCmdEndRendering(cmd);
-    gpu_.barrier(cmd, map.image, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, Z, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+    });
 }

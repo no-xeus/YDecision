@@ -12,3 +12,4 @@ layout(set = 0, binding = 9) uniform sampler2D cloud_old_tex;     // the same of
 layout(set = 0, binding = 10) uniform sampler2D cloud_far_tex;    // how far they are
 layout(set = 0, binding = 11) uniform sampler2D cloud_old_far_tex;
 layout(set = 0, binding = 12) uniform sampler2D ship_tex;         // the ship seen from the sun, see ship.glsl
+layout(set = 0, binding = 13) uniform sampler2D suit_tex;         // the person, the same way

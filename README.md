@@ -2,7 +2,7 @@
 
 A planet, its moon and a sun, from space down to the ground without a break. C++20 and Vulkan, no game engine.
 So far: flying freely, walking on planet and moon, things that fall, roll and stack, a
-ship to fly, land and walk about in, air, clouds and shadows of mountains. The Godot version is on the branch `main`.
+ship to fly, land and walk about in, air, clouds and shadows of mountains, a person in a suit with recorded steps. The Godot version is on the branch `main`.
 
     cmake -B build && cmake --build build -j
     ./build/yd                          # fly
@@ -21,6 +21,7 @@ M opens the map: pick planet or moon, a place, ground, air or orbit, and how to 
 kept there under a name (`places.txt`, in `~/.local/share/yd/` on Linux). J calls the ship (places 4 and 6 bring it along);
 aboard it turns an overturned ship upright.
 E uses what is in reach: ramp, inner door, pilot's seat; or picks up what is light enough for hands, and puts it down.
+T shows ship or person from outside.
 G draws the gravity gun: left holds and lets go, right throws or pushes, the wheel moves it nearer or further, R and the mouse turn it.
 In the seat: WASD, Space and Ctrl push, the mouse is a stick that stays where it is put, Q E roll, wheel sets the top speed, X stands up,
 I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K breaks a thruster and mends it.
@@ -32,6 +33,8 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
 - `src/camera`: flying, and not going through the ground.
 - `src/sim`: gravity, things, the person. Jolt does the collisions, 120 steps a second.
 - `src/ship`: shape, thrusters, wings and flight computer of the ship; knows nothing about Jolt or Vulkan. `src/sim` moves it.
+- `src/moves`: recorded steps, searched for the one that fits best. `src/figure`: the person's whole body, from those and the place of the hands.
+  `src/suit` draws it. `src/figure` only follows `src/sim` and never moves the person.
 - `src/travel`: places, level ground, jumping there. `src/menu`: the map.
 - `src/gpu`: device, window, memory. `src/renderer`: what is drawn, in which order. `shaders/`: how it looks.
 - `src/sky`: what the card works out beside the triangles: air, shadows of mountains, clouds, exposure. `src/stones`: loose stones.
@@ -72,6 +75,15 @@ needed to change it). What one bumps into are the boxes in `src/ship.cpp`: **cha
 Inside is a second Jolt world in the axes of the ship, with its own 9.81 m/s2. People and things change worlds at the ramp.
 Not there yet: damage, fuel, cabin air.
 
+## The suit
+
+`models/suit.py` builds `models/suit.mesh` round the skeleton in `models/skeleton.json`, 22 bones (run it like `ship.py`; both use `models/kit.py`).
+`models/moves.bin` holds 34 minutes of recorded people fitted to that skeleton (Git LFS; made by `tools/fit_motion.py` on the branch `main`, see
+`CREDITS.md`). Ten times a second the moment is sought that best goes on from the pose towards where one walks. Feet that are down stay
+where they are, on the real ground below them. In the air, without weight and in the seat the body has poses of its own. Hands go to the sticks, the
+gun's grip or the sides of what is carried. With one's own eyes one sees the body without its helmet. In the seat the pack is left away.
+Sleeves and legs roll up where they bend (`shaders/suit.vert`). The shadow is a map of 2.4 mm per point.
+
 ## Holding things
 
 Hands push with up to 700 N, the gun with 6000 N: 610 kg on the planet, 3.7 t on the moon. What is heavier stays down. Things held
@@ -88,4 +100,4 @@ Planet 1000 km radius, moon 250 km at 40 000 km, sun 70 000 km at 15 million km:
 
 ## Next
 
-6. Suit, motion, sound. The ship's model is there.
+6. Sound, and a ship in the style of the suit: moving parts, analog controls that show real values.

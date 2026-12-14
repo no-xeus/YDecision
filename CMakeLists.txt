@@ -50,7 +50,7 @@ target_link_libraries(thirdparty PUBLIC Vulkan::Headers SDL3::SDL3 glm::glm ${CM
 # Shaders become C arrays inside the program.
 find_program(GLSLC glslc REQUIRED)
 set(SPV)
-foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag)
+foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag)
   set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
   add_custom_command(OUTPUT ${out}
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${out} ${CMAKE_SOURCE_DIR}/shaders/${s}
@@ -69,17 +69,20 @@ target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
 
-add_library(sim STATIC src/sim.cpp src/travel.cpp)
+# So do the recorded people, and the suit (`blender -b --factory-startup -P models/suit.py`).
+set_source_files_properties(src/moves.cpp PROPERTIES COMPILE_DEFINITIONS MOVES_BIN="${CMAKE_SOURCE_DIR}/models/moves.bin" OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/models/moves.bin)
+set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS SUIT_MESH="${CMAKE_SOURCE_DIR}/models/suit.mesh" OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/models/suit.mesh)
+add_library(sim STATIC src/sim.cpp src/travel.cpp src/moves.cpp src/figure.cpp)
 target_compile_options(sim PRIVATE -Wall -Wextra)
 target_link_libraries(sim PUBLIC world PRIVATE Jolt)
 
-add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/stones.cpp src/hull.cpp src/renderer.cpp ${SPV})
+add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/renderer.cpp ${SPV})
 target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
 target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty)
 
 enable_testing()
-foreach(t world sim ship grip)
+foreach(t world sim ship grip figure)
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE src)
   target_link_libraries(${t}_test PRIVATE sim)

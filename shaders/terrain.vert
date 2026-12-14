@@ -9,13 +9,6 @@ layout(location = 3) out vec3 normal;
 layout(location = 4) out float height;
 layout(location = 5) flat out uint instance;
 
-vec3 unpack(uint n) {
-    vec2 e = unpackSnorm2x16(n);
-    vec3 v = vec3(e, 1 - abs(e.x) - abs(e.y));
-    if (v.z < 0) v.xy = (1 - abs(v.yx)) * vec2(v.x >= 0 ? 1 : -1, v.y >= 0 ? 1 : -1);
-    return normalize(v);
-}
-
 void main() {
     Vertex v = pc.vertices.v[gl_VertexIndex];
     Patch p = pc.patches.p[gl_InstanceIndex];

@@ -14,6 +14,7 @@ public:
     // New sizes, and the finished picture and its depth, which the shaders read.
     void resize(VkImageView scene, VkImageView depth);
     void show_ship(VkImageView map) { show(12, map, smooth_); }   // its shadow, see hull.h
+    void show_suit(VkImageView map) { show(13, map, smooth_); }   // the person's, see suit.h
     // Before anything is drawn. Returns where the shaders find what belongs to this frame.
     VkDeviceAddress start(VkCommandBuffer cmd, const Camera& cam, float exposure, const Stones::Seen& stones);
     void tables(VkCommandBuffer cmd);    // only does something the first time; needs the push constants
@@ -25,7 +26,7 @@ public:
     bool at_once = false;                // the eye needs no time to get used to the light
     VkPipelineLayout layout;
     static constexpr VkShaderStageFlags STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
-    static constexpr uint32_t PUSH = 224;
+    static constexpr uint32_t PUSH = 232;
 
 
     static constexpr int MAPS = 6;

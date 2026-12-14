@@ -1,5 +1,6 @@
 #pragma once
 // The graphics card: device, window pictures, memory. Knows nothing about planets.
+#include <functional>
 #include <volk.h>
 #include <vk_mem_alloc.h>
 #include <span>
@@ -42,6 +43,8 @@ public:
     VkShaderModule shader(std::span<const uint32_t> code);
     void barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src, VkAccessFlags2 src_access,
                  VkPipelineStageFlags2 dst, VkAccessFlags2 dst_access, VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT);
+    // A square picture of nothing but depth, cleared first and read by fragment shaders afterwards.
+    void shadow_map(VkCommandBuffer cmd, const Image& map, uint32_t size, const std::function<void()>& draw);
 
     VkImage target() const { return window_ ? images_[image_] : offscreen_.image; }
     VkImageView target_view() const { return window_ ? views_[image_] : offscreen_.view; }

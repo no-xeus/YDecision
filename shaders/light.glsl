@@ -2,6 +2,15 @@
 vec3 turn(vec4 q, vec3 v) { return v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec3 turn_back(vec4 q, vec3 v) { return turn(vec4(-q.xyz, q.w), v); }
 
+// Shine of one light. l towards it.
+float shine(vec3 n, vec3 v, vec3 l, float rough, float f0) {
+    vec3 h = normalize(v + l);
+    float a = rough * rough, a2 = a * a, nh = max(dot(n, h), 0), nl = max(dot(n, l), 0), nv = max(dot(n, v), 1e-3);
+    float d = nh * nh * (a2 - 1) + 1, k = a * 0.5;
+    float g = 1 / ((nl * (1 - k) + k) * (nv * (1 - k) + k));
+    return a2 / (d * d) * g * 0.25 * nl * (f0 + (1 - f0) * pow(1 - max(dot(v, h), 0), 5));
+}
+
 // x: share of the sun, y: share of the light from all around.
 vec2 past_things(vec3 at, vec3 n, vec3 sun, float pixel, int self) {
     vec2 open = vec2(1);
@@ -13,7 +22,7 @@ vec2 past_things(vec3 at, vec3 n, vec3 sun, float pixel, int self) {
         float along = dot(c, sun), d2 = dot(c, c), r2 = t.reach * t.reach;
         // What is close hides part of the sky.
         if (d2 < r2 * 16) open.y *= 1 - 0.8 * clamp(dot(n, c) / sqrt(d2) * 0.5 + 0.5, 0, 1) * min(r2 * 0.5 / d2, 1);
-        if (along < -t.reach || d2 - along * along > r2) continue;
+        if (t.kind == 2 || along < -t.reach || d2 - along * along > r2) continue;   // the person has a shadow map, see ship.glsl
         // The sun is a disc, so the edge of a shadow widens with distance.
         float edge = max(along, 0) * 0.0093 + pixel * 1.5 + 1e-4, lit = 1;
         if (t.kind == 0) {
@@ -24,15 +33,7 @@ vec2 past_things(vec3 at, vec3 n, vec3 sun, float pixel, int self) {
             float through = max(out_ - max(into, 0), 0);
             if (out_ > 0) lit = 1 - smoothstep(0, edge, through);
         } else {
-            vec3 q = c;
-            if (t.kind == 2) {   // nearest point of the capsule's axis to the ray
-                vec3 axis = turn(t.rot, vec3(0, 1, 0));
-                float k = dot(axis, sun), h = t.half_size.y - t.half_size.x;
-                float s = clamp((dot(c, sun) * k - dot(c, axis)) / max(1 - k * k, 1e-4), -h, h);
-                q = c + axis * s;
-            }
-            float ahead = dot(q, sun);
-            if (ahead > 0) lit = smoothstep(t.half_size.x - edge, t.half_size.x + edge, length(q - sun * ahead));
+            if (along > 0) lit = smoothstep(t.half_size.x - edge, t.half_size.x + edge, length(c - sun * along));
         }
         open.x *= lit;
     }

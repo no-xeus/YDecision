@@ -135,6 +135,8 @@ struct Sim::Impl {
     Walk walk;
     bool jump = false;
     double hindered = 0;         // seconds something has been in the way
+    dvec3 wished{0};             // speed over the ground
+    double grip = 0;             // how fast it can change
     dvec3 ahead{0, 0, -1};       // where the person faces, level with the ground
     double down = 0;             // how far they look below that
     Person was, is;              // feet from the origin, or in the ship when aboard
@@ -444,6 +446,8 @@ struct Sim::Impl {
         if (glm::length(wish) > 1) wish = glm::normalize(wish);
         wish *= walk.run ? 7.0 : 3.2;
 
+        wished = wish;
+        grip = 2.0 + 2.5 * glm::length(g);
         const dvec3 under = ours(body->GetGroundVelocity());
         const bool stands = body->GetGroundState() == J::CharacterBase::EGroundState::OnGround && glm::dot(vel - under, up) < 0.2;
         dvec3 level(0);   // the same without the rise of the slope
@@ -452,7 +456,7 @@ struct Sim::Impl {
             dvec3 slide = vel - under;
             slide -= up * glm::dot(slide, up);
             const dvec3 change = wish - slide;
-            const double most = (2.0 + 2.5 * glm::length(g)) * dt, size = glm::length(change);
+            const double most = grip * dt, size = glm::length(change);
             vel = under + slide + (size > most ? change * (most / size) : change);
             level = vel;
             if (jump) vel += up * 3.3;
@@ -527,6 +531,9 @@ struct Sim::Impl {
         p.rot = glm::normalize(lean * p.rot);
         p.eyes = p.feet + p.up * EYES + shift;
         p.aboard = aboard;
+        p.going = p.on_ground ? p.vel - ours(body->GetGroundVelocity()) : p.vel;
+        p.wish = wished;
+        p.grip = grip;
         return p;
     }
 
@@ -664,13 +671,13 @@ struct Sim::Impl {
         const bool in = i->aboard;
         auto& bi = space(in).GetBodyInterface();
         const dquat to = turned(in);
-        const double aim_at = std::max(hold.wish, WIDE + i->reach + 0.25);
+        const double aim_at = std::max(hold.wish, WIDE + i->reach + hold.grip.gap);
         const dvec3 eyes = eyes_in(in), pos = ours(bi.GetPosition(i->body)), vel = ours(bi.GetLinearVelocity(i->body));
         const dvec3 look = to * is.rot * dvec3(0, 0, -1);
         // Against a wall it gives way and comes nearer.
         const double lies = glm::dot(pos - eyes, look);
         if (lies < hold.far - 0.6) hold.far = std::max(lies + 0.6, std::min(hold.far, hold.grip.least));
-        const dvec3 off = eyes + look * hold.far - pos;
+        const dvec3 off = eyes + look * hold.far - to * is.up * hold.grip.low - pos;
         if (glm::length(off) > 5) {                // torn out of it
             hold.id = 0;
             return;
@@ -1268,15 +1275,30 @@ static Person outside(Person p, const ShipState& h) {
     p.up = h.rot * p.up;
     p.eyes = h.pos + h.rot * p.eyes;
     p.rot = h.rot * p.rot;
+    p.going = h.rot * p.going;
+    p.wish = h.rot * p.wish;
     return p;
 }
 
 static void take_seat(Person& p, const dvec3& look) {
     p.seated = p.on_ground = true;
     p.feet = ship::SEAT;
-    p.vel = dvec3(0);
+    p.vel = p.going = p.wish = dvec3(0);
     p.eyes = ship::SEAT_EYES;
     p.rot = glm::angleAxis(-look.x, dvec3(0, 1, 0)) * glm::angleAxis(-look.y, dvec3(1, 0, 0));
+}
+
+double Sim::ray(const dvec3& from, const dvec3& to) const {
+    const Impl& in = *in_;
+    dvec3 a = from, b = to;
+    if (in.aboard) {
+        const ShipState h = ship();
+        a = glm::conjugate(h.rot) * (a - h.pos), b = glm::conjugate(h.rot) * (b - h.pos);
+    } else {
+        a -= in.base(), b -= in.base();
+    }
+    J::RayCastResult hit;
+    return in.space(in.aboard).GetNarrowPhaseQuery().CastRay(J::RRayCast(place(a), jolt(b - a)), hit, {}, Impl::NotPerson()) ? double(hit.mFraction) : 1;
 }
 
 Person Sim::person_now() const {

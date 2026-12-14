@@ -41,15 +41,6 @@ vec3 plates(vec2 q, vec2 size, float pixel, int salt) {
     return vec3(gap, chance(id, salt + 3), rivet);
 }
 
-// Shine of one light. l towards it.
-float shine(vec3 n, vec3 v, vec3 l, float rough, float f0) {
-    vec3 h = normalize(v + l);
-    float a = rough * rough, a2 = a * a, nh = max(dot(n, h), 0), nl = max(dot(n, l), 0), nv = max(dot(n, v), 1e-3);
-    float d = nh * nh * (a2 - 1) + 1, k = a * 0.5;
-    float g = 1 / ((nl * (1 - k) + k) * (nv * (1 - k) + k));
-    return a2 / (d * d) * g * 0.25 * nl * (f0 + (1 - f0) * pow(1 - max(dot(v, h), 0), 5));
-}
-
 // Dark glass with something moving on it. q in metres.
 vec3 show(vec2 q, float pixel, float number) {
     float t = pc.frame.time;

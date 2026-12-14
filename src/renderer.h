@@ -5,15 +5,17 @@
 #include "hull.h"
 #include "sim.h"
 #include "sky.h"
+#include "suit.h"
 #include "terrain.h"
 
 struct Scene {
     Camera cam;
     std::vector<Thing> things;
-    const Person* person = nullptr;   // only throws a shadow so far
+    const Person* person = nullptr;   // keeps the light of the sky from what is close
     std::vector<Thing> flames;        // of the ship
     ShipState ship;                   // mass 0: there is none
     std::vector<Thing> extra;         // the gun in one's hand and its beam: no shadows
+    const Pose* body = nullptr;       // of the person
 };
 
 class Renderer {
@@ -58,12 +60,13 @@ private:
     Sky sky_;
     Stones stones_;
     Hull hull_;
+    Suit suit_;
     Buffer vertices_, index_;
     Buffer staging_[Gpu::FRAMES], patches_[Gpu::FRAMES], things_[Gpu::FRAMES];
     uint32_t index_count_ = 0;
     Image color_, resolved_, depth_, seen_depth_;
     uint32_t generation_ = UINT32_MAX;
     VkFormat post_format_ = VK_FORMAT_UNDEFINED;
-    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, sky_frag_, stone_vert_, stone_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, ship_vert_, ship_frag_;
-    VkPipeline terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, ship_pipe_, shade_pipe_, glass_pipe_, stone_pipe_, clouds_pipe_, post_pipe_ = VK_NULL_HANDLE;
+    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, sky_frag_, stone_vert_, stone_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_;
+    VkPipeline terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, ship_pipe_, shade_pipe_, glass_pipe_, suit_pipe_, suit_shade_pipe_, stone_pipe_, clouds_pipe_, post_pipe_ = VK_NULL_HANDLE;
 };

@@ -31,4 +31,5 @@ void main() {
     from_camera = t.pos + turn(t.rot, local);
     instance = gl_InstanceIndex;
     gl_Position = pc.clip * vec4(from_camera, 1);
+    if (t.seed < 0) gl_Position = in_hand(gl_Position, 1);
 }

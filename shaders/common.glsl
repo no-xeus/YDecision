@@ -20,12 +20,12 @@ struct Patch {
 };
 struct Thing {
     vec3 pos;            // from the camera
-    uint kind;           // 0 crate, 1 ball, 2 the person: a capsule, only for its shadow, 3 plain, 4 lamp, 6 flame
+    uint kind;           // 0 crate, 1 ball, 2 the person: a capsule, only for the sky it hides, 3 plain, 4 lamp, 6 flame
     vec4 rot;
     vec3 half_size;
     float reach;         // radius of a sphere around it
     vec3 color;
-    float seed;
+    float seed;          // below 0: in the hand, see in_hand
 };
 layout(buffer_reference, scalar) readonly buffer Things { Thing t[]; };
 layout(buffer_reference, scalar) readonly buffer Vertices { Vertex v[]; };
@@ -81,6 +81,26 @@ layout(buffer_reference, scalar) readonly buffer Ship {
     float burn;          // of the main engines, 0..1
     Piece piece[11];
 };
+struct SuitVertex {
+    vec3 pos;
+    uint normal;
+    uint look;           // material, openness to light, how much cloth folds here, at which joint: 8 bits each
+    float way;           // along the limb, from the joint
+    uint bones, weights; // four of each
+};
+layout(buffer_reference, scalar) readonly buffer SuitVertices { SuitVertex v[]; };
+layout(buffer_reference, scalar) readonly buffer Suit {
+    SuitVertices vertices;
+    vec3 at;             // of the root, from the camera
+    float near_arms;     // 1: arms are drawn before all else
+    vec4 rot;
+    vec3 across, along, sun, middle;   // as for the ship
+    float reach;
+    int self;            // among the things, or -1
+    uint shown;
+    float bend[8];       // elbow, knee, armpit, groin; left, then right
+    mat4x3 bone[22];
+};
 layout(buffer_reference, scalar) buffer Eye { float used_to; };
 layout(buffer_reference, scalar) readonly buffer Frame {
     uint airs;
@@ -115,8 +135,21 @@ layout(push_constant, scalar) uniform Push {
     vec4 ship_rot, ship_at;   // at: from the camera; w: 0 when there is none
     Ship ship;
     Frame frame;
+    Suit suit;
 } pc;
 
+// What one holds oneself seems a good deal nearer than it is to the test of what hides what.
+vec4 in_hand(vec4 clip, float share) {
+    float z = clip.z / clip.w;
+    if (clip.w > 0 && z < 1) clip.z = (1 - pow(1 - z, 1 + 3 * share)) * clip.w;
+    return clip;
+}
+vec3 unpack(uint n) {
+    vec2 e = unpackSnorm2x16(n);
+    vec3 v = vec3(e, 1 - abs(e.x) - abs(e.y));
+    if (v.z < 0) v.xy = (1 - abs(v.yx)) * vec2(v.x >= 0 ? 1 : -1, v.y >= 0 ? 1 : -1);
+    return normalize(v);
+}
 uint hash(ivec3 p) {
     uvec3 q = uvec3(p) * uvec3(1597334673u, 3812015801u, 2798796415u);
     uint h = (q.x ^ q.y ^ q.z) * 1597334673u;
