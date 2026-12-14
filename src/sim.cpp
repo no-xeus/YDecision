@@ -41,6 +41,8 @@ static dquat ours(J::QuatArg q) { return {q.GetW(), q.GetX(), q.GetY(), q.GetZ()
 // person's own steps already take care of that.
 static constexpr J::ObjectLayer GROUND = 0, MOVING = 1, PERSON = 2, SHIP = 3;
 static constexpr double FAR = 2000;        // the origin follows when the person is further than this from it
+static constexpr double AWAY = 60e3;       // what is further than this from the person waits, unmoving, until they come back
+static constexpr double PERSON_MASS = 80;
 static constexpr double FASTEST = 1e5;     // m/s, Jolt wants a limit
 
 struct Layers final : J::BroadPhaseLayerInterface {
@@ -103,6 +105,8 @@ struct Sim::Impl {
         dvec3 pos, old_pos;      // from the origin, or in the ship when aboard
         dquat rot, old_rot;
         bool aboard = false;
+        bool away = false;       // has no body now
+        dvec3 vel{0}, spin{0};   // kept while away
     };
     struct Tile {
         std::future<Ground> coming;
@@ -119,7 +123,7 @@ struct Sim::Impl {
     BroadFilter broad;
     PairFilter pairs;
     J::PhysicsSystem physics, room;      // the world, and the inside of the ship
-    dvec3 origin;
+    dvec3 origin, drift{0};              // places and speeds in `physics` count from these
     uint64_t now = 0;            // steps since the start
     double left = 0;             // time not yet stepped
     uint32_t next_id = 1;
@@ -136,10 +140,20 @@ struct Sim::Impl {
     Person was, is;              // feet from the origin, or in the ship when aboard
     bool aboard = false, seated = false;
     dvec3 seat_look{0};          // right, down
+    dvec3 shift{0};              // and of the way of the eyes
     dquat lean{1, 0, 0, 0};      // what is left of the turn of the view when gravity changed at the ramp
+
+    struct {
+        uint32_t id = 0;
+        Grip grip{};
+        double far = 0, wish = 0;   // from the eyes to the middle of the thing, now and as asked for
+        dquat rot{1, 0, 0, 0};   // against the way the person stands
+        double strain = 0;
+    } hold;
 
     struct Ship {
         J::BodyID body;
+        bool waits = false;      // far away from the person
         J::Ref<J::MutableCompoundShape> shape;
         J::uint ramp_part = 0, door_part = 0;
         J::BodyID ramp_inside, door_inside;
@@ -267,7 +281,7 @@ struct Sim::Impl {
         auto& bi = physics.GetBodyInterface();
         for (Item& i : items) {
             if (i.aboard) continue;
-            bi.SetPosition(i.body, bi.GetPosition(i.body) + J::RVec3(place(by)), J::EActivation::DontActivate);
+            if (!i.away) bi.SetPosition(i.body, bi.GetPosition(i.body) + J::RVec3(place(by)), J::EActivation::DontActivate);
             i.pos += by;
             i.old_pos += by;
         }
@@ -279,12 +293,86 @@ struct Sim::Impl {
             ship->pos += by;
             ship->old_pos += by;
         }
+        part_with_far();
         if (aboard) return;
         was.feet += by;
         is.feet += by;
         if (body) {
             body->SetPosition(body->GetPosition() + J::RVec3(place(by)));
             refresh();
+        }
+    }
+
+    // In orbit one moves 26 m in a step and would run into whatever floats ahead before that has moved as well. So high
+    // above all ground the origin itself flies along, and only speeds against each other are left.
+    void drift_with(const dvec3& speed) {   // world
+        const dvec3 by = drift - speed;
+        drift = speed;
+        if (by == dvec3(0)) return;
+        auto& bi = physics.GetBodyInterface();
+        for (Item& i : items)
+            if (!i.aboard && !i.away) bi.SetLinearVelocity(i.body, bi.GetLinearVelocity(i.body) + jolt(by));   // wakes it
+        if (ship) {
+            ship->vel += by;
+            if (!ship->waits) bi.SetLinearVelocity(ship->body, jolt(ship->vel));
+        }
+        if (body && !aboard) {
+            body->SetLinearVelocity(body->GetLinearVelocity() + jolt(by));
+            was.vel += by;
+            is.vel += by;
+        }
+    }
+    void choose_drift() {
+        const bool with_ship = ship && (aboard || !body);
+        if (!with_ship && !body) return;
+        const dvec3 p = origin + (with_ship ? ship->pos : ours(body->GetPosition()));
+        const dvec3 v = with_ship ? ship->vel : ours(body->GetLinearVelocity());
+        const Body& b = world.nearest(p);
+        const double high = glm::length(p - b.pos) - b.radius - b.high;
+        const bool on = drift != dvec3(0);
+        if (high < AWAY + (on ? 0 : 5e3)) drift_with(dvec3(0));   // everything here could be near the ground
+        else if (glm::length(v) > 20) drift_with(drift + v);
+    }
+    void go_along() {   // after each step
+        if (drift == dvec3(0)) return;
+        const dvec3 by = drift * STEP;
+        origin += by;
+        for (Item& i : items)
+            if (i.away) i.pos -= by, i.old_pos = i.pos;
+        if (ship && ship->waits) ship->pos -= by, ship->old_pos = ship->pos;
+    }
+    dvec3 base() const { return origin - drift * (STEP - left); }   // of the picture, between the last two steps
+
+    // Jolt sorts bodies in floats, so far away they would all seem to touch. What is left behind waits without a body.
+    void part_with_far() {
+        if (!body && !ship) return;   // nobody to be far from
+        auto& bi = physics.GetBodyInterface();
+        for (Item& i : items) {
+            if (i.aboard) continue;
+            const double d = glm::length(i.pos);
+            if (!i.away && d > AWAY) {
+                i.vel = drift + ours(bi.GetLinearVelocity(i.body));
+                i.spin = ours(bi.GetAngularVelocity(i.body));
+                drop(i);
+                i.away = true;
+                i.old_pos = i.pos;
+                i.old_rot = i.rot;
+            } else if (i.away && d < AWAY * 0.8) {
+                i.away = false;
+                i.body = make_body(i, i.pos, i.rot, i.vel - drift, i.spin);
+            }
+        }
+        if (!ship) return;
+        const bool waits = body && !aboard && glm::length(ship->pos) > AWAY * (ship->waits ? 0.8 : 1);
+        if (waits == ship->waits) return;
+        ship->waits = waits;
+        if (waits) {
+            ship->old_pos = ship->pos;
+            ship->old_rot = ship->rot;
+            bi.DeactivateBody(ship->body);
+        } else {
+            bi.ActivateBody(ship->body);
+            bi.SetLinearAndAngularVelocity(ship->body, jolt(ship->vel), jolt(ship->spin));
         }
     }
 
@@ -314,23 +402,25 @@ struct Sim::Impl {
         body->SetLinearVelocity(jolt(vel));
     }
 
-    // Through the ramp, to the other world. Place and speed stay; only "down" changes, and the view follows gently.
+    // Through the ramp, to the other world. Place and speed stay; only "down" changes, and the view follows gently. The body
+    // turns about its middle: about the feet it would end up in the ceiling of a ship that lies on its back.
     void change_space(bool in) {
-        const dquat seen = look().rot, to = in ? glm::conjugate(ship->rot) : ship->rot;
+        const Person old = look();
+        const dquat seen = old.rot, to = in ? glm::conjugate(ship->rot) : ship->rot;
         const dvec3 feet = ours(body->GetPosition()), vel = ours(body->GetLinearVelocity());
-        const dvec3 there = in ? into(feet) : out_of(feet);
-        const dvec3 speed = in ? to * (vel - ship_speed(feet)) : to * vel + ship_speed(there);
+        const dvec3 mid = feet + old.up * (TALL / 2), there = in ? into(mid) : out_of(mid), eyes = in ? into(old.eyes) : out_of(old.eyes);
+        const dvec3 speed = in ? to * (vel - ship_speed(mid)) : to * vel + ship_speed(there);
         ahead = to * ahead;
-        const dvec3 was_there = in ? into(was.feet) : out_of(was.feet), is_there = in ? into(is.feet) : out_of(is.feet);
         aboard = in;
         const dvec3 g = in ? dvec3(0, -1, 0) : world.gravity(origin + there);
         const dvec3 up = glm::length(g) > 1e-3 ? -glm::normalize(g) : to * is.up;
-        make_person(there, up, speed);
+        make_person(there - up * (TALL / 2), up, speed);
         refresh();
+        lean = dquat(1, 0, 0, 0);
+        shift = dvec3(0);
         lean = glm::normalize(to * seen * glm::conjugate(look().rot));
+        shift = eyes - look().eyes;
         was = is = look();
-        was.feet = was_there;
-        is.feet = is_there;
     }
 
     void refresh() {
@@ -378,7 +468,7 @@ struct Sim::Impl {
         }
         // On the ground weight only presses down on it; its pull along a slope is held by the feet.
         const dvec3 n = ours(body->GetGroundNormal());
-        if (!aboard && !stands) vel = brake(vel, 0.45, 80, origin + feet);
+        if (!aboard && !stands) vel = brake(vel + drift, 0.45, PERSON_MASS, origin + feet) - drift;
         vel += (stands ? n * std::min(glm::dot(g, n), 0.0) : g) * dt;
         body->SetLinearVelocity(jolt(vel));
 
@@ -418,10 +508,12 @@ struct Sim::Impl {
             ++stats.rescued;
         }
         lean = glm::slerp(lean, dquat(1, 0, 0, 0), 1 - std::exp(-6 * dt));
+        shift *= std::exp(-6 * dt);
         was = is;
         is = look();
-        if (ship && !aboard && in_room(feet, -0.3)) change_space(true);
-        else if (aboard && !in_room(out_of(feet), 0.25)) change_space(false);
+        const dvec3 mid = feet + is.up * (TALL / 2);
+        if (ship && !aboard && in_room(mid, -0.3)) change_space(true);
+        else if (aboard && !in_room(out_of(mid), 0.25)) change_space(false);
     }
 
     Person look() const {
@@ -433,7 +525,7 @@ struct Sim::Impl {
         const dvec3 a = glm::normalize(ahead - p.up * glm::dot(ahead, p.up));
         p.rot = glm::normalize(glm::quat_cast(glm::dmat3(glm::cross(a, p.up), p.up, -a)) * glm::angleAxis(-down, dvec3(1, 0, 0)));
         p.rot = glm::normalize(lean * p.rot);
-        p.eyes = p.feet + p.up * EYES;
+        p.eyes = p.feet + p.up * EYES + shift;
         p.aboard = aboard;
         return p;
     }
@@ -475,6 +567,149 @@ struct Sim::Impl {
         i.pos = there;
         i.rot = to * rot;
         i.body = make_body(i, there, i.rot, in ? to * (vel - ship_speed(pos)) : to * vel + ship_speed(there), in ? to * (spin - ship->spin) : to * spin + ship->spin);
+    }
+
+    // ---- holding
+
+    Item* find(uint32_t id) {
+        for (Item& i : items)
+            if (i.id == id) return &i;
+        return nullptr;
+    }
+    // From the space the person is in to another one: how it is turned, where the eyes are, how fast they go.
+    dquat turned(bool in) const { return in == aboard ? dquat(1, 0, 0, 0) : in ? glm::conjugate(ship->rot) : ship->rot; }
+    dvec3 eyes_in(bool in) const { return in == aboard ? is.eyes : in ? into(is.eyes) : out_of(is.eyes); }
+    dvec3 speed_in(bool in) const {
+        const dvec3 v = ours(body->GetLinearVelocity());
+        if (in == aboard) return v;
+        return in ? turned(in) * (v - ship_speed(is.feet)) : turned(in) * v + ship_speed(out_of(is.feet));
+    }
+    dquat stance() const {   // the person without their nodding
+        const dvec3 a = glm::normalize(ahead - is.up * glm::dot(ahead, is.up));
+        return glm::normalize(glm::quat_cast(glm::dmat3(glm::cross(a, is.up), is.up, -a)));
+    }
+
+    struct NotPerson final : J::ObjectLayerFilter {
+        bool ShouldCollide(J::ObjectLayer l) const override { return l != PERSON; }
+    };
+    // Looks into both spaces, since a crate in the hold is only in one; the hull stands in the way in either.
+    Target aim(const Grip& grip, dvec3* spot = nullptr) {
+        Target t;
+        if (!body || seated) return t;
+        double nearest = grip.reach;
+        for (bool in : {false, true}) {
+            if (in && (!ship || ship->waits)) continue;
+            const dvec3 eyes = eyes_in(in), look = turned(in) * is.rot * dvec3(0, 0, -1);
+            J::RayCastResult hit;
+            if (!space(in).GetNarrowPhaseQuery().CastRay(J::RRayCast(place(eyes), jolt(look * grip.reach)), hit, {}, NotPerson())) continue;
+            const double d = hit.mFraction * grip.reach;
+            if (d >= nearest) continue;
+            nearest = d;
+            t = {};
+            t.distance = d;
+            const dvec3 p = eyes + look * d;
+            t.point = origin + (in ? out_of(p) : p);
+            if (spot) *spot = p;
+            for (const Item& i : items)
+                if (i.aboard == in && !i.away && i.body == hit.mBodyID) {
+                    t.id = i.id;
+                    t.mass = i.mass;
+                    t.weight = i.mass * (in ? ship::ROOM_GRAVITY : glm::length(world.gravity(origin + i.pos)));
+                }
+        }
+        return t;
+    }
+
+    bool grab(const Grip& grip) {
+        hold.id = 0;
+        const Target t = aim(grip);
+        Item* i = t.id ? find(t.id) : nullptr;
+        if (!i) return false;
+        hold.id = t.id;
+        hold.grip = grip;
+        hold.far = glm::length(i->pos - eyes_in(i->aboard));
+        hold.wish = glm::clamp(hold.far, grip.least, grip.most);
+        hold.rot = glm::conjugate(turned(i->aboard) * stance()) * i->rot;
+        hold.strain = 0;
+        return true;
+    }
+
+    void push_back(const dvec3& impulse) {   // on the person, in their space
+        if (!is.on_ground) body->SetLinearVelocity(body->GetLinearVelocity() - jolt(impulse / PERSON_MASS));
+    }
+
+    void fling(const Grip& grip) {
+        if (!body || seated) return;
+        dvec3 spot(0);
+        const bool had = hold.id != 0;
+        const uint32_t id = had ? hold.id : aim(grip, &spot).id;
+        Item* i = id ? find(id) : nullptr;
+        hold.id = 0;
+        if (!i || i->away) return;
+        auto& bi = space(i->aboard).GetBodyInterface();
+        const dvec3 look = turned(i->aboard) * is.rot * dvec3(0, 0, -1);
+        const double fast = std::min(grip.throw_speed, grip.throw_push / i->mass);
+        if (had) bi.SetLinearVelocity(i->body, jolt(speed_in(i->aboard) + look * fast));
+        else bi.AddImpulse(i->body, jolt(look * (fast * i->mass)), place(spot));
+        bi.ActivateBody(i->body);
+        push_back(is.rot * dvec3(0, 0, -fast * i->mass));
+    }
+
+    void step_hold() {
+        Item* i = hold.id ? find(hold.id) : nullptr;
+        if (!i || i->away || !body || seated) {
+            hold.id = 0;
+            return;
+        }
+        const bool in = i->aboard;
+        auto& bi = space(in).GetBodyInterface();
+        const dquat to = turned(in);
+        const double aim_at = std::max(hold.wish, WIDE + i->reach + 0.25);
+        const dvec3 eyes = eyes_in(in), pos = ours(bi.GetPosition(i->body)), vel = ours(bi.GetLinearVelocity(i->body));
+        const dvec3 look = to * is.rot * dvec3(0, 0, -1);
+        // Against a wall it gives way and comes nearer.
+        const double lies = glm::dot(pos - eyes, look);
+        if (lies < hold.far - 0.6) hold.far = std::max(lies + 0.6, std::min(hold.far, hold.grip.least));
+        const dvec3 off = eyes + look * hold.far - pos;
+        if (glm::length(off) > 5) {                // torn out of it
+            hold.id = 0;
+            return;
+        }
+        // Drawn in from afar, but no faster than it can follow.
+        if (glm::length(off) < 1.5) {
+            if (hold.far > aim_at) hold.far = std::max(aim_at, hold.far - 12 * STEP);
+            if (hold.far < aim_at) hold.far = std::min(aim_at, hold.far + 6 * STEP);
+        }
+        // Whoever stands has the ground to push against. In free fall both fall alike, and both are moved.
+        const bool stands = is.on_ground;
+        const J::BodyID floor = body->GetGroundBodyID();
+        if (stands && in == aboard && floor == i->body) {   // nobody lifts what they stand on
+            hold.id = 0;
+            return;
+        }
+        dvec3 pull = off * 8.0;
+        if (glm::length(pull) > 12) pull *= 12 / glm::length(pull);
+        const double mass = stands ? i->mass : i->mass * PERSON_MASS / (i->mass + PERSON_MASS);
+        dvec3 force = (speed_in(in) + pull - vel) * (mass * 0.25 / STEP);
+        if (stands) force -= (in ? dvec3(0, -ship::ROOM_GRAVITY, 0) : world.gravity(origin + pos)) * double(i->mass);
+        const double size = glm::length(force);
+        hold.strain = std::min(size / hold.grip.force, 1.0);
+        if (size > hold.grip.force) force *= hold.grip.force / size;
+        bi.ActivateBody(i->body);
+        bi.AddForce(i->body, jolt(force));
+        const dvec3 back = glm::conjugate(to) * force;
+        if (!stands) push_back(back * STEP);
+        else if (space(aboard).GetBodyInterface().GetObjectLayer(floor) == MOVING) space(aboard).GetBodyInterface().AddForce(floor, jolt(-back));
+
+        dquat err = to * stance() * hold.rot * glm::conjugate(ours(bi.GetRotation(i->body)));
+        if (err.w < 0) err = -err;
+        dvec3 spin = dvec3(err.x, err.y, err.z) * 16.0;
+        if (glm::length(spin) > 8) spin *= 8 / glm::length(spin);
+        const dvec3 now_spin = ours(bi.GetAngularVelocity(i->body));
+        dvec3 change = (spin - now_spin) * 0.3;
+        const double quick = hold.grip.force / (i->mass * i->reach) * STEP;   // heavy things turn slowly
+        if (glm::length(change) > quick) change *= quick / glm::length(change);
+        bi.SetAngularVelocity(i->body, jolt(now_spin + change));
     }
 
     // ---- the ship
@@ -557,6 +792,42 @@ struct Sim::Impl {
         h.door_inside = moving(ship::door(0));
     }
 
+    // How far the end of the ramp would be above the ground at an angle.
+    double ramp_clear(double a) const {
+        double least = 1e9;
+        for (double x : {-1.4, 0.0, 1.4}) {
+            const dvec3 tip = origin + out_of({x, std::sin(a) * ship::RAMP_LONG - ship::RAMP_THICK, 5 + std::cos(a) * ship::RAMP_LONG});
+            least = std::min(least, world.nearest(tip).altitude(tip));
+        }
+        return least;
+    }
+
+    void move_ship(const dvec3& at, const dquat& rot, const dvec3& vel, bool lands) {
+        Ship& h = *ship;
+        h.pos = h.old_pos = at;
+        h.rot = h.old_rot = rot;
+        h.vel = vel;
+        h.spin = dvec3(0);
+        h.waits = false;
+        for (auto& l : h.legs) l = {};
+        h.computer.forget();
+        if (lands) {
+            h.gear = 1;
+            h.computer.gear_down = true;
+            const double was_at = h.ramp;
+            while (h.ramp < ship::RAMP_SHUT && ramp_clear(h.ramp) < 0.03) h.ramp = std::min(h.ramp + 0.02, ship::RAMP_SHUT);
+            if (h.ramp != was_at) {
+                const ship::Part p = ship::ramp(h.ramp);
+                room.GetBodyInterface().SetPositionAndRotation(h.ramp_inside, place(dvec3(p.at)), jolt(dquat(p.rot)), J::EActivation::Activate);
+                h.shape->ModifyShape(h.ramp_part, J::Vec3(p.at.x, p.at.y, p.at.z), jolt(dquat(p.rot)));
+                physics.GetBodyInterface().NotifyShapeChanged(h.body, h.shape->GetCenterOfMass(), false, J::EActivation::DontActivate);
+            }
+        }
+        auto& bi = physics.GetBodyInterface();
+        bi.SetPositionRotationAndVelocity(h.body, place(at), jolt(rot), jolt(vel), J::Vec3::sZero());
+        bi.ActivateBody(h.body);
+    }
+
     // Is anybody or anything where a closing door would go? In the ship's axes.
     bool blocked(const dvec3& low, const dvec3& high) const {
         auto hit = [&](const dvec3& p, double reach) { return glm::all(glm::greaterThan(p, low - reach)) && glm::all(glm::lessThan(p, high + reach)); };
@@ -565,7 +836,7 @@ struct Sim::Impl {
             if (hit(feet + dvec3(0, 0.3, 0), WIDE) || hit(feet + dvec3(0, 1.2, 0), WIDE)) return true;
         }
         for (const Item& i : items)
-            if (hit(i.aboard ? i.pos : into(i.pos), i.reach * 0.7)) return true;
+            if (!i.away && hit(i.aboard ? i.pos : into(i.pos), i.reach * 0.7)) return true;
         return false;
     }
 
@@ -579,15 +850,7 @@ struct Sim::Impl {
         }
         // Its end stops just above the ground, whatever the ground is like, and never carries the ship.
         if (ramp < 0.6) {
-            auto clear = [&](double a) {
-                double least = 1e9;
-                for (double x : {-1.4, 0.0, 1.4}) {
-                    const dvec3 tip = origin + out_of({x, std::sin(a) * ship::RAMP_LONG - ship::RAMP_THICK, 5 + std::cos(a) * ship::RAMP_LONG});
-                    least = std::min(least, world.nearest(tip).altitude(tip));
-                }
-                return least;
-            };
-            for (int i = 0; i < 4 && clear(ramp) < 0.03; ++i) ramp += 0.6 * STEP;
+            for (int i = 0; i < 4 && ramp_clear(ramp) < 0.03; ++i) ramp += 0.6 * STEP;
         }
         if (h.door_open) door = std::min(door + 1.6 * STEP, 1.0);
         else if (!blocked({-0.6, 0, -1.75}, {0.6, 2.0, -1.57})) door = std::max(door - 1.6 * STEP, 0.0);
@@ -662,7 +925,7 @@ struct Sim::Impl {
         Ship& h = *ship;
         const dvec3 at = origin + h.pos, up_there = glm::normalize(at - world.nearest(at).pos);
         const dquat back = glm::conjugate(h.rot);
-        feel(at, h.vel, 9, 1);
+        feel(at, h.vel + drift, 9, 1);
         move_doors();
 
         // What is aboard weighs on the place where it lies, as strongly as the ship holds it up.
@@ -680,7 +943,7 @@ struct Sim::Impl {
         ship::State st;
         st.rot = h.rot;
         st.pos = at;
-        st.vel = h.vel;
+        st.vel = h.vel + drift;
         st.spin = h.spin;
         st.gravity = world.gravity(at);
         st.up = up_there;
@@ -691,9 +954,9 @@ struct Sim::Impl {
         st.clearance = std::max(h.height, 0.0);
         const ship::Wrench legs = push_of_legs();
         for (const auto& l : h.legs) st.legs += l.touches;
-        st.air = ship::air_push(h.com, back * h.vel, back * h.spin, world.air(at), seated ? h.pilot.turn : dvec3(0));
+        st.air = ship::air_push(h.com, back * st.vel, back * h.spin, world.air(at), seated ? h.pilot.turn : dvec3(0));
         // Never more than would stop it within a few steps, whatever the speed it dives into the air with.
-        const double hard = glm::length(st.air.force) / h.mass, most = glm::length(h.vel) * 0.2 / STEP;
+        const double hard = glm::length(st.air.force) / h.mass, most = glm::length(st.vel) * 0.2 / STEP;
         if (hard > most) st.air.force *= most / hard, st.air.torque *= most / hard;
 
         const ship::Wrench jets = h.computer.step(h.com, st, seated ? &h.pilot : nullptr, STEP);
@@ -742,6 +1005,7 @@ struct Sim::Impl {
     void sit() {
         if (!ship || !body || !aboard) return;
         seated = true;
+        hold.id = 0;
         seat_look = dvec3(0);
         ship->pilot = {};
         ship->computer.engines = true;
@@ -750,6 +1014,7 @@ struct Sim::Impl {
         ahead = {0, 0, -1};
         down = 0;
         lean = dquat(1, 0, 0, 0);
+        shift = dvec3(0);
         was = is = look();
     }
     void stand_up() {
@@ -768,17 +1033,20 @@ struct Sim::Impl {
         const auto t0 = std::chrono::steady_clock::now();
         ++now;
         auto& bi = physics.GetBodyInterface();
+        choose_drift();
         const bool with_ship = ship && (aboard || !body);
         if (body || ship)
             if (const dvec3 p = with_ship ? ship->pos : ours(body->GetPosition()); glm::length(p) > FAR) follow(origin + p);
 
         const bool all = now % 60 == 0;   // sleeping things only keep their ground
+        if (all) part_with_far();
+        const bool sails = ship && !ship->waits;
         stats.awake = 0;
         for (Item& i : items) {
-            if (i.aboard) continue;
+            if (i.aboard || i.away) continue;
             const bool active = bi.IsActive(i.body);
             if (!active && !all) continue;
-            const dvec3 pos = origin + ours(bi.GetPosition(i.body)), vel = ours(bi.GetLinearVelocity(i.body));
+            const dvec3 pos = origin + ours(bi.GetPosition(i.body)), vel = drift + ours(bi.GetLinearVelocity(i.body));
             feel(pos, vel, i.reach, 0.5);
             if (!active) continue;
             ++stats.awake;
@@ -787,17 +1055,19 @@ struct Sim::Impl {
             J::BodyLockWrite lock(physics.GetBodyLockInterface(), i.body);
             if (lock.Succeeded()) lock.GetBody().AddForce(jolt(g * double(i.mass)));   // wakes nothing up
         }
-        if (ship) step_ship();
+        if (sails) step_ship();
         if (body && !seated) {
-            if (!aboard) feel(origin + ours(body->GetPosition()), ours(body->GetLinearVelocity()), TALL, 2);
+            if (!aboard) feel(origin + ours(body->GetPosition()), drift + ours(body->GetLinearVelocity()), TALL, 2);
             step_person();
         }
+        step_hold();
         const auto error = physics.Update(float(STEP), 1, &temp, &jobs);
-        const auto inner = ship ? room.Update(float(STEP), 1, &temp, &jobs) : J::EPhysicsUpdateError::None;
+        const auto inner = sails ? room.Update(float(STEP), 1, &temp, &jobs) : J::EPhysicsUpdateError::None;
         if (error != J::EPhysicsUpdateError::None || inner != J::EPhysicsUpdateError::None) throw std::runtime_error("physics ran out of room");
-        if (ship) after_ship();
+        if (sails) after_ship();
 
         for (Item& i : items) {
+            if (i.away) continue;
             i.old_pos = i.pos;
             i.old_rot = i.rot;
             auto& own = space(i.aboard).GetBodyInterface();
@@ -829,6 +1099,7 @@ struct Sim::Impl {
                 }
             }
         }
+        go_along();
         if (all) forget_ground();
         stats.things = items.size();
         stats.tiles = tiles.size();
@@ -846,6 +1117,7 @@ struct Sim::Impl {
     }
 
     void drop(const Item& i) {
+        if (i.away) return;
         auto& bi = space(i.aboard).GetBodyInterface();
         bi.RemoveBody(i.body);
         bi.DestroyBody(i.body);
@@ -883,7 +1155,7 @@ uint32_t Sim::add(const ThingSpec& s) {
     i.color = s.color;
     i.mass = volume * s.density;
     i.reach = s.kind == Thing::Ball ? s.half.x : glm::length(s.half);
-    dvec3 pos = s.pos - in.origin, vel = s.vel;
+    dvec3 pos = s.pos - in.origin, vel = s.vel - in.drift;
     dquat rot = s.rot;
     if (in.in_room(pos, -0.05)) {
         i.aboard = true;
@@ -902,11 +1174,13 @@ uint32_t Sim::add(const ThingSpec& s) {
 void Sim::clear() {
     for (const auto& i : in_->items) in_->drop(i);
     in_->items.clear();
+    in_->hold.id = 0;
 }
 
 std::vector<Thing> Sim::things() const {
     const Impl& in = *in_;
     const double t = in.left / STEP;
+    const dvec3 base = in.base();
     std::vector<Thing> out;
     out.reserve(in.items.size());
     const ShipState h = ship();
@@ -914,8 +1188,8 @@ std::vector<Thing> Sim::things() const {
         dvec3 pos = glm::mix(i.old_pos, i.pos, t);
         dquat rot = glm::slerp(i.old_rot, i.rot, t);
         if (i.aboard) pos = h.pos + h.rot * pos, rot = h.rot * rot;
-        else pos += in.origin;
-        out.push_back({i.kind, i.id, pos, rot, i.half, i.color, i.mass, !in.space(i.aboard).GetBodyInterface().IsActive(i.body), i.aboard});
+        else pos += base;
+        out.push_back({i.kind, i.id, pos, rot, i.half, i.color, i.mass, i.away || !in.space(i.aboard).GetBodyInterface().IsActive(i.body), i.aboard});
     }
     return out;
 }
@@ -925,19 +1199,22 @@ Thing Sim::thing(uint32_t id) const {
     for (const auto& i : in.items)
         if (i.id == id)
             return {i.kind, i.id, in.origin + (i.aboard ? in.out_of(i.pos) : i.pos), i.aboard ? in.ship->rot * i.rot : i.rot, i.half, i.color, i.mass,
-                    !in.space(i.aboard).GetBodyInterface().IsActive(i.body), i.aboard};
+                    i.away || !in.space(i.aboard).GetBodyInterface().IsActive(i.body), i.aboard};
     throw std::runtime_error("no such thing");
 }
 
 void Sim::enter(const dvec3& feet_world, const dvec3& forward, const dvec3& vel_world) {
     Impl& in = *in_;
     if (in.seated) in.stand_up();
+    in.hold.id = 0;
     in.body = nullptr;
     in.aboard = false;
+    in.drift_with(dvec3(0));
     in.follow(feet_world);
     dvec3 feet(0), vel = vel_world, look = glm::normalize(forward);
     feet = feet_world - in.origin;
-    if (in.in_room(feet, -0.05)) {
+    // Only where the body fits under the roof; otherwise the ramp decides as for anyone who comes in.
+    if (in.in_room(feet, -0.05) && in.into(feet).y < ship::ROOM_HIGH.y - TALL) {
         in.aboard = true;
         const dquat to = glm::conjugate(in.ship->rot);
         vel = to * (vel - in.ship_speed(feet));
@@ -951,6 +1228,7 @@ void Sim::enter(const dvec3& feet_world, const dvec3& forward, const dvec3& vel_
     in.ahead = glm::normalize(level);
     in.down = -std::asin(glm::clamp(glm::dot(look, up), -0.99, 0.99));
     in.lean = dquat(1, 0, 0, 0);
+    in.shift = dvec3(0);
     in.walk = {};
     in.jump = false;
     in.make_person(feet, up, vel);
@@ -960,6 +1238,7 @@ void Sim::enter(const dvec3& feet_world, const dvec3& forward, const dvec3& vel_
 
 void Sim::leave() {
     if (in_->seated) in_->stand_up();
+    in_->hold.id = 0;
     in_->body = nullptr;
     in_->aboard = false;
 }
@@ -1004,6 +1283,7 @@ Person Sim::person_now() const {
     Person p = in_->is;
     if (in_->seated) take_seat(p, in_->seat_look);
     if (in_->aboard) return outside(p, ship_now());
+    p.vel += in_->drift;
     p.feet += in_->origin;
     p.eyes += in_->origin;
     return p;
@@ -1013,31 +1293,55 @@ Person Sim::person() const {
     Person p = in_->is;
     const double t = in_->left / STEP;
     p.feet = glm::mix(in_->was.feet, in_->is.feet, t);
-    p.eyes = p.feet + p.up * EYES;
+    p.eyes = p.feet + p.up * EYES + in_->shift;
     if (in_->seated) take_seat(p, in_->seat_look);
     if (in_->aboard) return outside(p, ship());
-    p.feet += in_->origin;
-    p.eyes += in_->origin;
+    const dvec3 base = in_->base();
+    p.vel += in_->drift;
+    p.feet += base;
+    p.eyes += base;
     return p;
 }
 
 // ---- the ship
 
-void Sim::put_ship(const dvec3& ground, const dvec3& forward, double above) {
-    Impl& in = *in_;
-    const Body& b = in.world.nearest(ground);
+// Where the middle of the floor is when the ship stands at a place, or hangs `above` it, and how it is turned.
+static std::pair<dvec3, dquat> berth(const World& world, const dvec3& ground, const dvec3& forward, double above) {
+    const Body& b = world.nearest(ground);
     const dvec3 up = glm::normalize(ground - b.pos);
-    dvec3 front = forward - up * glm::dot(forward, up);
-    front = glm::normalize(front);
+    const dvec3 front = glm::normalize(forward - up * glm::dot(forward, up));
     // Over the highest ground under any leg.
     const dquat rot = glm::normalize(glm::quat_cast(glm::dmat3(glm::cross(front, up), up, -front)));
     double high = -1e30;
     for (const dvec3& l : ship::LEG_AT) high = std::max(high, b.height(glm::normalize(ground + rot * dvec3(l.x, 0, l.z) - b.pos)));
-    const dvec3 at = b.pos + up * (b.radius + high + above + ship::LEG_LONG - ship::LEG_AT[0].y - 0.1);
+    return {b.pos + up * (b.radius + high + above + ship::LEG_LONG - ship::LEG_AT[0].y - 0.1), rot};
+}
+void Sim::put_ship(const dvec3& ground, const dvec3& forward, double above) {
+    Impl& in = *in_;
+    const auto [at, rot] = berth(in.world, ground, forward, above);
+    in.drift_with(dvec3(0));
     if (!in.body) in.follow(at);
     in.put_ship(at - in.origin, rot);
     in.ship->computer.engines = above > 0;   // on the ground it waits with everything off
     in.feel(at, dvec3(0), 9, 1);
+}
+void Sim::move_ship(const dvec3& ground, const dvec3& forward, double above, const dvec3& vel) {
+    Impl& in = *in_;
+    if (!in.ship) throw std::runtime_error("no ship");
+    const auto [at, rot] = berth(in.world, ground, forward, above);
+    in.drift_with(dvec3(0));
+    if (!in.body || in.aboard) in.follow(at);
+    in.move_ship(at - in.origin, rot, vel, above <= 0);
+    in.part_with_far();
+    in.ship->computer.engines = above > 0 || in.seated;
+    in.feel(at, vel, 9, 1);
+}
+void Sim::board() {
+    if (!in_->ship) return;
+    if (in_->seated) return;
+    const ShipState h = ship_now();
+    enter(h.pos + h.rot * dvec3(0, 0.05, -2.3), h.rot * dvec3(0, 0, -1));
+    in_->sit();
 }
 bool Sim::has_ship() const { return in_->ship != nullptr; }
 
@@ -1047,7 +1351,7 @@ ShipState Sim::ship_now() const {
     const auto& h = *in_->ship;
     s.pos = in_->origin + h.pos;
     s.rot = h.rot;
-    s.vel = h.vel;
+    s.vel = in_->drift + h.vel;
     s.spin = h.spin;
     s.com = h.com;
     s.mass = h.mass;
@@ -1067,7 +1371,7 @@ ShipState Sim::ship() const {
     ShipState s = ship_now();
     if (!in_->ship) return s;
     const double t = in_->left / STEP;
-    s.pos = in_->origin + glm::mix(in_->ship->old_pos, in_->ship->pos, t);
+    s.pos = in_->base() + glm::mix(in_->ship->old_pos, in_->ship->pos, t);
     s.rot = glm::normalize(glm::slerp(in_->ship->old_rot, in_->ship->rot, t));
     return s;
 }
@@ -1153,4 +1457,26 @@ void Sim::use() {
     case Use::Ramp: toggle_ramp(); break;
     case Use::Nothing: break;
     }
+}
+
+// ---- holding
+
+Target Sim::aim(const Grip& g) const { return in_->aim(g); }
+bool Sim::grab(const Grip& g) { return in_->grab(g); }
+void Sim::let_go() { in_->hold.id = 0; }
+void Sim::fling(const Grip& g) { in_->fling(g); }
+void Sim::reach_out(double metres) {
+    auto& h = in_->hold;
+    h.wish = glm::clamp(h.wish + metres, h.grip.least, h.grip.most);
+}
+void Sim::turn_held(const glm::dvec2& by) {
+    auto& h = in_->hold;
+    h.rot = glm::normalize(glm::angleAxis(by.x, dvec3(0, 1, 0)) * glm::angleAxis(by.y, dvec3(1, 0, 0)) * h.rot);
+}
+Held Sim::held() const {
+    Held h;
+    if (!in_->hold.id) return h;
+    for (const Thing& t : things())
+        if (t.id == in_->hold.id) h = {t.id, t.pos, t.mass, t.mass * (t.aboard ? ship::ROOM_GRAVITY : glm::length(in_->world.gravity(t.pos))), in_->hold.strain};
+    return h;
 }

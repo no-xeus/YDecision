@@ -73,6 +73,7 @@ public:
 
     // What the thrusters do during the next `dt`, in the ship's axes. Without a pilot it keeps course and attitude.
     Wrench step(const glm::dvec3& com, const State& s, const Pilot* pilot, double dt);
+    void forget() { holding_ = steady_ = parked_ = false; }   // after a jump: the old place and course mean nothing
     double most_up() const;             // newtons all working lift thrusters have together
 
 private:

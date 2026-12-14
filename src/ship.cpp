@@ -223,7 +223,9 @@ Wrench Computer::step(const dvec3& com, const State& s, const Pilot* pilot, doub
     const Pilot none;
     const Pilot& p = pilot ? *pilot : none;
     const bool hands_off = glm::length(p.turn) < 0.01 && std::abs(p.move.x) < 0.01 && std::abs(p.move.z) < 0.01;
-    resting = s.legs >= 3 && hands_off && p.move.y <= 0 && glm::length(s.vel) < 1.5 && assist;
+    // Once a foot is down on uneven ground it lets go as well, and sinks onto the others.
+    const bool down = s.legs >= 3 || (s.legs >= 1 && s.clearance < 0.5);
+    resting = down && hands_off && p.move.y <= 0 && glm::length(s.vel) < 1.5 && assist;
 
     if (resting || !assist || !engines) holding_ = steady_ = parked_ = false;
     if (!engines || resting) {

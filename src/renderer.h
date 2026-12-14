@@ -11,6 +11,7 @@ struct Scene {
     const Person* person = nullptr;   // only throws a shadow so far
     std::vector<Thing> ship;          // as Sim::ship_parts gives them
     ShipState at;                     // and where it is
+    std::vector<Thing> extra;         // the gun in one's hand and its beam: no shadows
 };
 
 class Renderer {

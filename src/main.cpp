@@ -1,3 +1,4 @@
+#include "menu.h"
 #include "renderer.h"
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -19,74 +20,6 @@ struct Options {
     VkExtent2D size{1600, 900};
     bool vsync = true, validate = false;
 };
-
-// The places of keys 1 to 6 and of --shots.
-struct Place {
-    const char* name;
-    Camera cam;
-};
-// The highest ground found within `spread` radians around a direction.
-static dvec3 peak(const Body& b, const dvec3& around, double spread) {
-    const dvec3 a = glm::normalize(glm::cross(around, dvec3(0.3, 1, 0.2))), c = glm::cross(around, a);
-    dvec3 best = around;
-    for (int i = 0; i < 4000; ++i) {   // a sunflower spiral
-        const double r = spread * std::sqrt(i / 4000.0), t = i * 2.39996323;
-        const dvec3 d = glm::normalize(around + (a * std::cos(t) + c * std::sin(t)) * r);
-        if (b.height(d) > b.height(best)) best = d;
-    }
-    return best;
-}
-// The most level ground within `spread` metres, for standing and piling things up.
-static dvec3 level(const Body& b, const dvec3& around, double spread) {
-    const dvec3 a = glm::normalize(glm::cross(around, dvec3(0.3, 1, 0.2))), c = glm::cross(around, a);
-    dvec3 best = around;
-    double least = 1e30;
-    for (int i = 0; i < 1500; ++i) {
-        const double r = spread / b.radius * std::sqrt(i / 1500.0), t = i * 2.39996323;
-        const dvec3 d = glm::normalize(around + (a * std::cos(t) + c * std::sin(t)) * r);
-        double lo = 1e30, hi = -1e30;
-        for (int k = 0; k < 9; ++k) {
-            const double h = b.height(glm::normalize(d + (a * double(k % 3 - 1) + c * double(k / 3 - 1)) * (7 / b.radius)));
-            lo = std::min(lo, h), hi = std::max(hi, h);
-        }
-        if (hi - lo < least) least = hi - lo, best = d;
-    }
-    return best;
-}
-// Looks at a peak from `away` metres off, where the sun is to one side and the ground lowest.
-static Camera before(const Body& b, const dvec3& top, double away, double above, double down) {
-    const dvec3 sun = glm::normalize(-b.pos), side = glm::normalize(glm::cross(top, sun)), front = glm::cross(side, top);
-    dvec3 best = top;
-    double lowest = 1e30;
-    for (int i = -8; i <= 8; ++i) {
-        const double t = (i < 0 ? -1 : 1) * (0.9 + std::abs(i) * 0.08);
-        const dvec3 d = glm::normalize(top + (front * std::cos(t) + side * std::sin(t)) * (away / b.radius));
-        if (b.height(d) < lowest) lowest = b.height(d), best = d;
-    }
-    if (above < 10) best = level(b, best, 2000);
-    return camera_at(b, best, above, top - best, down);
-}
-static std::vector<Place> places(const World& w) {
-    const Body &p = w.bodies[0], &m = w.bodies[1];
-    const dvec3 sun = glm::normalize(-p.pos), north(0, 1, 0), side = glm::normalize(glm::cross(sun, north));
-    const dvec3 day = glm::normalize(sun + side * 0.9 + north * 0.35), late = glm::normalize(sun * 0.75 + side + north * 0.2);
-    std::vector<Place> out;
-    Camera c;
-    c.pos = p.pos + glm::normalize(sun + side * 0.9 + north * 0.3) * 3.2e6;
-    c.look_along(p.pos - c.pos, north);
-    out.push_back({"planet from space", c});
-    out.push_back({"planet, 40 km up", before(p, peak(p, day, 0.3), 150e3, 40e3, 0.30)});
-    const dvec3 top = peak(p, late, 0.25);
-    out.push_back({"planet, 1500 m up", before(p, top, 30e3, 1500, 0.05)});
-    out.push_back({"planet, standing", before(p, top, 14e3, 1.7, -0.10)});
-    const dvec3 msun = glm::normalize(-m.pos), facing = glm::normalize(p.pos - m.pos);
-    const dvec3 msite = glm::normalize(facing * 0.22 + glm::normalize(msun - facing * glm::dot(msun, facing)) * 0.5 + glm::cross(msun, facing) * 0.8);
-    out.push_back({"moon from space", c});
-    out.back().cam.pos = m.pos + glm::normalize(msun + glm::cross(msun, north) * 0.9) * 8.0e5;
-    out.back().cam.look_along(m.pos - out.back().cam.pos, north);
-    out.push_back({"moon, standing, planet in the sky", camera_at(m, level(m, msite, 2000), 1.7, facing, -0.12)});
-    return out;
-}
 
 static glm::vec3 paint(uint32_t i) {
     static const glm::vec3 c[] = {{0.45f, 0.30f, 0.13f}, {0.10f, 0.22f, 0.36f}, {0.50f, 0.12f, 0.06f}, {0.34f, 0.36f, 0.36f}, {0.12f, 0.28f, 0.16f}, {0.62f, 0.46f, 0.08f}};
@@ -125,22 +58,48 @@ static uint32_t hurl(Sim& sim, const Camera& c, Thing::Kind kind, double speed) 
     return sim.add(s);
 }
 
-// Puts the ship on level ground `ahead` metres before a camera, with its ramp towards it.
-static void call_ship(Sim& sim, const World& w, const Camera& c, double ahead) {
-    const Body& b = w.nearest(c.pos);
-    const dvec3 up = glm::normalize(c.pos - b.pos);
-    dvec3 front = c.forward() - up * glm::dot(c.forward(), up);
-    front = glm::length(front) > 1e-3 ? glm::normalize(front) : glm::normalize(glm::cross(up, dvec3(0.3, 1, 0.2)));
-    sim.put_ship(c.pos + front * ahead, front);
+// The gun as one sees it in one's own hand. It is really a third as big and as far away, which looks the same but keeps it
+// out of walls. `kick` runs from 1 to 0 after a shot, `out` from 0 to 1 while it is drawn.
+static std::vector<Thing> gun_parts(const Camera& c, const Held& held, double kick, double out, double time) {
+    constexpr double S = 0.33;
+    std::vector<Thing> all;
+    const glm::dquat hand = c.rot * glm::angleAxis(0.09 + (1 - out) * -0.9, dvec3(1, 0, 0)) * glm::angleAxis(0.05, dvec3(0, 1, 0));
+    const dvec3 grip = dvec3(0.30, -0.27 - (1 - out) * 0.35, -0.62 + kick * 0.10);
+    const double use = held.id ? 0.35 + 0.65 * held.strain : 0.12;
+    const glm::vec3 glow = glm::mix(glm::vec3(0.15f, 0.65f, 1.0f), glm::vec3(1.0f, 0.35f, 0.08f), float(held.id ? glm::smoothstep(0.5, 1.0, held.strain) : 0));
+    auto put = [&](Thing::Kind k, const dvec3& at, const glm::vec3& half, const glm::vec3& color, const glm::dquat& turn = {1, 0, 0, 0}) {
+        all.push_back({k, 0, c.pos + (c.rot * grip + hand * at) * S, hand * turn, half * float(S), color, 0});
+    };
+    const glm::vec3 dark(0.06f, 0.065f, 0.07f), pale(0.42f, 0.43f, 0.42f), orange(0.62f, 0.20f, 0.03f);
+    put(Thing::Hull, {0, 0, 0.02}, {0.045f, 0.055f, 0.17f}, pale);
+    put(Thing::Hull, {0, 0.062, 0.03}, {0.026f, 0.012f, 0.14f}, dark);
+    put(Thing::Hull, {0, -0.02, -0.20}, {0.030f, 0.030f, 0.09f}, dark);
+    put(Thing::Hull, {0, -0.12, 0.12}, {0.024f, 0.075f, 0.034f}, dark, glm::angleAxis(0.3, dvec3(1, 0, 0)));
+    put(Thing::Hull, {0, 0, 0.11}, {0.050f, 0.035f, 0.05f}, orange);
+    for (int i = 0; i < 3; ++i) {   // three claws round the mouth, opening with use
+        const glm::dquat round = glm::angleAxis(i * 2.0943951 + 0.5236, dvec3(0, 0, 1));
+        put(Thing::Hull, dvec3(0, -0.02, -0.33) + round * dvec3(0, 0.052 + 0.03 * use, 0), {0.012f, 0.010f, 0.08f}, pale, round * glm::angleAxis(0.25 * use, dvec3(1, 0, 0)));
+    }
+    put(Thing::Lamp, {0, -0.02, -0.293}, {0.020f, 0.020f, 0.006f}, glow * float(0.6 + 1.6 * use));
+    for (double s : {-1.0, 1.0}) put(Thing::Lamp, {s * 0.046, 0.02, 0.0}, {0.001f, 0.006f, 0.08f}, glow * float(0.3 + use));
+    if (held.id) {
+        const dvec3 from = c.pos + (c.rot * grip + hand * dvec3(0, -0.02, -0.34)) * S;
+        const glm::dquat along(dvec3(0, 0, 1), glm::normalize(held.pos - from));
+        for (int i = 0; i < 4; ++i) {   // strands that part towards the thing and wind round each other
+            const double t = time * 7 + i * 2.0943951;
+            const dvec3 to = held.pos + along * dvec3(std::cos(t), std::sin(t), 0) * (i < 3 ? 0.16 : 0.0), way = to - from;
+            const double len = glm::length(way);
+            const float thick = i < 3 ? 0.007f : 0.016f;
+            all.push_back({Thing::Flame, 0, from + way * 0.5, glm::normalize(glm::dquat(dvec3(0, 0, 1), way / len)), glm::vec3(thick, thick, float(len / 2)), glow * (i < 3 ? 1.0f : 0.35f), 0});
+        }
+    }
+    if (kick > 0.02) put(Thing::Flame, {0, -0.02, -0.5}, glm::vec3(0.06f, 0.06f, 0.3f), glow * float(6 * kick), glm::angleAxis(3.14159265, dvec3(0, 1, 0)));
+    return all;
 }
 // Into the pilot's seat of a ship that hangs `above` metres over a place.
-static void take_off(Sim& sim, const World& w, const dvec3& from, const dvec3& front, double above) {
+static void take_off(Sim& sim, const dvec3& from, const dvec3& front, double above) {
     sim.put_ship(from, front, above);
-    const ShipState h = sim.ship_now();
-    sim.enter(h.pos + h.rot * dvec3(0, 0.05, -2.3), h.rot * dvec3(0, 0, -1));
-    for (int i = 0; i < 12; ++i) sim.step();
-    sim.sit();
-    (void)w;
+    sim.board();
 }
 
 static void save_png(const std::string& path, VkExtent2D s, const std::vector<uint8_t>& rgba) {
@@ -182,7 +141,7 @@ static void shots(const Options& o, const World& world) {
         all.push_back({k ? "moon, a ball into crates" : "planet, a ball into crates", {c, sim.things(), &people[k]}});
     }
     // The ship: landed, from its seat, its hold, and from outside in flight.
-    Person seen[6];
+    Person seen[8];
     int k = 0;
     auto keep = [&](const char* name, const Sim& sim, const Camera& c, bool person) {
         seen[k] = sim.person();
@@ -202,7 +161,7 @@ static void shots(const Options& o, const World& world) {
     for (int m = 0; m < 2; ++m) {
         Sim sim(world);
         Camera c = spots[m ? 5 : 3].cam;
-        call_ship(sim, world, c, 18);
+        call_ship(sim, world, c, 20);
         sim.toggle_ramp();
         sim.toggle_door();
         steps(sim, 5);
@@ -217,9 +176,7 @@ static void shots(const Options& o, const World& world) {
     }
     {
         Sim sim(world);
-        const Body& b = world.bodies[0];
-        take_off(sim, world, spots[2].cam.pos, spots[2].cam.forward(), 900);
-        (void)b;
+        take_off(sim, spots[2].cam.pos, spots[2].cam.forward(), 900);
         sim.computer().limit = 160;
         sim.computer().gear_down = false;
         sim.fly({.move = {0, 0.1, -1}, .turn = {0, 0, 0}});
@@ -233,6 +190,24 @@ static void shots(const Options& o, const World& world) {
         sim.fly({.move = {0, 1, -1}});
         steps(sim, 0.4);
         keep("the ship in flight", sim, from_ship(sim, {-11, 4.5, 17}, {0.5, 0.8, 0}), false);
+    }
+    for (int m = 0; m < 2; ++m) {   // the gravity gun: a crate near the ship, and something heavy on the moon
+        Sim sim(world);
+        Camera c = spots[m ? 5 : 3].cam;
+        sim.enter(c.pos - glm::normalize(c.pos - world.nearest(c.pos).pos) * Sim::EYES, c.forward());
+        call_ship(sim, world, c, 20);
+        const dvec3 at = c.pos + c.forward() * 5.0;
+        const uint32_t id = sim.add({.pos = at, .rot = c.rot, .half = glm::vec3(m ? 0.8f : 0.45f), .color = paint(m ? 1 : 5), .density = m ? 900.0f : 150.0f});
+        sim.step();
+        const dvec3 d = glm::conjugate(sim.person_now().rot) * glm::normalize(sim.thing(id).pos - sim.person_now().eyes);
+        sim.want({.look = {std::atan2(d.x, -d.z), -std::asin(d.y)}});
+        sim.grab(GUN);
+        sim.want({.look = {0.1, -0.12}});
+        steps(sim, 1);
+        c.pos = sim.person().eyes;
+        c.rot = sim.person().rot;
+        keep(m ? "moon, the gun lifts 3.7 t" : "planet, the gun lifts a crate", sim, c, true);
+        all.back().scene.extra = gun_parts(c, sim.held(), 0, 1, 0.3);
     }
     for (const Shot& p : all) {
         const auto t0 = Clock::now();
@@ -436,6 +411,11 @@ static void play(const Options& o, const World& world) {
     Sim sim(world);
     glm::dvec2 stick{0}, round{0.35, 0.2};   // the pilot's stick; the view from outside
     bool outside = false;
+    char* folder = SDL_GetPrefPath(nullptr, "yd");
+    Menu menu(world, std::string(folder ? folder : "") + "places.txt");
+    SDL_free(folder);
+    bool gun = false, turning = false, was_open = false;
+    double kick = 0, drawn = 0, veil = 0, veiled = 0, time = 0;
     auto land = [&] { sim.enter(cam.pos - glm::normalize(-world.gravity(cam.pos)) * Sim::EYES, cam.forward()); };
     bool run = true, held = false, info = true;
     auto hold = [&](bool on) {
@@ -450,12 +430,34 @@ static void play(const Options& o, const World& world) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             ImGui_ImplSDL3_ProcessEvent(&e);
+            if (menu.open) {       // all keys belong to it
+                if (e.type == SDL_EVENT_QUIT) run = false;
+                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.scancode == SDL_SCANCODE_ESCAPE || (e.key.scancode == SDL_SCANCODE_M && !ImGui::GetIO().WantTextInput))) {
+                    menu.open = false;
+                    hold(true);
+                }
+                continue;
+            }
             switch (e.type) {
             case SDL_EVENT_QUIT: run = false; break;
             case SDL_EVENT_WINDOW_FOCUS_LOST: hold(false); break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 if (held && sim.present() && sim.person().seated)
                     break;
+                if (held && sim.present() && (gun || sim.held().id)) {
+                    // Hands throw with the left button; the gun holds with it and throws with the right one.
+                    const bool left = e.button.button == SDL_BUTTON_LEFT, right = e.button.button == SDL_BUTTON_RIGHT;
+                    if ((gun && right) || (!gun && left)) {
+                        sim.fling(gun ? GUN : HANDS);
+                        kick = 1;
+                    } else if (!left && !right) {
+                    } else if (sim.held().id) {
+                        sim.let_go();
+                    } else if (gun) {
+                        sim.grab(GUN);
+                    }
+                    break;
+                }
                 if (held)
                     hurl(sim, cam, e.button.button == SDL_BUTTON_RIGHT ? Thing::Box : Thing::Ball, 14);
                 else if (!ImGui::GetIO().WantCaptureMouse)
@@ -469,12 +471,23 @@ static void play(const Options& o, const World& world) {
                     sim.computer().limit = std::clamp(sim.computer().limit * std::pow(1.2, e.wheel.y), 5.0, 8000.0);
                     break;
                 }
-                cam.speed_scale = std::clamp(cam.speed_scale * std::pow(1.2, e.wheel.y), 0.05, 20.0); break;
+                if (sim.present()) sim.reach_out(e.wheel.y * 0.6);
+                else cam.speed_scale = std::clamp(cam.speed_scale * std::pow(1.2, e.wheel.y), 0.05, 20.0);
+                break;
             case SDL_EVENT_KEY_DOWN:
                 if (e.key.repeat) break;
                 if (e.key.scancode == SDL_SCANCODE_ESCAPE) {
                     if (held) hold(false);
                     else run = false;
+                }
+                if (e.key.scancode == SDL_SCANCODE_M) {
+                    menu.show(sim, cam);
+                    hold(false);
+                    break;
+                }
+                if (e.key.scancode == SDL_SCANCODE_J && sim.present() && sim.person().aboard) {
+                    right_ship(sim, world);
+                    break;
                 }
                 if (sim.present() && sim.person().seated) {
                     ship::Computer& pc = sim.computer();
@@ -499,11 +512,22 @@ static void play(const Options& o, const World& world) {
                     if (taken) break;
                 }
                 if (e.key.scancode == SDL_SCANCODE_E && sim.present()) {
-                    sim.use();
-                    stick = {0, 0};
-                    outside = false;
+                    if (sim.held().id) {
+                        sim.let_go();
+                    } else if (const Target t = sim.aim(HANDS); t.id && t.weight < HANDS.force) {
+                        gun = false;
+                        sim.grab(HANDS);
+                    } else {
+                        sim.use();
+                        stick = {0, 0};
+                        outside = false;
+                    }
                 }
-                if (e.key.scancode == SDL_SCANCODE_J) call_ship(sim, world, cam, 18);
+                if (e.key.scancode == SDL_SCANCODE_G && sim.present()) {
+                    gun = !gun;
+                    sim.let_go();
+                }
+                if (e.key.scancode == SDL_SCANCODE_J && !(sim.present() && sim.person().aboard)) call_ship(sim, world, cam, 20);
                 if (e.key.scancode == SDL_SCANCODE_F) {
                     if (sim.present()) sim.leave();
                     else land();
@@ -519,9 +543,9 @@ static void play(const Options& o, const World& world) {
                     cam.speed_scale = scale;
                     // On one's feet in the places to stand, flying in the others.
                     sim.leave();
-                    if (cam.pos == spots[3].cam.pos || cam.pos == spots[5].cam.pos) {
+                    if (spots[size_t(e.key.scancode - SDL_SCANCODE_1)].stand) {
                         land();
-                        call_ship(sim, world, cam, 18);
+                        call_ship(sim, world, cam, 20);
                     }
                 }
                 break;
@@ -533,7 +557,10 @@ static void play(const Options& o, const World& world) {
         last = now;
         smooth += (dt - smooth) * 0.05;
 
-        const bool* k = SDL_GetKeyboardState(nullptr);
+        static const bool none[SDL_SCANCODE_COUNT] = {};
+        const bool* k = menu.open ? none : SDL_GetKeyboardState(nullptr);
+        time += dt;
+        kick *= std::exp(-dt * 9);
         auto axis = [&](SDL_Scancode plus, SDL_Scancode minus) { return double(k[plus]) - double(k[minus]); };
         in.move = {axis(SDL_SCANCODE_D, SDL_SCANCODE_A), axis(SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL), axis(SDL_SCANCODE_S, SDL_SCANCODE_W)};
         in.roll = axis(SDL_SCANCODE_E, SDL_SCANCODE_Q);
@@ -553,7 +580,9 @@ static void play(const Options& o, const World& world) {
             sim.fly({.move = in.move, .turn = {-stick.y * use, stick.x * use, in.roll}});
         } else if (sim.present()) {
             walk.move = {in.move.x, -in.move.z};
-            walk.look = in.look;
+            turning = k[SDL_SCANCODE_R] && sim.held().id;
+            if (turning) sim.turn_held(in.look * 1.5);   // R turns the thing instead of the head
+            else walk.look = in.look;
             walk.run = in.fast;
             sim.want(walk);
         } else {
@@ -585,21 +614,35 @@ static void play(const Options& o, const World& world) {
             ImGui::SetNextWindowBgAlpha(0.45f);
             ImGui::Begin("info", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
             ImGui::Text("%s, %s above the ground", b.name, metres(b.altitude(cam.pos)).c_str());
-            ImGui::Text("speed %s/s  (wheel: x%.2f)", metres(glm::length(cam.vel)).c_str(), cam.speed_scale);
+            ImGui::Text("speed %s/s", metres(glm::length(cam.vel)).c_str());
             ImGui::Text("gravity %.2f m/s2, %s", me.aboard ? ship::ROOM_GRAVITY : glm::length(world.gravity(cam.pos)), !sim.present() ? "flying" : me.aboard ? "aboard" : me.on_ground ? "on foot" : "falling");
             ImGui::Text("%zu things, %zu moving, physics %.2f ms a step", sim.stats.things, sim.stats.awake, sim.stats.ms);
             ImGui::Text("%.0f frames/s, card %.1f ms", 1 / smooth, gpu.gpu_ms);
             ImGui::Text("%zu patches, %zu awaited, %zu kept", r.stats.patches, r.stats.missing, r.stats.resident);
             ImGui::SliderFloat("exposure", &r.exposure, 0.2f, 50, "%.1f", ImGuiSliderFlags_Logarithmic);
-            if (!flying) ImGui::TextDisabled("J: call the ship   E: use doors, ramp, seat\nF: fly / on foot   WASD, Space, Shift: move, jump, run\nclick: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
+            if (!flying) ImGui::TextDisabled("M: go to   J: call the ship   E: use, pick up\nF: fly / on foot   WASD, Space, Shift: move, jump, run\nG: gravity gun   left: hold, right: throw, wheel: distance, R: turn\nno gun, click: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
             ImGui::End();
         }
-        if (flying) flight_display(world, sim, cam, stick, outside);
+        if (menu.open) {           // nothing over the map
+        } else if (flying) flight_display(world, sim, cam, stick, outside);
         else if (sim.present()) {
             const Sim::Use u = sim.in_reach();
             const ShipState h = sim.ship();
-            const char* hint = u == Sim::Use::Seat ? "E  sit down" : u == Sim::Use::Door ? (h.door_wanted ? "E  shut the door" : "E  open the door")
+            const Held h_now = sim.held();
+            const Target t = h_now.id ? Target{} : sim.aim(gun ? GUN : HANDS);
+            char words[160] = "";
+            if (h_now.id) {
+                snprintf(words, sizeof words, "%.0f kg%s", h_now.mass, h_now.weight > (gun ? GUN : HANDS).force ? ", too heavy to lift here" : gun ? "    left: let go    right: throw    wheel: distance    R: turn" : "    E: put down    click: throw    R: turn");
+            } else if (t.id && gun) {
+                snprintf(words, sizeof words, "%.0f kg, %.0f m%s", t.mass, t.distance, t.weight > GUN.force ? ", too heavy to lift here" : "    left: hold    right: push");
+            } else if (t.id) {
+                if (t.weight < HANDS.force) snprintf(words, sizeof words, "E  pick up, %.0f kg", t.mass);
+                else snprintf(words, sizeof words, "%.0f kg, too heavy for hands", t.mass);
+            }
+            const bool thing_first = h_now.id || (t.id && (gun || t.weight < HANDS.force));
+            const char* use = u == Sim::Use::Seat ? "E  sit down" : u == Sim::Use::Door ? (h.door_wanted ? "E  shut the door" : "E  open the door")
                              : u == Sim::Use::Ramp ? (h.ramp_wanted ? "E  shut the ramp" : "E  open the ramp") : nullptr;
+            const char* hint = words[0] && (thing_first || !use) ? words : use;
             const ImVec2 size = ImGui::GetIO().DisplaySize;
             ImDrawList* d = ImGui::GetForegroundDrawList();
             d->AddCircleFilled({size.x / 2, size.y / 2}, 2, IM_COL32(255, 255, 255, 140));
@@ -609,8 +652,28 @@ static void play(const Options& o, const World& world) {
             }
             if (hint) d->AddText({size.x / 2 - ImGui::CalcTextSize(hint).x / 2, size.y / 2 + 26}, IM_COL32(255, 255, 255, 230), hint);
         }
+        if (const auto order = menu.draw(sim, cam)) {
+            travel(sim, world, cam, order->to, order->way);
+            stick = {0, 0};
+            outside = false;
+            veil = 1;
+            veiled = 0;
+            hold(true);
+        } else if (was_open && !menu.open) {
+            hold(true);            // shut with its own button
+        }
+        was_open = menu.open;
+        // After a jump the picture comes back once the ground is there.
+        if (veil > 0) {
+            veiled += dt;
+            ImGui::GetForegroundDrawList()->AddRectFilled({0, 0}, ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, int(255 * std::min(veil, 1.0))));
+            if (veiled > 2 || (veiled > 0.1 && r.stats.missing == 0)) veil -= dt * 3;
+        }
+        drawn = glm::clamp(drawn + (gun ? dt : -dt) * 5, 0.0, 1.0);
+        std::vector<Thing> extra;
+        if (sim.present() && !me.seated && drawn > 0) extra = gun_parts(cam, gun ? sim.held() : Held{}, gun ? kick : 0, drawn, time);
         ImGui::Render();
-        if (!r.draw({cam, sim.things(), sim.present() && !me.seated ? &me : nullptr, sim.ship_parts(), sim.ship()}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
+        if (!r.draw({cam, sim.things(), sim.present() && !me.seated ? &me : nullptr, sim.ship_parts(), sim.ship(), extra}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
     vkDeviceWaitIdle(gpu.device);
     ImGui_ImplVulkan_Shutdown();

@@ -48,6 +48,27 @@ struct Person {
     bool on_ground = false, aboard = false, seated = false;
 };
 
+// What the person holds things with. The hands and the gun differ only in reach and strength.
+struct Grip {
+    double reach;                  // metres from the eyes at which it can take hold
+    double least, most;            // how far from the eyes the thing is held
+    double force;                  // newtons; what weighs more stays down
+    double throw_speed, throw_push;   // m/s at most, and N s at most
+};
+inline constexpr Grip HANDS{2.3, 0.9, 1.4, 700, 7, 250};
+inline constexpr Grip GUN{30, 1.6, 12, 6000, 25, 3000};
+
+struct Target {                    // what one looks at; id 0 when it cannot be taken
+    uint32_t id = 0;
+    double distance = 0, mass = 0, weight = 0;   // weight in newtons, where it is
+    glm::dvec3 point{0};           // world
+};
+struct Held {
+    uint32_t id = 0;               // 0: nothing
+    glm::dvec3 pos{0};             // its middle, world, between the last two steps
+    double mass = 0, weight = 0, strain = 0;   // weight in newtons, where it is; strain: share of the force in use
+};
+
 struct ShipState {
     glm::dvec3 pos{0}, vel{0}, spin{0};   // world; pos is the middle of the floor, vel that of the middle of the mass
     glm::dquat rot{1, 0, 0, 0};
@@ -85,6 +106,9 @@ public:
 
     // The ship, one so far.
     void put_ship(const glm::dvec3& ground, const glm::dvec3& forward, double above = 0);   // above ground
+    // The same ship with all that is in it, set down somewhere else. Whoever is aboard comes along.
+    void move_ship(const glm::dvec3& ground, const glm::dvec3& forward, double above = 0, const glm::dvec3& vel = glm::dvec3(0));
+    void board();                                 // straight into the pilot's seat
     bool has_ship() const;
     ShipState ship() const;                       // between the last two steps
     ShipState ship_now() const;                   // exactly, after the last step
@@ -98,6 +122,16 @@ public:
     enum class Use { Nothing, Seat, Door, Ramp };
     Use in_reach() const;                         // what the person could use where they stand and look
     void use();
+
+    // Lifting, carrying and throwing. The thing is pushed with a limited force, so weight, walls and speed stay real; in
+    // free fall the person is pushed back as hard.
+    Target aim(const Grip& g) const;
+    bool grab(const Grip& g);
+    void let_go();
+    void fling(const Grip& g);                    // what is held, or a push to what one looks at
+    void reach_out(double metres);                // nearer or further
+    void turn_held(const glm::dvec2& by);         // radians, right and down positive
+    Held held() const;
 
     struct Stats {
         size_t things = 0, awake = 0, tiles = 0;

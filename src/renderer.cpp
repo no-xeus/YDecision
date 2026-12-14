@@ -75,7 +75,7 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     for (int i = 0; i < Gpu::FRAMES; ++i) {
         staging_[i] = gpu.make_buffer(PATCH_BYTES * UPLOADS, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
         patches_[i] = gpu.make_buffer(sizeof(Patch) * terrain::SLOTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
-        things_[i] = gpu.make_buffer(sizeof(ThingData) * (Sim::MOST + 200), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+        things_[i] = gpu.make_buffer(sizeof(ThingData) * (Sim::MOST + 260), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
     }
 
     VkDescriptorSetLayoutBinding bind{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
@@ -223,10 +223,15 @@ Renderer::Shown Renderer::put_things(const Scene& scene, void* to) const {
     if (ship_near)
         for (const Thing& t : scene.ship)
             if (t.kind == Thing::Lamp) put_thing(t);
+    auto clear = [](const Thing& t) { return t.kind == Thing::Glass || t.kind == Thing::Flame; };
+    for (const Thing& t : scene.extra)
+        if (!clear(t)) put_thing(t);
     shown.clear_first = uint32_t(shown.kinds.size());
     if (ship_near)
         for (const Thing& t : scene.ship)
-            if (t.kind == Thing::Glass || t.kind == Thing::Flame) put_thing(t);
+            if (clear(t)) put_thing(t);
+    for (const Thing& t : scene.extra)
+        if (clear(t)) put_thing(t);
     return shown;
 }
 

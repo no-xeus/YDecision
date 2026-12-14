@@ -17,7 +17,11 @@ F changes between flying and walking. WASD move, Shift faster, Space jumps. Clic
 button throws a crate. B piles up crates, C clears, 1-6 places, F1 figures, F11 full screen, Esc frees the mouse, then quits.
 Flying: Space / Ctrl up and down, Q E roll, wheel sets the speed, which also follows the height above the ground.
 
-J calls the ship (places 4 and 6 bring one along). E uses what is in reach: ramp, inner door, pilot's seat.
+M opens the map: pick planet or moon, a place, ground, air or orbit, and how to arrive; the ship comes with all that is in it. Places can be
+kept there under a name (`places.txt`, in `~/.local/share/yd/` on Linux). J calls the ship (places 4 and 6 bring it along);
+aboard it turns an overturned ship upright.
+E uses what is in reach: ramp, inner door, pilot's seat; or picks up what is light enough for hands, and puts it down.
+G draws the gravity gun: left holds and lets go, right throws or pushes, the wheel moves it nearer or further, R and the mouse turn it.
 In the seat: WASD, Space and Ctrl push, the mouse is a stick that stays where it is put, Q E roll, wheel sets the top speed, X stands up,
 I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K breaks a thruster and mends it.
 
@@ -28,6 +32,7 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
 - `src/camera`: flying, and not going through the ground.
 - `src/sim`: gravity, things, the person. Jolt does the collisions, 120 steps a second.
 - `src/ship`: shape, thrusters, wings and flight computer of the ship; knows nothing about Jolt or Vulkan. `src/sim` moves it.
+- `src/travel`: places, level ground, jumping there. `src/menu`: the map.
 - `src/gpu`: device, window, memory. `src/renderer`: what is drawn, in which order. `shaders/`: how it looks.
 
 ## Rules that keep it precise
@@ -35,6 +40,8 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
 - Places are `dvec3`. Only differences from the camera become floats, just before they go to the card.
 - Patches keep their vertices relative to their own centre.
 - Jolt counts from an origin that follows the person, and stands them on the same triangles one sees.
+- In space, 60 km and more above all ground, that origin flies along, so at 3 km/s only speeds against each other count.
+- What is further than 60 km from the person waits without moving until they are back.
 - Depth runs from 1 near to 0 at infinity.
 
 ## Gravity
@@ -52,10 +59,19 @@ Without assist the stick goes straight to the thrusters. Parked, the engines sta
 Inside is a second Jolt world in the axes of the ship, with its own 9.81 m/s2. People and things change worlds at the ramp.
 Not there yet: damage, fuel, cabin air.
 
+## Holding things
+
+Hands push with up to 700 N, the gun with 6000 N: 610 kg on the planet, 3.7 t on the moon. What is heavier stays down. Things held
+still hit walls and take weight. Whoever floats is pushed back as hard, so a heavy block pulls the person instead.
+
+## Another planet
+
+One line in `src/world.cpp`: place, radius, gravity, air. Ground, physics and map follow from the list. How it looks is still by `Kind`.
+
 ## Sizes
 
 Planet 1000 km radius, moon 250 km at 40 000 km, sun 70 000 km at 15 million km: about a tenth of real distances.
 
 ## Next
 
-4. Gravity gun. 5. Air, clouds, finer ground, light. 6. The real ship, suit, motion, sound.
+5. Air, clouds, finer ground, light. 6. The real ship, suit, motion, sound.

@@ -1,5 +1,5 @@
 // Checks of the ship: air, thrusters, legs, doors, and life aboard while it moves.
-#include "sim.h"
+#include "travel.h"
 #include <algorithm>
 #include <cstdio>
 #include <functional>
@@ -316,6 +316,65 @@ int main() {
         run(s, 1);
         check(!s.person_now().aboard || true, "a new ship replaces the old one", 1);
     }
+    printf("-- Upside down and on its side\n");
+    for (const Body* b : {&planet, &moon})
+        for (double lies : {180.0, 90.0}) {
+            Sim s(world);
+            const dvec3 site = level(*b, dvec3(-0.7, 0.3, 0.6));
+            s.put_ship(b->pos + site * b->radius, dvec3(0, 1, 0), 14);
+            s.board();
+            s.computer().gear_down = false;
+            for (int i = 0; i < 1200 && upright(s, *b) < lies - 8; ++i) {
+                s.fly({.turn = {0, 0, 1}});
+                s.step();
+            }
+            s.computer().engines = false;
+            s.toggle_ramp();
+            s.leave();
+            run(s, 12);
+            const ShipState h = s.ship_now();
+            printf("      %s, %.0f degrees over, ramp %.2f\n", b->name, upright(s, *b), h.ramp);
+            const dvec3 up = glm::normalize(h.pos - b->pos);
+            // Through the opening in a leap, as one gets in there.
+            s.enter(h.pos + h.rot * dvec3(0, 1.2, 5.7) - up * 0.9, h.rot * dvec3(0, 0, -1), h.vel + h.rot * dvec3(0, 0, -4) + up * 0.5);
+            int changes = 0;
+            bool was = s.person_now().aboard;
+            double jump = 0;
+            dvec3 last = s.person_now().eyes;
+            auto watch = [&] {
+                const Person p = s.person_now();
+                changes += p.aboard != was;
+                was = p.aboard;
+                jump = std::max(jump, glm::length(p.eyes - last));
+                last = p.eyes;
+            };
+            s.want({.move = {0, 1}});
+            run(s, 1.2, watch);
+            s.want({});
+            run(s, 3, watch);
+            const Person in = s.person_now();
+            check(in.aboard && changes == 1, "one gets in and stays in, changes", changes);
+            check(in.on_ground && std::abs(aboard(s, in.feet).y) < 0.4, "and stands on the ship's floor or a bench, metres above", aboard(s, in.feet).y);
+            check(jump < 0.3, "the view does not jump, most in a step, metres", jump);
+            changes = 0;
+            const ShipState lies_now = s.ship_now();
+            s.enter(lies_now.pos + lies_now.rot * dvec3(0, 0.05, 3), lies_now.rot * dvec3(0, 0, 1));
+            was = s.person_now().aboard;
+            check(was, "stands in the hold", was);
+            s.want({.move = {0, 1}, .run = true});
+            run(s, 3, watch);
+            s.want({});
+            run(s, b == &moon ? 14 : 4, watch);
+            const Person out = s.person_now();
+            check(!out.aboard && changes == 1, "one gets out and stays out, changes", changes);
+            check(out.on_ground, "and stands on the ground or the ship", b->altitude(out.feet));
+            if (upright(s, *b) > 60) {
+                s.board();
+                const bool did = right_ship(s, world);
+                run(s, 4);
+                check(did && s.ship_now().legs >= 3 && s.person_now().seated, "it can be set upright from inside, degrees off", upright(s, *b));
+            }
+        }
     printf(failed ? "%d FAILED\n" : "all good\n", failed);
     return failed != 0;
 }

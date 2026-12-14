@@ -66,17 +66,17 @@ target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
 
-add_library(sim STATIC src/sim.cpp)
+add_library(sim STATIC src/sim.cpp src/travel.cpp)
 target_compile_options(sim PRIVATE -Wall -Wextra)
 target_link_libraries(sim PUBLIC world PRIVATE Jolt)
 
-add_executable(yd src/main.cpp src/gpu.cpp src/renderer.cpp ${SPV})
+add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/renderer.cpp ${SPV})
 target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
 target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty)
 
 enable_testing()
-foreach(t world sim ship)
+foreach(t world sim ship grip)
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE src)
   target_link_libraries(${t}_test PRIVATE sim)
