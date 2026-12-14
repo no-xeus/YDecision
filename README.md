@@ -2,7 +2,7 @@
 
 A planet, its moon and a sun, from space down to the ground without a break. C++20 and Vulkan, no game engine.
 So far: flying freely, walking on planet and moon, things that fall, roll and stack, a
-ship of boxes to fly, land and walk about in, air, clouds and shadows of mountains. The Godot version is on the branch `main`.
+ship to fly, land and walk about in, air, clouds and shadows of mountains. The Godot version is on the branch `main`.
 
     cmake -B build && cmake --build build -j
     ./build/yd                          # fly
@@ -50,7 +50,7 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
 `World::gravity`: GM / r2 of planet (9.81 m/s2 at its radius) and moon (1.62), on everything at every step, so orbits work. The sun's
 pull is left out, since planet and moon do not move around it. `World::air`: 1.225 kg/m3 at the planet's
 radius, thinner with height, none above 100 km and none on the moon. It slows everything that moves through it.
-Shadows of things are exact, worked out per pixel for the ship and the nearest 48 (`shaders/light.glsl`); those of the ground are below.
+Shadows of things are exact, worked out per pixel for the nearest 48 (`shaders/light.glsl`); those of ship and ground are below.
 
 ## Light
 
@@ -66,6 +66,9 @@ Shadows of things are exact, worked out per pixel for the ship and the nearest 4
 Sixteen thrusters, each with a place, a direction and a most it can push; the wings, fins and sides push by speed, air and angle, and stall.
 The computer turns what the pilot asks into thrust, as far as the thrusters reach. Too heavy, it stays on the ground; the moon lets it carry more.
 Without assist the stick goes straight to the thrusters. Parked, the engines stay off until someone sits down.
+What one sees is `models/ship.mesh`, built by `models/ship.py` (`blender -b --factory-startup -P models/ship.py`, then build again; Blender is only
+needed to change it). What one bumps into are the boxes in `src/ship.cpp`: **change both together**. `src/hull` draws it and its shadow
+(a map of 1 cm per point seen from the sun), `shaders/ship.*` hold paint, metal, glass and screens. The screens show no real figures yet.
 Inside is a second Jolt world in the axes of the ship, with its own 9.81 m/s2. People and things change worlds at the ramp.
 Not there yet: damage, fuel, cabin air.
 
@@ -85,4 +88,4 @@ Planet 1000 km radius, moon 250 km at 40 000 km, sun 70 000 km at 15 million km:
 
 ## Next
 
-6. The real ship, suit, motion, sound.
+6. Suit, motion, sound. The ship's model is there.

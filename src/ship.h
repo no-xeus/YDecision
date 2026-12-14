@@ -7,13 +7,11 @@
 
 namespace ship {
 
+// The boxes one bumps into. What one sees is models/ship.py.
 struct Part {
-    enum Look : uint32_t { Hull, Lamp, Glass } look;
     glm::vec3 at, half;
     glm::quat rot{1, 0, 0, 0};
-    glm::vec3 color;
     float weight;          // per volume, only to find the middle of the mass
-    bool solid;
 };
 const std::vector<Part>& hull();   // all that does not move
 

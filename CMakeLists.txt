@@ -50,14 +50,17 @@ target_link_libraries(thirdparty PUBLIC Vulkan::Headers SDL3::SDL3 glm::glm ${CM
 # Shaders become C arrays inside the program.
 find_program(GLSLC glslc REQUIRED)
 set(SPV)
-foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag)
+foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag)
   set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
   add_custom_command(OUTPUT ${out}
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${out} ${CMAKE_SOURCE_DIR}/shaders/${s}
-    DEPENDS shaders/${s} shaders/common.glsl shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl VERBATIM)
+    DEPENDS shaders/${s} shaders/common.glsl shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl shaders/ship.glsl VERBATIM)
   list(APPEND SPV ${out})
 endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/spv)
+
+# So does the ship. `blender -b --factory-startup -P models/ship.py` makes it anew.
+set_source_files_properties(src/hull.cpp PROPERTIES COMPILE_DEFINITIONS SHIP_MESH="${CMAKE_SOURCE_DIR}/models/ship.mesh" OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/models/ship.mesh)
 
 find_package(Threads REQUIRED)
 # The world knows nothing about the graphics card, so it can be tested alone.
@@ -70,7 +73,7 @@ add_library(sim STATIC src/sim.cpp src/travel.cpp)
 target_compile_options(sim PRIVATE -Wall -Wextra)
 target_link_libraries(sim PUBLIC world PRIVATE Jolt)
 
-add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/stones.cpp src/renderer.cpp ${SPV})
+add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/stones.cpp src/hull.cpp src/renderer.cpp ${SPV})
 target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
 target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty)

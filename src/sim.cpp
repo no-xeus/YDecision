@@ -747,7 +747,7 @@ struct Sim::Impl {
         auto put = [&](const ship::Part& p) { c.AddShape({p.at.x, p.at.y, p.at.z}, jolt(dquat(p.rot)), box_shape(p)); };
         J::uint n = 0;
         for (const ship::Part& p : ship::hull())
-            if (p.solid) put(p), ++n;
+            put(p), ++n;
         h.ramp_part = n;
         put(ship::ramp(h.ramp));
         h.door_part = n + 1;
@@ -776,7 +776,7 @@ struct Sim::Impl {
         // Inside, the hull is as fixed as the ground; ramp and door are moved by hand.
         J::StaticCompoundShapeSettings r;
         for (const ship::Part& p : ship::hull())
-            if (p.solid) r.AddShape({p.at.x, p.at.y, p.at.z}, jolt(dquat(p.rot)), box_shape(p));
+            r.AddShape({p.at.x, p.at.y, p.at.z}, jolt(dquat(p.rot)), box_shape(p));
         auto inside = r.Create();
         if (inside.HasError()) throw std::runtime_error(std::string("ship: ") + inside.GetError().c_str());
         auto& bi = room.GetBodyInterface();
@@ -1360,6 +1360,10 @@ ShipState Sim::ship_now() const {
     s.jet_lift = h.jet_lift;
     s.ramp = (ship::RAMP_SHUT - h.ramp) / (ship::RAMP_SHUT - ship::RAMP_LOWEST);
     s.door = h.door;
+    s.ramp_angle = h.ramp;
+    for (int i = 0; i < ship::LEGS; ++i) s.leg[i] = ship::LEG_LONG * h.gear - h.legs[i].in;
+    for (size_t i = 0; i < h.computer.fire.size(); ++i)
+        if (h.computer.jets[i].most > 2e5) s.burn = std::max(s.burn, h.computer.fire[i] * h.computer.jets[i].works);
     s.gear = h.gear;
     s.ramp_wanted = h.ramp_open;
     s.door_wanted = h.door_open;
@@ -1376,36 +1380,20 @@ ShipState Sim::ship() const {
     return s;
 }
 
-std::vector<Thing> Sim::ship_parts() const {
-    std::vector<Thing> solid, rest;
-    if (!in_->ship) return solid;
+std::vector<Thing> Sim::flames() const {
+    std::vector<Thing> all;
+    if (!in_->ship) return all;
     const auto& h = *in_->ship;
     const ShipState s = ship();
-    auto put = [&](Thing::Kind kind, const dvec3& at, const glm::vec3& half, const dquat& rot, const glm::vec3& color) {
-        (kind == Thing::Hull ? solid : rest).push_back({kind, 0, s.pos + s.rot * at, s.rot * rot, half, color, 0});
-    };
-    auto part = [&](const ship::Part& p) {
-        put(p.look == ship::Part::Hull ? Thing::Hull : p.look == ship::Part::Lamp ? Thing::Lamp : Thing::Glass, p.at, p.half, dquat(p.rot), p.color);
-    };
-    for (const ship::Part& p : ship::hull()) part(p);
-    part(ship::ramp(h.ramp));
-    part(ship::door(h.door));
-    for (int i = 0; i < ship::LEGS; ++i) {
-        const double out = ship::LEG_LONG * h.gear - h.legs[i].in;
-        if (h.gear < 0.15) continue;
-        const dvec3 top = ship::LEG_AT[i];
-        put(Thing::Hull, top - dvec3(0, out / 2, 0), {0.09f, float(out / 2), 0.09f}, {1, 0, 0, 0}, {0.35f, 0.36f, 0.38f});
-        put(Thing::Hull, top - dvec3(0, out - 0.04, 0), {0.3f, 0.05f, 0.38f}, {1, 0, 0, 0}, {0.10f, 0.10f, 0.11f});
-    }
     for (size_t i = 0; i < h.computer.jets.size() && i < h.computer.fire.size(); ++i) {
         const ship::Thruster& j = h.computer.jets[i];
         const double burn = h.computer.fire[i] * j.works;
         if (burn < 0.02) continue;
         const double wide = j.most > 2e5 ? 0.38 : j.most > 9e4 ? 0.22 : 0.12, lengthy = wide * (2 + 7 * burn);
-        put(Thing::Flame, j.at - j.push * lengthy * 0.8, glm::vec3(wide, wide, lengthy), dquat(dvec3(0, 0, 1), -j.push + dvec3(0, 0, 1e-6)), glm::vec3(0.35f, 0.6f, 1.0f) * float(0.4 + 2.2 * burn));
+        all.push_back({Thing::Flame, 0, s.pos + s.rot * (j.at - j.push * lengthy * 0.8), s.rot * dquat(dvec3(0, 0, 1), -j.push + dvec3(0, 0, 1e-6)), glm::vec3(wide, wide, lengthy),
+                       glm::vec3(0.35f, 0.6f, 1.0f) * float(0.4 + 2.2 * burn), 0});
     }
-    solid.insert(solid.end(), rest.begin(), rest.end());
-    return solid;
+    return all;
 }
 
 ship::Computer& Sim::computer() {

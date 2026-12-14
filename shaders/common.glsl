@@ -20,7 +20,7 @@ struct Patch {
 };
 struct Thing {
     vec3 pos;            // from the camera
-    uint kind;           // 0 crate, 1 ball, 2 the person: a capsule, only for its shadow, 3 hull, 4 lamp, 5 glass, 6 flame
+    uint kind;           // 0 crate, 1 ball, 2 the person: a capsule, only for its shadow, 3 plain, 4 lamp, 6 flame
     vec4 rot;
     vec3 half_size;
     float reach;         // radius of a sphere around it
@@ -63,6 +63,24 @@ struct Stone {
     uint seed;
 };
 layout(buffer_reference, scalar) readonly buffer Stones { Stone s[]; };
+struct ShipVertex {
+    vec3 pos;
+    uint normal;
+    uint look;           // material, openness to light, inside: 8 bits each
+};
+layout(buffer_reference, scalar) readonly buffer ShipVertices { ShipVertex v[]; };
+struct Piece {           // where a part of the ship is, in the ship's axes
+    vec3 at;
+    float stretch;
+    vec4 rot;
+};
+layout(buffer_reference, scalar) readonly buffer Ship {
+    ShipVertices vertices;
+    vec3 across, along, sun, middle;   // axes of the shadow map and its middle, from the camera
+    float reach;         // half its width
+    float burn;          // of the main engines, 0..1
+    Piece piece[11];
+};
 layout(buffer_reference, scalar) buffer Eye { float used_to; };
 layout(buffer_reference, scalar) readonly buffer Frame {
     uint airs;
@@ -95,7 +113,7 @@ layout(push_constant, scalar) uniform Push {
     Things things;
     vec4 ground;         // up at the camera; w: 1 where the sun shines, 0 behind the body
     vec4 ship_rot, ship_at;   // at: from the camera; w: 0 when there is none
-    uint hull_first, hull_count;   // its parts among the things
+    Ship ship;
     Frame frame;
 } pc;
 

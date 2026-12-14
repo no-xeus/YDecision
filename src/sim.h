@@ -15,7 +15,7 @@
 #include <vector>
 
 struct Thing {
-    enum Kind : uint32_t { Box, Ball, Shade, Hull, Lamp, Glass, Flame } kind;   // only the first two fall about
+    enum Kind : uint32_t { Box, Ball, Shade, Plain, Lamp, Flame = 6 } kind;   // only the first two fall about
     uint32_t id;
     glm::dvec3 pos;        // world
     glm::dquat rot;
@@ -77,6 +77,8 @@ struct ShipState {
     double air_lift = 0, jet_lift = 0;    // newtons against gravity
     double ramp = 0, door = 0, gear = 1;  // 0 shut or in, 1 open or out
     int legs = 0;                         // that touch
+    double ramp_angle = 0, burn = 0;      // as ship::ramp takes it; of the main engines, 0..1
+    double leg[ship::LEGS] = {};          // how far each is out, metres
     bool ramp_wanted = false, door_wanted = false;
 };
 
@@ -112,7 +114,7 @@ public:
     bool has_ship() const;
     ShipState ship() const;                       // between the last two steps
     ShipState ship_now() const;                   // exactly, after the last step
-    std::vector<Thing> ship_parts() const;        // for pictures, solid ones first
+    std::vector<Thing> flames() const;            // of its thrusters, for pictures
     ship::Computer& computer();
     void fly(const ship::Pilot& p);               // heard only while someone sits
     void toggle_ramp();

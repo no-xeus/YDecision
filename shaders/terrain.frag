@@ -6,6 +6,7 @@
 #include "air.glsl"
 #include "relief.glsl"
 #include "clouds.glsl"
+#include "ship.glsl"
 #include "stones.glsl"
 
 layout(location = 0) in vec3 from_camera;
@@ -115,6 +116,7 @@ void main() {
     if (light > 0 && p.radius == pc.frame.map_radius) light *= over_mountains(up, height, pixel);
     float far = length(from_camera);
     vec2 open = past_things(from_camera, up, p.sun, pixel, -1);
+    if (far < 400) open *= vec2(light > 0 ? past_ship(from_camera, up, pixel) : 1, under_ship(from_camera));
     if (far < 70) open = min(open, past_stones(from_camera, up, p.sun, pixel));
     light *= open.x;
     around *= open.y;

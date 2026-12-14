@@ -6,6 +6,7 @@
 #include "air.glsl"
 #include "relief.glsl"
 #include "clouds.glsl"
+#include "ship.glsl"
 #include "stones.glsl"
 layout(location = 0) in vec3 from_camera;
 layout(location = 1) in vec3 ball;
@@ -33,7 +34,7 @@ void main() {
     vec3 at = from_camera - pc.frame.map_centre;
     float foot = dot(from_camera, up) + pc.frame.map_high;
     if (light > 0) light *= over_mountains(normalize(at), foot, pixel);
-    vec2 open = past_things(from_camera, up, sun, pixel, -1);
+    vec2 open = past_things(from_camera, up, sun, pixel, -1) * vec2(light > 0 ? past_ship(from_camera, up, pixel) : 1, under_ship(from_camera));
     float low = clamp(dot(from_camera - s.pos, up) / s.size * 0.6 + 0.7, 0.3, 1);
     vec3 around = sky * (0.5 + 0.5 * dot(n, up)) + 0.14 * sunny * max(dot(up, sun), 0) * (0.5 - 0.5 * dot(n, up)) + 0.03 * sunny * max(dot(up, sun), 0);
     color = vec4(albedo * (light * open.x * sunny + around * open.y * low), 1);

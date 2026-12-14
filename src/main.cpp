@@ -71,14 +71,14 @@ static std::vector<Thing> gun_parts(const Camera& c, const Held& held, double ki
         all.push_back({k, 0, c.pos + (c.rot * grip + hand * at) * S, hand * turn, half * float(S), color, 0});
     };
     const glm::vec3 dark(0.06f, 0.065f, 0.07f), pale(0.42f, 0.43f, 0.42f), orange(0.62f, 0.20f, 0.03f);
-    put(Thing::Hull, {0, 0, 0.02}, {0.045f, 0.055f, 0.17f}, pale);
-    put(Thing::Hull, {0, 0.062, 0.03}, {0.026f, 0.012f, 0.14f}, dark);
-    put(Thing::Hull, {0, -0.02, -0.20}, {0.030f, 0.030f, 0.09f}, dark);
-    put(Thing::Hull, {0, -0.12, 0.12}, {0.024f, 0.075f, 0.034f}, dark, glm::angleAxis(0.3, dvec3(1, 0, 0)));
-    put(Thing::Hull, {0, 0, 0.11}, {0.050f, 0.035f, 0.05f}, orange);
+    put(Thing::Plain, {0, 0, 0.02}, {0.045f, 0.055f, 0.17f}, pale);
+    put(Thing::Plain, {0, 0.062, 0.03}, {0.026f, 0.012f, 0.14f}, dark);
+    put(Thing::Plain, {0, -0.02, -0.20}, {0.030f, 0.030f, 0.09f}, dark);
+    put(Thing::Plain, {0, -0.12, 0.12}, {0.024f, 0.075f, 0.034f}, dark, glm::angleAxis(0.3, dvec3(1, 0, 0)));
+    put(Thing::Plain, {0, 0, 0.11}, {0.050f, 0.035f, 0.05f}, orange);
     for (int i = 0; i < 3; ++i) {   // three claws round the mouth, opening with use
         const glm::dquat round = glm::angleAxis(i * 2.0943951 + 0.5236, dvec3(0, 0, 1));
-        put(Thing::Hull, dvec3(0, -0.02, -0.33) + round * dvec3(0, 0.052 + 0.03 * use, 0), {0.012f, 0.010f, 0.08f}, pale, round * glm::angleAxis(0.25 * use, dvec3(1, 0, 0)));
+        put(Thing::Plain, dvec3(0, -0.02, -0.33) + round * dvec3(0, 0.052 + 0.03 * use, 0), {0.012f, 0.010f, 0.08f}, pale, round * glm::angleAxis(0.25 * use, dvec3(1, 0, 0)));
     }
     put(Thing::Lamp, {0, -0.02, -0.293}, {0.020f, 0.020f, 0.006f}, glow * float(0.6 + 1.6 * use));
     for (double s : {-1.0, 1.0}) put(Thing::Lamp, {s * 0.046, 0.02, 0.0}, {0.001f, 0.006f, 0.08f}, glow * float(0.3 + use));
@@ -142,11 +142,11 @@ static void shots(const Options& o, const World& world) {
         all.push_back({k ? "moon, a ball into crates" : "planet, a ball into crates", {c, sim.things(), &people[k]}});
     }
     // The ship: landed, from its seat, its hold, and from outside in flight.
-    Person seen[8];
+    Person seen[16];
     int k = 0;
     auto keep = [&](const char* name, const Sim& sim, const Camera& c, bool person) {
         seen[k] = sim.person();
-        all.push_back({name, {c, sim.things(), person ? &seen[k] : nullptr, sim.ship_parts(), sim.ship()}});
+        all.push_back({name, {c, sim.things(), person ? &seen[k] : nullptr, sim.flames(), sim.ship()}});
         ++k;
     };
     auto steps = [](Sim& sim, double seconds) {
@@ -167,7 +167,9 @@ static void shots(const Options& o, const World& world) {
         sim.toggle_door();
         steps(sim, 5);
         keep(m ? "moon, the ship has landed" : "planet, the ship has landed", sim, from_ship(sim, {-8.5, 1.5, 13.5}, {0.6, 0.9, 0}), false);
+        keep(m ? "moon, the ship from ahead" : "planet, the ship from ahead", sim, from_ship(sim, {7.5, 2.6, -11.5}, {0, 0.9, -1}), false);
         if (m) continue;
+        keep("an engine close by", sim, from_ship(sim, {5.2, 1.3, -1.6}, {2.6, 0.5, 2.2}), false);
         for (int i = 0; i < 5; ++i) {
             const ShipState h = sim.ship_now();
             sim.add({.pos = h.pos + h.rot * dvec3(i < 3 ? 1.25 : 1.2, i < 3 ? 0.36 : 1.1, i < 3 ? 0.2 + i * 0.95 : 0.6 + (i - 3) * 1.0), .rot = h.rot, .half = glm::vec3(0.35f), .color = paint(i + 1)});
@@ -188,6 +190,7 @@ static void shots(const Options& o, const World& world) {
         c.pos = sim.person().eyes;
         c.rot = sim.person().rot;
         keep("from the pilot's seat", sim, c, false);
+        keep("the cockpit", sim, from_ship(sim, {0.75, 1.65, -2.2}, {-0.25, 0.95, -4.4}), false);
         sim.fly({.move = {0, 1, -1}});
         steps(sim, 0.4);
         keep("the ship in flight", sim, from_ship(sim, {-11, 4.5, 17}, {0.5, 0.8, 0}), false);
@@ -680,7 +683,7 @@ static void play(const Options& o, const World& world) {
         std::vector<Thing> extra;
         if (sim.present() && !me.seated && drawn > 0) extra = gun_parts(cam, gun ? sim.held() : Held{}, gun ? kick : 0, drawn, time);
         ImGui::Render();
-        if (!r.draw({cam, sim.things(), sim.present() && !me.seated ? &me : nullptr, sim.ship_parts(), sim.ship(), extra}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
+        if (!r.draw({cam, sim.things(), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
     vkDeviceWaitIdle(gpu.device);
     ImGui_ImplVulkan_Shutdown();

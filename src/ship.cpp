@@ -13,53 +13,54 @@ const dvec3 LEG_AT[LEGS] = {{-1.8, -0.1, -3.9}, {1.8, -0.1, -3.9}, {-1.8, -0.1, 
 
 const std::vector<Part>& hull() {
     static const std::vector<Part> all = [] {
-        const vec3 white(0.52f, 0.53f, 0.54f), grey(0.22f, 0.23f, 0.25f), dark(0.06f, 0.065f, 0.07f), orange(0.60f, 0.20f, 0.04f);
-        const vec3 lamp(0.9f, 0.85f, 0.75f), glass(0.35f, 0.5f, 0.55f), screen(0.008f, 0.05f, 0.065f);
         std::vector<Part> p;
         // From one corner to the other.
-        auto box = [&](vec3 a, vec3 b, vec3 color, float weight = 0.5f, Part::Look look = Part::Hull, bool solid = true) {
-            p.push_back({look, (a + b) * 0.5f, glm::abs(b - a) * 0.5f, {1, 0, 0, 0}, color, weight, solid});
+        auto box = [&](vec3 a, vec3 b, float weight = 0.5f) {
+            p.push_back({(a + b) * 0.5f, glm::abs(b - a) * 0.5f, {1, 0, 0, 0}, weight});
         };
-        auto both = [&](vec3 a, vec3 b, vec3 color, float weight = 0.5f, Part::Look look = Part::Hull, bool solid = true) {
-            box(a, b, color, weight, look, solid);
-            box(a * vec3(-1, 1, 1), b * vec3(-1, 1, 1), color, weight, look, solid);
+        auto both = [&](vec3 a, vec3 b, float weight = 0.5f) {
+            box(a, b, weight);
+            box(a * vec3(-1, 1, 1), b * vec3(-1, 1, 1), weight);
         };
         // Floor, roof, walls.
-        box({-2.2, -0.3, -5.2}, {2.2, 0, 5}, grey, 2.5f);
-        box({-2.2, 2.4, -3.6}, {2.2, 2.6, 5}, white);
-        both({2.0, 2.4, -5.2}, {2.2, 2.6, -3.6}, white);
-        box({-2.0, 2.4, -5.2}, {2.0, 2.6, -5.0}, white);
-        both({2.0, 0, -2.4}, {2.2, 2.4, 5}, white);
-        both({2.0, 0, -5.2}, {2.2, 0.9, -2.4}, white);
-        both({2.0, 2.2, -5.2}, {2.2, 2.4, -2.4}, white);
-        both({2.0, 0.9, -5.2}, {2.2, 2.2, -5.0}, white);
-        box({-2.0, 0, -5.2}, {2.0, 0.3, -5.0}, white);
+        box({-2.2, -0.3, -5.2}, {2.2, 0, 5}, 2.5f);
+        box({-2.2, 2.4, -3.6}, {2.2, 2.6, 5});
+        both({2.0, 2.4, -5.2}, {2.2, 2.6, -3.6});
+        box({-2.0, 2.4, -5.2}, {2.0, 2.6, -5.0});
+        both({2.0, 0, -2.4}, {2.2, 2.4, 5});
+        both({2.0, 0, -5.2}, {2.2, 0.9, -2.4});
+        both({2.0, 2.2, -5.2}, {2.2, 2.4, -2.4});
+        both({2.0, 0.9, -5.2}, {2.2, 2.2, -5.0});
+        box({-2.0, 0, -5.2}, {2.0, 0.3, -5.0});
         // Windows.
-        box({-2.0, 0.3, -5.12}, {2.0, 2.4, -5.06}, glass, 0.5f, Part::Glass);
-        box({-2.0, 2.47, -5.0}, {2.0, 2.53, -3.6}, glass, 0.5f, Part::Glass);
-        both({2.07, 0.9, -5.0}, {2.13, 2.2, -2.4}, glass, 0.5f, Part::Glass);
+        box({-2.0, 0.3, -5.12}, {2.0, 2.4, -5.06});
+        box({-2.0, 2.47, -5.0}, {2.0, 2.53, -3.6});
+        both({2.07, 0.9, -5.0}, {2.13, 2.2, -2.4});
         // The wall between cockpit and hold, with a gap for the door; the frame of the ramp.
-        both({0.55, 0, -1.88}, {2.0, 2.4, -1.72}, white);
-        box({-0.55, 2.1, -1.88}, {0.55, 2.4, -1.72}, white);
-        both({1.5, 0, 4.8}, {2.0, 2.4, 5.0}, orange);
+        both({0.55, 0, -1.88}, {2.0, 2.4, -1.72});
+        box({-0.55, 2.1, -1.88}, {0.55, 2.4, -1.72});
+        both({1.5, 0, 4.8}, {2.0, 2.4, 5.0});
         // Inside.
-        box({-0.18, 2.37, 0.0}, {0.18, 2.4, 3.6}, lamp, 0, Part::Lamp, false);
-        box({-0.6, 2.37, -2.7}, {0.6, 2.4, -2.5}, lamp, 0, Part::Lamp, false);
-        box({-0.25, 0, -3.55}, {0.25, 0.46, -3.05}, dark);
-        box({-0.3, 0.46, -3.62}, {0.3, 0.56, -3.0}, orange);
-        box({-0.3, 0.56, -3.08}, {0.3, 1.45, -2.96}, orange);
-        box({-1.0, 0.55, -4.75}, {1.0, 0.78, -4.25}, dark);
-        box({-0.12, 0, -4.7}, {0.12, 0.55, -4.4}, dark);
-        both({0.25, 0.782, -4.65}, {0.85, 0.79, -4.3}, screen, 0, Part::Lamp, false);
-        both({1.45, 0, -4.9}, {2.0, 0.7, -2.6}, grey);
-        both({1.8, 0, -1.2}, {2.0, 0.35, 4.6}, grey);
+        box({-0.25, 0, -3.55}, {0.25, 0.46, -3.05});
+        box({-0.3, 0.46, -3.62}, {0.3, 0.56, -3.0});
+        box({-0.3, 0.56, -3.08}, {0.3, 1.45, -2.96});
+        box({-1.0, 0.55, -4.75}, {1.0, 0.78, -4.25});
+        box({-0.12, 0, -4.7}, {0.12, 0.55, -4.4});
+        both({1.45, 0, -4.9}, {2.0, 0.7, -2.6});
+        both({1.8, 0, -1.2}, {2.0, 0.35, 4.6});
         // Outside: wings, engines, fins, chin.
-        both({2.2, 0.25, -0.35}, {7.2, 0.45, 3.45}, white);
-        both({6.9, 0.2, -0.45}, {7.3, 0.5, 3.55}, orange);
-        both({2.35, 0.35, 1.7}, {3.85, 1.45, 5.5}, grey, 1.2f);
-        both({2.55, 0.5, 5.5}, {3.65, 1.3, 5.75}, dark, 0.5f);
-        both({3.03, 1.45, 3.4}, {3.17, 3.1, 5.2}, orange);
-        box({-1.4, -0.25, -6.1}, {1.4, 0.15, -5.2}, grey, 2.5f);
+        both({2.2, 0.22, -0.9}, {3.9, 0.48, 3.45});   // swept back, in steps
+        both({3.9, 0.25, 0.1}, {5.5, 0.45, 3.45});
+        both({5.5, 0.28, 1.0}, {7.2, 0.42, 3.45});
+        both({2.35, -0.33, 1.5}, {3.85, 1.13, 5.5}, 1.2f);
+        both({2.55, -0.1, 5.5}, {3.65, 0.9, 5.75}, 0.5f);
+        both({3.03, 1.1, 3.4}, {3.17, 3.1, 5.2});
+        both({2.2, 0.08, -2.75}, {2.95, 0.72, -0.9});     // pods with the brakes
+        box({-1.7, -0.35, -7.1}, {1.7, 0.5, -5.2}, 0.9f);
+        // The slope of the canopy. Its glass inside is the upright one above.
+        box({-1.3, -0.04, -1.45}, {1.3, 0.04, 1.45}, 0.2f);
+        p.back().at = vec3(0, 1.58, -5.95);
+        p.back().rot = glm::angleAxis(-0.86f, vec3(1, 0, 0));
         return p;
     }();
     return all;
@@ -67,13 +68,13 @@ const std::vector<Part>& hull() {
 
 Part ramp(double angle) {
     const dvec3 hinge(0, 0, 5), d(0, std::sin(angle), std::cos(angle)), n(0, std::cos(angle), -std::sin(angle));
-    Part p{Part::Hull, vec3(hinge + d * (RAMP_LONG / 2) - n * (RAMP_THICK / 2)), vec3(RAMP_WIDE / 2, RAMP_THICK / 2, RAMP_LONG / 2), {}, vec3(0.16f, 0.17f, 0.18f), 0.5f, true};
+    Part p{vec3(hinge + d * (RAMP_LONG / 2) - n * (RAMP_THICK / 2)), vec3(RAMP_WIDE / 2, RAMP_THICK / 2, RAMP_LONG / 2), {}, 0.5f};
     p.rot = glm::quat(glm::angleAxis(-angle, dvec3(1, 0, 0)));
     return p;
 }
 
 Part door(double open) {
-    return {Part::Hull, vec3(DOOR_SLIDES * open, 1.05, -1.66), vec3(0.6, 1.05, 0.04), {1, 0, 0, 0}, vec3(0.60f, 0.20f, 0.04f), 0.5f, true};
+    return {vec3(DOOR_SLIDES * open, 1.05, -1.66), vec3(0.6, 1.05, 0.04), {1, 0, 0, 0}, 0.5f};
 }
 
 // ---- air
@@ -158,11 +159,11 @@ std::vector<Thruster> thrusters(const dvec3& c) {
     std::vector<Thruster> t;
     for (double x : {-1.0, 1.0}) {
         t.push_back({{3.1 * x, c.y, 5.8}, {0, 0, -1}, 260e3});                 // main, in line with the mass
-        t.push_back({{1.9 * x, c.y, -5.3}, {0, 0, 1}, 110e3});                 // brakes
+        t.push_back({{2.6 * x, c.y, -2.95}, {0, 0, 1}, 110e3});                 // brakes
         for (double z : {-1.0, 1.0}) {
-            t.push_back({{2.0 * x, -0.3, c.z + 4.3 * z}, {0, 1, 0}, 100e3});   // lift
-            t.push_back({{2.0 * x, 2.6, c.z + 4.3 * z}, {0, -1, 0}, 40e3});    // down
-            t.push_back({{2.3 * x, c.y, c.z + 4.3 * z}, {-x, 0, 0}, 45e3});    // sideways
+            t.push_back({{2.0 * x, -0.45, c.z + 4.3 * z}, {0, 1, 0}, 100e3});   // lift
+            t.push_back({{2.0 * x, 2.75, c.z + 4.3 * z}, {0, -1, 0}, 40e3});    // down
+            t.push_back({{(z < 0 ? 2.4 : 3.95) * x, c.y, c.z + 4.3 * z}, {-x, 0, 0}, 45e3});    // sideways
         }
     }
     return t;

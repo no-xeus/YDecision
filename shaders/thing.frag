@@ -6,6 +6,7 @@
 #include "air.glsl"
 #include "relief.glsl"
 #include "clouds.glsl"
+#include "ship.glsl"
 
 layout(location = 0) in vec3 from_camera;
 layout(location = 1) in vec3 normal_in;
@@ -29,27 +30,14 @@ void main() {
         color = vec4(t.color * core * tail * tail * 2.5, 0);
         return;
     }
-    if (t.kind == 5) {
-        float rim = pow(1 - abs(dot(n, eye)), 4);
-        color = vec4(t.color * 0.01 * (1 + 4 * rim) * (pc.ground.w + 0.1), 0.05 + 0.25 * rim);
-        return;
-    }
-    if (t.kind == 3) {
-        // Plates with thin gaps.
-        vec3 a = abs(turn_back(t.rot, n));
-        vec2 q = a.x > 0.5 ? local.zy : a.y > 0.5 ? local.zx : local.xy;
-        vec2 g = abs(fract(q / vec2(1.2, 0.8) + 0.5) - 0.5) * vec2(1.2, 0.8);
-        float gap = smoothstep(0.006 + pixel, 0.006, min(g.x, g.y)) * clamp(0.012 / pixel, 0, 1);
-        float tone = float(hash(ivec3(floor(q / vec2(1.2, 0.8) + 0.5), int(instance))) & 255u) / 255;
-        albedo *= (0.94 + 0.1 * tone) * (1 - 0.55 * gap);
-    } else if (t.kind == 0) {
+    if (t.kind == 0) {
         // A frame around each face of a crate, and a groove beside it.
         vec3 edge = t.half_size - abs(local), a = abs(turn_back(t.rot, n));
         float e = a.x > 0.5 ? min(edge.y, edge.z) : a.y > 0.5 ? min(edge.x, edge.z) : min(edge.x, edge.y);
         float w = min(t.half_size.x, min(t.half_size.y, t.half_size.z)) * 0.2;
         float panel = smoothstep(-pixel, pixel, e - w), groove = panel * smoothstep(w * 1.2 + pixel, w * 1.2 - pixel, e);
         albedo = mix(albedo * 1.15, albedo * 0.7, panel) * (1 - 0.6 * groove);
-    } else {
+    } else if (t.kind == 1) {
         // Two colours, so one sees it roll.
         vec3 s = local;
         float m = min(min(abs(s.x), abs(s.y)), abs(s.z));
@@ -57,7 +45,7 @@ void main() {
         albedo *= 0.75 + 0.35 * flip;
     }
     vec3 up = normalize(pc.ground.xyz);
-    vec2 open = past_things(from_camera, n, sun, pixel, int(instance));
+    vec2 open = past_things(from_camera, n, sun, pixel, int(instance)) * vec2(past_ship(from_camera, n, pixel), under_ship(from_camera));
     float day = pc.ground.w;                         // none behind the planet
     float light = max(dot(n, sun), 0) * open.x * day;
     // From below comes what the lit ground throws back.

@@ -13,6 +13,7 @@ public:
 
     // New sizes, and the finished picture and its depth, which the shaders read.
     void resize(VkImageView scene, VkImageView depth);
+    void show_ship(VkImageView map) { show(12, map, smooth_); }   // its shadow, see hull.h
     // Before anything is drawn. Returns where the shaders find what belongs to this frame.
     VkDeviceAddress start(VkCommandBuffer cmd, const Camera& cam, float exposure, const Stones::Seen& stones);
     void tables(VkCommandBuffer cmd);    // only does something the first time; needs the push constants
