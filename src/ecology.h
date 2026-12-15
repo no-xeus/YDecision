@@ -1,5 +1,6 @@
 #pragma once
-#include "world.h"
+#include "weather.h"
+#include <optional>
 #include <array>
 #include <iosfwd>
 #include <map>
@@ -34,13 +35,15 @@ public:
     void disturb(Cell cell);
     void reclaim(Cell cell, uint64_t duration_us);
     std::vector<Edit> edits() const;
-    bool empty() const { return nodes_.empty() && changes_.empty(); }
+    bool empty() const { return !weather && nodes_.empty() && changes_.empty(); }
     static Key nearest(glm::dvec3 direction);
     Soil sample(glm::dvec3 direction) const;
+    Soil supplement(glm::dvec3 direction) const;
     void set(Key k, Soil soil);
     // One deterministic hourly step per work item. Backlog survives save/load.
     size_t advance(uint64_t real_us, size_t budget);
     WorldClock clock;
+    std::optional<Weather> weather;
     void save(std::ostream& out) const;
     bool load(std::istream& in);
 private:

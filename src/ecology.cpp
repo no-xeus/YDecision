@@ -51,7 +51,7 @@ Ecology::Key Ecology::nearest(glm::dvec3 d) {
     return {int(p.x),int(p.y),int(p.z)};
 }
 
-Ecology::Soil Ecology::sample(glm::dvec3 d) const {
+Ecology::Soil Ecology::supplement(glm::dvec3 d) const {
     const auto p = cube(d), base = glm::floor(p), f = p-base;
     Soil out;
     for (int i = 0; i < 8; ++i) {
@@ -75,6 +75,16 @@ Ecology::Soil Ecology::sample(glm::dvec3 d) const {
     return out;
 }
 
+Ecology::Soil Ecology::sample(glm::dvec3 d) const {
+    Soil out = supplement(d);
+    if (weather) {
+        auto region = weather->sample(d);
+        out.water_mm += region.soil;
+        out.toxin_mg_m2 += region.toxin;
+    }
+    return out;
+}
+
 void Ecology::set(Key k, Soil s) {
     if (!valid(k,s)) throw std::invalid_argument("invalid soil node");
     auto it = nodes_.find(k);
@@ -87,6 +97,10 @@ void Ecology::set(Key k, Soil s) {
 size_t Ecology::advance(uint64_t real_us, size_t budget) {
     clock.advance(real_us);
     size_t done = 0;
+    while (weather && done < std::min<size_t>(budget,4) && weather->hour < clock.elapsed_us/hour_us) {
+        weather->step();
+        ++done;
+    }
     while (done < budget && !pending_.empty() && pending_.begin()->first < clock.elapsed_us/hour_us) {
         auto task = pending_.extract(pending_.begin());
         auto& n = nodes_.at(task.value().second);
@@ -102,7 +116,7 @@ size_t Ecology::advance(uint64_t real_us, size_t budget) {
 void Ecology::save(std::ostream& out) const {
     std::ostringstream data;
     data.imbue(std::locale::classic());
-    data << std::setprecision(17) << "YDREG 3 " << radius_ << ' ' << clock.elapsed_us << ' '
+    data << std::setprecision(17) << (weather ? "YDREG 4 " : "YDREG 3 ") << radius_ << ' ' << clock.elapsed_us << ' '
          << clock.acceleration << ' ' << nodes_.size() << '\n';
     for (auto& [k,n] : nodes_) {
         auto& s = n.soil;
@@ -112,6 +126,7 @@ void Ecology::save(std::ostream& out) const {
     data << changes_.size() << '\n';
     for (auto& [k,c] : changes_)
         data << k[0] << ' ' << k[1] << ' ' << k[2] << ' ' << c.start << ' ' << c.duration << '\n';
+    if (weather) weather->save(data);
     out << data.str() << "END\n";
 }
 
@@ -122,7 +137,7 @@ bool Ecology::load(std::istream& in) {
     double radius;
     size_t count;
     if (!(in >> tag >> version >> radius >> next.clock.elapsed_us >> next.clock.acceleration >> count)
-        || tag != "YDREG" || (version < 1 || version > 3) || radius != radius_ || count > 6*256*256+2) return false;
+        || tag != "YDREG" || (version < 1 || version > 4) || radius != radius_ || count > 6*256*256+2) return false;
     for (size_t i = 0; i < count; ++i) {
         Key k;
         Node n;
@@ -142,6 +157,10 @@ bool Ecology::load(std::istream& in) {
                 || !next.changes_.emplace(k,c).second) return false;
         }
     }
+    next.weather = weather;
+    if (version == 4) {
+        if (!next.weather || !next.weather->load(in) || next.weather->hour > next.clock.elapsed_us/hour_us) return false;
+    } else if (next.weather) next.weather->hour = next.clock.elapsed_us/hour_us;
     if (version >= 3 && (!(in >> tag) || tag != "END")) return false;
     in >> std::ws;
     if (!in.eof()) return false;

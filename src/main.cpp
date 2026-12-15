@@ -989,6 +989,7 @@ static void play(const Options& o, const World& world) {
     Menu menu(world, std::string(folder ? folder : "") + "places.txt");
     const std::string person_file = std::string(folder ? folder : "") + "person.txt";
     Ecology ecology(world.bodies.front().radius);
+    ecology.weather.emplace(world.bodies.front());
     const std::string regional = folder ? std::string(folder) + "ecology.txt" : "";
     bool solar_trial = false;
     bool writable = !regional.empty();
@@ -1256,7 +1257,10 @@ static void play(const Options& o, const World& world) {
                 const auto tree = ecology.cell(local,false), grass = ecology.cell(local,true);
                 ImGui::Text("Soil productivity %.2f", Ecology::productivity(ecology.sample(local)));
                 const auto k = Ecology::nearest(local);
-                auto soil = ecology.sample(dvec3(k[0], k[1], k[2]));
+                auto soil = ecology.supplement(dvec3(k[0], k[1], k[2]));
+                auto climate = ecology.weather->sample(local);
+                ImGui::Text("Cloud %.0f%%  Precip %.2f mm/h  Wind %.1f m/s", climate.cloud*100, climate.rain, glm::length(climate.wind));
+                if (ImGui::Button("Release 1 tonne into watershed")) { ecology.weather->pollute(local,1000); save_ecology(); }
                 if (ImGui::Button("Add nutrients (10 g/m2)")) {
                     soil.nutrient_g_m2 += 10;
                     ecology.set(k,soil);

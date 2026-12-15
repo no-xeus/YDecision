@@ -74,7 +74,7 @@ set_source_files_properties(src/hull.cpp PROPERTIES COMPILE_DEFINITIONS SHIP_MES
 
 find_package(Threads REQUIRED)
 # The world knows nothing about the graphics card, so it can be tested alone.
-add_library(world STATIC src/ecology.cpp src/world.cpp src/planet.cpp src/rivers.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
+add_library(world STATIC src/weather.cpp src/ecology.cpp src/world.cpp src/planet.cpp src/rivers.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
 target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
@@ -116,7 +116,7 @@ target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty)
 
 enable_testing()
-foreach(t world sim ship grip figure site ecology)
+foreach(t world sim ship grip figure site ecology weather)
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE src)
   target_link_libraries(${t}_test PRIVATE sim)
