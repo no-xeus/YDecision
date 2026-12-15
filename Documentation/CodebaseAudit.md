@@ -39,3 +39,7 @@ CTest 6/6; `--studio --validate` and `--shots --size 800x800 --validate` without
 ## World ecology feature branch
 
 Flora source/shader registration, renderer dispatch/draw, temporary wind and ground-contact bending, bounded indirect counters and F1 timings are wired in this branch. No build, CTest or Vulkan execution performed here; visual quality, GPU synchronization and performance remain unverified. Planetary scale and dynamic ecology remain proposals in WorldEngine.md.
+
+## P0 · Flora validation and ecology shots
+
+src/{gpu,travel,main}.cpp, shaders/flora.*, tests/world_test.cpp. CTest 6/6, ocean 58.77 percent. Radeon RX 9070 XT RADV 1280×720, six inspected ecology views, synchronization validation zero errors. Settled samples ground 1.30–2.98 ms, compute 0.15–0.48 ms, draw 0.02–1.92 ms, 217–248 Flora patches, 1402/15253–15262 MiB. Counter contention removed and timestamp scopes corrected together. Sparse blades and visible leaf cards remain. Site clearance applies to active sites. Full numerical GPU relief parity and moving LOD checks remain open.

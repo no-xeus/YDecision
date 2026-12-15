@@ -25,7 +25,7 @@ vec3 corner(FloraPatch fp, int i, int j, out uint surface, out vec3 n) {
     Vertex v = pc.vertices.v[fp.first + uint(j * (N + 1) + i)];
     float t = clamp((length(fp.offset + v.pos) - fp.morph_from) / (fp.morph_to - fp.morph_from), 0, 1);
     surface = t < 0.5 ? v.surface & 0xffffu : v.surface >> 16;
-    n = unpack(v.normal);
+    n = mix(unpack(v.normal), unpack(v.parent_normal), t);
     return v.pos + v.morph * t;
 }
 
@@ -39,16 +39,11 @@ bool seen(vec3 at, float r) {
 
 void put(uint kind, Plant p) {
     FloraBlock f = pc.frame.flora;
-    // Saturating reservation: the indirect count never exceeds its buffer partition.
-    uint i = atomicAdd(f.draws[kind].y, 0u);
-    while (i < FLORA_CAP[kind]) {
-        uint previous = atomicCompSwap(f.draws[kind].y, i, i + 1u);
-        if (previous == i) {
-            f.plants.p[FLORA_BASE[kind] + i] = p;
-            return;
-        }
-        i = previous;
-    }
+    // One reservation per candidate. Overflow never writes a plant, and every
+    // overshoot is clamped before the compute-to-indirect barrier.
+    uint i = atomicAdd(f.draws[kind].y, 1u);
+    if (i < FLORA_CAP[kind]) f.plants.p[FLORA_BASE[kind] + i] = p;
+    else atomicMin(f.draws[kind].y, FLORA_CAP[kind]);
 }
 
 void main() {
@@ -78,6 +73,13 @@ void main() {
         // The two triangles of a square, as src/terrain.cpp makes them: a b d, a d c.
         vec3 local = q.x >= q.y ? a + (b - a) * q.x + (d - b) * q.y : a + (cc - a) * q.y + (d - cc) * q.x;
         vec3 at = fp.offset + local;
+        if (pc.frame.surface != 0u) {
+            vec4 x = pc.frame.site_right, z = pc.frame.site_forward;
+            vec2 site = vec2(dot(at, x.xyz) + x.w, dot(at, z.xyz) + z.w);
+            bool rail = pc.frame.surface == 3u;
+            vec2 extent = rail ? vec2(49, 48) : vec2(14, 14);
+            if (all(lessThan(abs(site - vec2(0, rail ? 15 : 6)), extent))) continue;
+        }
         float away = length(at);
         uint surface = q.x < .5 ? (q.y < .5 ? sa : sc) : (q.y < .5 ? sb : sd);   // of the nearest corner
         vec4 soft, hard;
@@ -114,7 +116,7 @@ void main() {
             float trees = extra.y * (.35 + .9 * clumps(face, float(gx) / 11, float(gy) / 11));
             const float SHRUBS[14] = float[14](0, .05, 0, .12, .05, .04, .07, .16, .006, .035, .03, 0, .1, 0);
             float shrubs = SHRUBS[min(biome, 13u)] * (.5 + clumps(face, float(gx) / 5, float(gy) / 5));
-            float steep = smoothstep(.93, .78, flat_);
+            float steep = 1 - smoothstep(.78, .93, flat_);
             trees *= 1 - steep;
             shrubs *= 1 - .7 * steep;
             uint kind;   // 0 broadleaf, 1 conifer, 2 flat-topped, 3 shrub

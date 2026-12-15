@@ -62,13 +62,15 @@ void main() {
             vec4 f = pc.frame.pushers[i];
             if (f.w <= 0) continue;
             vec3 o = world_root - f.xyz;
+            float distance3 = length(o);
+            if (distance3 >= f.w) continue;
             o -= up * dot(o, up);
-            float k = 1 - smoothstep(0, f.w, length(o));
+            float k = 1 - smoothstep(0, f.w, distance3);
             lean += normalize(o + ax * 1e-3) * k * 1.6;
             h *= 1 - .55 * k;
         }
         float wide = (draw == 0u ? .011 : .03) * (1 - t) * (.8 + .5 * r.x);
-        local = root + up * h * t + lean * h * t * t + sway(up, t, r.x * 40 + dot(p.pos, vec3(.13, .07, .11)), 1) * h
+        local = root + up * h * t + lean * h * t * t + sway(up, t, r.x * 40, 1) * h
               + facing * (c.x - .5) * wide;
         vec3 along = normalize(up + lean * 2 * t + vec3(1e-4));
         n = normalize(normalize(cross(facing, along)) + up * .8);

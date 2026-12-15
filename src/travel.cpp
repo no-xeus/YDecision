@@ -30,6 +30,7 @@ dvec3 level(const Body& b, const dvec3& around, double spread) {
             const double h = b.height(glm::normalize(d + (a * double(k % 3 - 1) + c * double(k / 3 - 1)) * (7 / b.radius)));
             lo = std::min(lo, h), hi = std::max(hi, h);
         }
+        if (b.kind == Kind::Planet && lo <= b.sea) continue;
         if (hi - lo < least) least = hi - lo, best = d;
     }
     return best;
@@ -74,6 +75,16 @@ std::vector<Place> places(const World& w) {
         out.push_back({distance < 0 ? "rail settlement" : "transit district",
                        camera_at(p, dir, 1.7, out[3].cam.forward(), 0.13), true});
     }
+    // Fixed daylight samples on the legacy planet. Keep gameplay indices unchanged.
+    auto review = [&](const char* name, dvec3 d) {
+        out.push_back({name, camera_at(p, glm::normalize(d), 2.4, north, .17), false});
+    };
+    review("ecology forest edge", {-.32873920789164,-.751945,-.57140987930712});
+    review("ecology plain", {-.36259411002895,-.711575,-.60181935059228});
+    review("ecology dunes", {-.35748919464033,-.572845,-.73759750656466});
+    review("ecology snowline", {-.33393516872549,-.588615,.73621986176908});
+    review("ecology coast", {-.36024718262123,-.890205,-.27884946725512});
+    review("ecology river", {-.43599946759965,.253485,-.86351017308879});
     return out;
 }
 

@@ -69,6 +69,9 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
         if (p.apiVersion < VK_API_VERSION_1_3 || p.limits.maxPushConstantsSize < 256) continue;
         const int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 1 : 0;
         uint32_t q = 0;
+        VkPhysicalDeviceFeatures supported{};
+        vkGetPhysicalDeviceFeatures(c, &supported);
+        if (!supported.drawIndirectFirstInstance) continue;
         vkGetPhysicalDeviceQueueFamilyProperties(c, &q, nullptr);
         std::vector<VkQueueFamilyProperties> families(q);
         vkGetPhysicalDeviceQueueFamilyProperties(c, &q, families.data());
@@ -284,7 +287,7 @@ VkCommandBuffer Gpu::begin() {
 void Gpu::mark(VkCommandBuffer cmd, int pass, bool done) {
     Frame& f = frames_[frame];
     const uint32_t q = uint32_t(2 + 2 * pass + (done ? 1 : 0));
-    vkCmdWriteTimestamp2(cmd, done ? VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT : VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, f.times, q);
+    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, f.times, q);
     f.marked |= 1u << (q - 2);
 }
 

@@ -706,6 +706,8 @@ static void shots(const Options& o, const World& world) {
         model = scanned(follow(sim,o.time,false,false,{{0,1},{},true}));
         view("after running",2,{0,.93,0},2.4,Pelvis);
     }
+    if (!o.studio) for (size_t i = 8; i < spots.size(); ++i)
+        all.push_back({spots[i].name, {spots[i].cam, {}, nullptr}});
     for (const Shot& p : all) {
         r.exposure = p.scene.studio.isolated() ? o.power : 1;
         ++n;
@@ -749,6 +751,10 @@ static void shots(const Options& o, const World& world) {
         gpu.read_back(rgba);
         const std::string path = o.shots + "/" + std::to_string(n) + ".png";
         save_png(path, gpu.size, rgba);
+        const auto [used, budget] = gpu.budget();
+        printf("%s %ux%u ground=%.3f flora_compute=%.3f flora_draw=%.3f ms flora_patches=%zu memory=%.0f/%.0f MiB\n",
+               gpu.name.c_str(), gpu.size.width, gpu.size.height, gpu.pass_ms[0], gpu.pass_ms[1], gpu.pass_ms[2],
+               r.stats.flora_patches, used / 1048576., budget / 1048576.);
         printf("%s  %-34s %4zu patches, complete after %4.0f ms, %.2f ms on the card\n", path.c_str(), p.name.c_str(), r.stats.patches, ms, gpu.gpu_ms);
     }
 }
@@ -1086,7 +1092,7 @@ static void play(const Options& o, const World& world) {
                 if (e.key.scancode == SDL_SCANCODE_F1) info = !info;
                 if (e.key.scancode == SDL_SCANCODE_F2) r.overlay = (r.overlay + 1) % 4;
                 if (e.key.scancode == SDL_SCANCODE_F11) SDL_SetWindowFullscreen(w.window, !(SDL_GetWindowFlags(w.window) & SDL_WINDOW_FULLSCREEN));
-                if (e.key.scancode >= SDL_SCANCODE_1 && e.key.scancode < SDL_SCANCODE_1 + int(spots.size())) {
+                if (e.key.scancode >= SDL_SCANCODE_1 && e.key.scancode < SDL_SCANCODE_1 + std::min(10, int(spots.size()))) {
                     const double scale = cam.speed_scale;
                     cam = spots[e.key.scancode - SDL_SCANCODE_1].cam;
                     cam.speed_scale = scale;

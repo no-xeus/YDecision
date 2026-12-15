@@ -26,3 +26,5 @@
 
 |CONFIRMED|First planet: 30–35k km circumference, 20-hour rotation, extreme seasons, terraforming, finite resources, recoverable extinction and six-month post-conflict recovery|See WorldEngine.md for requirements and unresolved parameters.|
 |PROPOSED|Flora renderer integration on feature branch|Source integration only; requires clean build, CTest, Vulkan validation and visual/density measurements before acceptance.|
+
+|IMPLEMENTED|P0 · Flora validation and ecology shots|See CodebaseAudit.md for validation limits.|
