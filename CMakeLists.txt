@@ -53,7 +53,9 @@ set(SPV)
 foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag face.vert face.frag eye.vert eye.frag hair.vert hair.frag flora.comp flora.vert flora.frag)
   set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
   set(extra_shader_deps)
-  if(s STREQUAL "suit.frag")
+  if(s STREQUAL "relief.comp")
+    list(APPEND extra_shader_deps shaders/height.glsl)
+  elseif(s STREQUAL "suit.frag")
     list(APPEND extra_shader_deps shaders/portrait.glsl shaders/studio.glsl shaders/probe.glsl)
   elseif(s MATCHES "^(face|eye|hair)")
     list(APPEND extra_shader_deps shaders/head.glsl shaders/lit.glsl shaders/probe.glsl)
@@ -131,3 +133,12 @@ if(YD_BLENDER AND Python3_Interpreter_FOUND AND numpy_status EQUAL 0 AND YD_FIT_
             -- "${body_mesh}" "${CMAKE_BINARY_DIR}/fit-poses.txt"
     DEPENDS fit_poses VERBATIM)
 endif()
+
+# Explicit hardware test. Keep CTest usable on CPU-only builders.
+set(parity ${CMAKE_BINARY_DIR}/spv/parity.comp.inc)
+add_custom_command(OUTPUT ${parity}
+  COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${parity} ${CMAKE_SOURCE_DIR}/shaders/parity.comp
+  DEPENDS shaders/parity.comp shaders/height.glsl shaders/biome.glsl shaders/community.h shaders/flora_hash.h VERBATIM)
+add_executable(world_gpu_test EXCLUDE_FROM_ALL tests/world_gpu_test.cpp src/gpu.cpp ${parity})
+target_include_directories(world_gpu_test PRIVATE src ${CMAKE_BINARY_DIR}/spv)
+target_link_libraries(world_gpu_test PRIVATE world thirdparty)

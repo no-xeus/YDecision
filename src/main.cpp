@@ -270,6 +270,12 @@ static void look_panel(Look& l) {
 }
 
 // Pictures of every place, each taken once its ground is complete.
+// Rendering trial only. Keep the catalogue, gravity, orbit and surface in
+// their original coordinates. Y is the provisional spin axis for this preset.
+static dvec3 apparent_star(const Body& planet, const WorldClock& clock) {
+    return planet.pos + glm::length(planet.pos) * clock.local_sun(-planet.pos, {0,1,0});
+}
+
 static void shots(const Options& o, const World& world) {
     std::filesystem::create_directories(o.shots);
     Gpu gpu(nullptr, o.size, false, o.validate);
@@ -724,6 +730,9 @@ static void shots(const Options& o, const World& world) {
             view.ecology = state;
             all.push_back({state == &cleared ? "ecology clearing" : "ecology recruitment",view});
         }
+        Scene night{spots[9].cam};
+        night.star = apparent_star(world.bodies.front(), WorldClock{WorldClock::rotation_us/2});
+        all.push_back({"ecology midnight comparison",night});
     }
     for (const Shot& p : all) {
         r.exposure = p.scene.studio.isolated() ? o.power : 1;
@@ -972,6 +981,7 @@ static void play(const Options& o, const World& world) {
     const std::string person_file = std::string(folder ? folder : "") + "person.txt";
     Ecology ecology(world.bodies.front().radius);
     const std::string regional = folder ? std::string(folder) + "ecology.txt" : "";
+    bool solar_trial = false;
     bool writable = !regional.empty();
     if (writable && std::filesystem::exists(regional)) {
         std::ifstream input(regional);
@@ -1230,6 +1240,7 @@ static void play(const Options& o, const World& world) {
             ImGui::Text("ground %.2f ms, flora compute %.2f ms, flora draw %.2f ms (%zu patches)", gpu.pass_ms[0], gpu.pass_ms[1], gpu.pass_ms[2], r.stats.flora_patches);
             const auto [used, budget] = gpu.budget();
             if (budget) ImGui::Text("device memory %.0f / %.0f MiB", double(used) / 1048576, double(budget) / 1048576);
+            ImGui::Checkbox("20-hour lighting trial (Y axis)", &solar_trial);
             if (writable && b.kind == Kind::Planet && sim.present() && me.on_ground && !me.aboard &&
                 ImGui::CollapsingHeader("Ecology trials")) {
                 const auto local = me.feet - b.pos;
@@ -1366,7 +1377,8 @@ static void play(const Options& o, const World& world) {
         ImGui::Render();
         auto visible = sim.things();
         if (site) visible.insert(visible.end(), site->parts.begin(), site->parts.end());
-        if (!r.draw({view, std::move(visible), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra, body, actors, site, {}, ecology.empty() ? nullptr : &ecology}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
+        if (!r.draw({view, std::move(visible), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra, body, actors, site, {}, ecology.empty() ? nullptr : &ecology,
+                     solar_trial ? apparent_star(world.bodies.front(),ecology.clock) : dvec3(0)}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
     save_ecology();
     if (figure.look != kept && !figure.look.save(person_file))

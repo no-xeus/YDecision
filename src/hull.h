@@ -10,7 +10,7 @@ public:
     ~Hull();
 
     // Returns where the shaders find what belongs to this frame.
-    VkDeviceAddress update(const ShipState& s, const Camera& cam);
+    VkDeviceAddress update(const ShipState& s, const Camera& cam, glm::dvec3 star);
     void shade(VkCommandBuffer cmd, VkPipeline p);   // draws the shadow map
     void draw(VkCommandBuffer cmd) const;            // all that is solid, with its pipeline bound
     void draw_glass(VkCommandBuffer cmd) const;

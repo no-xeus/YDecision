@@ -22,6 +22,7 @@ struct Scene {
     const Site* site = nullptr;
     Studio studio{};
     const Ecology* ecology = nullptr;
+    glm::dvec3 star{0};  // apparent light position in the static body frame
 };
 
 class Renderer {

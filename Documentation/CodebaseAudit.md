@@ -55,3 +55,7 @@ src/ecology.*, tests/ecology_test.cpp. Cube edge interpolation, hourly water bal
 ## P3 · Shared biome tables, soil response and local vegetation edits
 
 src/ecology.*, flora.*, renderer.*, main.cpp, shaders/community.h. CTest 7/7. Eight RX 9070 XT 720p views inspected with no validation errors. Cleared and half-grown canopy visible at identical coordinates, compute 0.305 and 0.304 ms. Trial recovery duration and nutrient response are provisional. Ecology trials edit exact cells on foot, archive separately in ecology.txt. Large edit uploads, species competition and live UI still need evaluation.
+
+## P1 validation · Opt-in solar lighting and Vulkan parity
+
+Scene star feeds sky, relief cache, terrain, suit and hull shadows. CTest 7/7. world_gpu_test checks 20480 samples with shared height.glsl, hashes and biome materials. Worst legacy planet 0.118 m, moon 0.014 m and trial 0.337 m, below provisional 0.2/1 m limits. Nine Radeon views, zero validation errors, midnight foreground nearly black. Earlier 720p descent GPU median 5.96 ms p99 8.13 ms, 107/1320 frames pending refinement.

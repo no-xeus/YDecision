@@ -34,3 +34,5 @@
 |IMPLEMENTED|P2 · Sparse regional soil archive|See CodebaseAudit.md for validation limits.|
 
 |IMPLEMENTED|P3 · Shared biome tables, soil response and local vegetation edits|See CodebaseAudit.md for validation limits.|
+
+|IMPLEMENTED|P1 validation · Opt-in solar lighting and Vulkan parity|See CodebaseAudit.md for validation limits.|

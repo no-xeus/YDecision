@@ -25,7 +25,7 @@ public:
     ~Suit();
 
     // Returns where the shaders find what belongs to this frame. self: place of the person among the things, or -1.
-    VkDeviceAddress update(const Pose* player, std::span<const Pose* const> residents, const Camera& cam, int self, VkPipelineLayout layout, uint32_t offset);
+    VkDeviceAddress update(const Pose* player, std::span<const Pose* const> residents, const Camera& cam, int self, VkPipelineLayout layout, uint32_t offset, glm::dvec3 star);
     void shade(VkCommandBuffer cmd, VkPipeline p, const std::function<void()>& more);   // draws the shadow map; `more` adds to it
     void draw(VkCommandBuffer cmd) const;            // with its pipeline bound
     void draw_shadow(VkCommandBuffer cmd) const { draw(cmd, true); }

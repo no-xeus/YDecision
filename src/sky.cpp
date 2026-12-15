@@ -260,7 +260,7 @@ void Sky::bind(VkCommandBuffer cmd) {
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 2, s, 0, nullptr);
 }
 
-VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposure, const CameraGrade& grade, const Site* site, const Stones::Seen& stones) {
+VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposure, const CameraGrade& grade, const Site* site, const Stones::Seen& stones, glm::dvec3 star) {
     for (Image* i : fresh_)
         gpu_.barrier(cmd, i->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
                      VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
@@ -309,7 +309,7 @@ VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposur
         a.haze_thins = float(b.air.haze_thins);
         a.ozone = vec3(b.air.ozone);
         a.top = float(b.air.top);
-        a.sun = vec3(glm::normalize(-b.pos));
+        a.sun = vec3(glm::normalize(star-b.pos));
         a.high = float(glm::length(cam.pos - b.pos) - b.radius);
         a.low = float(b.low - 500);
         a.layer = uint32_t(std::find(airy_.begin(), airy_.end(), order[i]) - airy_.begin());
@@ -318,7 +318,9 @@ VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposur
         a.cloud_high = float(b.air.cloud_high);
         d.air[i] = a;
     }
-    plan_relief(cam);
+    if (good_ && glm::length(maps_[0].sun-vec3(glm::normalize(star-world_.nearest(cam.pos).pos))) > .01f)
+        d.fresh = 1;
+    plan_relief(cam,star);
     const Body& b = world_.bodies[size_t(map_body_)];
     d.maps = uint32_t(good_);
     d.make = uint32_t(std::max(make_, 0));
@@ -352,12 +354,17 @@ void Sky::tables(VkCommandBuffer cmd) {
     }
 }
 
-// Which map to make in this frame, if any. The sun does not move against the ground, so a map stays good until the camera
-// comes near its edge.
-void Sky::plan_relief(const Camera& cam) {
+// Rebuild one layer per frame when the camera moves or the apparent star
+// shifts by about a tenth of its angular radius. Drop all layers on large jumps.
+void Sky::plan_relief(const Camera& cam, glm::dvec3 star) {
     const Body& b = world_.nearest(cam.pos);
+    const vec3 sunlight = vec3(glm::normalize(star-b.pos));
+
     const int index = int(&b - world_.bodies.data());
-    if (index != map_body_) map_body_ = index, good_ = 0;
+    if (index != map_body_ || (good_ && glm::length(maps_[0].sun-sunlight) > .01f)) {
+        map_body_ = index;
+        good_ = spare_ = 0;
+    }
     const dvec3 up = glm::normalize(cam.pos - b.pos);
     const double high = std::max(glm::length(cam.pos - b.pos) - b.radius - b.high, 0.0);
     make_ = -1;
@@ -366,7 +373,7 @@ void Sky::plan_relief(const Camera& cam) {
         if (i < MAPS - good_) return true;
         const Relief& m = maps_[size_t(i - (MAPS - good_))];
         const double off = std::acos(std::min(glm::dot(glm::normalize(dvec3(m.mid)), up), 1.0));
-        return off > 0.3 * m.half_wide;
+        return off > 0.3 * m.half_wide || glm::length(m.sun-sunlight) > .0005f;
     };
     int pick = -1;
     if (good_ < MAPS) pick = MAPS - 1 - good_;
@@ -383,7 +390,7 @@ void Sky::plan_relief(const Camera& cam) {
     m.north = vec3(glm::cross(up, east));
     m.radius = float(b.radius);
     m.layer = uint32_t(spare_);
-    m.sun = vec3(glm::normalize(-b.pos));
+    m.sun = sunlight;
     m.kind = b.kind == Kind::Moon;
     m.top = float(b.high);
     if (good_ < MAPS) {
@@ -403,6 +410,9 @@ void Sky::plan_relief(const Camera& cam) {
 
 void Sky::relief(VkCommandBuffer cmd) {
     if (make_ < 0) return;
+    // A previous frame can still be sampling a layer being recycled.
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 0, nullptr);
     for (VkPipeline p : relief_) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p);
         vkCmdDispatch(cmd, MAP / 8, MAP / 8, 1);

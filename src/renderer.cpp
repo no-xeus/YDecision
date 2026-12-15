@@ -362,7 +362,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         p.morph_to = float(to);
         p.morph_from = float(to * terrain::MORPH_FROM);
         p.kind = b.kind == Kind::Moon;
-        p.sun = vec3(glm::normalize(-b.pos));
+        p.sun = vec3(glm::normalize(scene.star-b.pos));
         p.radius = float(b.radius);
         out[i] = p;
         const uint32_t shift = uint32_t(std::max(0., std::round(std::log2(b.radius / PlanetProfile::legacy_radius))));
@@ -387,18 +387,18 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     push.right = vec4(vec3(right), tx);
     push.up = vec4(vec3(up), ty);
     push.back = vec4(vec3(back), gpu_.size.height);
-    const double sun = glm::length(cam.pos);
-    push.sun = vec4(vec3(-cam.pos / sun), std::asin(std::min(world_.sun_radius / sun, 1.0)));
+    const double sun = glm::length(scene.star-cam.pos);
+    push.sun = vec4(vec3((scene.star-cam.pos) / sun), std::asin(std::min(world_.sun_radius / sun, 1.0)));
     push.exposure = exposure;
     const Shown shown = put_things(scene, things_[f].mapped);
     push.shades = shown.shades;
     const ShipState& ship = scene.ship;
     const bool ship_near = ship.mass > 0 && glm::length(ship.pos - cam.pos) < 60e3;
-    push.ship = hull_.update(ship, cam);
+    push.ship = hull_.update(ship, cam, scene.star);
     push.ship_rot = vec4(ship.rot.x, ship.rot.y, ship.rot.z, ship.rot.w);
     push.ship_at = vec4(vec3(ship.pos - cam.pos), ship_near ? 1 : 0);
     suit_.studio = scene.studio;
-    push.suit = suit_.update(scene.body, scene.residents, cam, scene.person ? 0 : -1, sky_.layout, offsetof(Push, suit));
+    push.suit = suit_.update(scene.body, scene.residents, cam, scene.person ? 0 : -1, sky_.layout, offsetof(Push, suit), scene.star);
     push.portrait = portrait_.update(suit_, cam);
     portrait_.suit_wire = scene.studio.mode == 3;
     push.things = things_[f].address;
@@ -406,7 +406,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const dvec3 ground_up = glm::normalize(cam.pos - near_body.pos);
     // Behind the body's edge the sun is gone; the edge lies lower the higher one is.
     const double edge = -std::sqrt(std::max(0.0, 1 - std::pow(near_body.radius / glm::length(cam.pos - near_body.pos), 2)));
-    const double rise = glm::dot(ground_up, -cam.pos / sun);
+    const double rise = glm::dot(ground_up, (scene.star-cam.pos) / sun);
     push.ground = vec4(vec3(ground_up), glm::smoothstep(edge - 0.02, edge + 0.03, rise));
     sky_.overlay = overlay;
     sky_.flora = flora_.prepare(plants, scene.ecology);
@@ -417,7 +417,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     sky_.pushers.fill(vec4(0));
     if (scene.person && scene.person->on_ground && !scene.person->aboard)
         sky_.pushers[0] = vec4(vec3(scene.person->feet - cam.pos), .65f);
-    push.frame = sky_.start(cmd, cam, exposure, grade, scene.site, stones_.update(cam, scene.site));
+    push.frame = sky_.start(cmd, cam, exposure, grade, scene.site, stones_.update(cam, scene.site), scene.star);
     vkCmdPushConstants(cmd, sky_.layout, Sky::STAGES, 0, sizeof push, &push);
     sky_.bind(cmd);
     sky_.tables(cmd);

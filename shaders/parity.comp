@@ -1,0 +1,29 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_buffer_reference : require
+#include "height.glsl"
+#include "biome.glsl"
+#include "flora_hash.h"
+layout(local_size_x=64) in;
+struct Sample {
+    vec3 point;
+    float spacing;
+    uint surface;
+    float height;
+    uint seed;
+    vec4 soft, hard;
+    vec2 extra;
+};
+layout(buffer_reference, scalar) buffer Samples { Sample data[]; };
+layout(push_constant, scalar) uniform Push { Samples samples; } pc;
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    Sample s = pc.samples.data[i];
+    texel = s.spacing;
+    s.height = s.spacing < 0 ? moon_height(s.point) : planet_height(s.point);
+    s.seed = flora_hash(i%6, i, 7*i, i%2);
+    cover(s.surface,s.soft,s.hard,s.extra);
+    pc.samples.data[i] = s;
+}

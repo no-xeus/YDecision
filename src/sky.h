@@ -24,7 +24,7 @@ public:
     void show_suit(VkImageView map) { show(13, map, smooth_); }   // the person's, see suit.h
     void show_portrait(uint32_t which, VkImageView view) { show(16 + which, view, which < 2 ? smooth_ : fine_); }   // see portrait.h
     // Before anything is drawn. Returns where the shaders find what belongs to this frame.
-    VkDeviceAddress start(VkCommandBuffer cmd, const Camera& cam, float exposure, const CameraGrade& grade, const Site* site, const Stones::Seen& stones);
+    VkDeviceAddress start(VkCommandBuffer cmd, const Camera& cam, float exposure, const CameraGrade& grade, const Site* site, const Stones::Seen& stones, glm::dvec3 star);
     void tables(VkCommandBuffer cmd);    // only does something the first time; needs the push constants
     void relief(VkCommandBuffer cmd);    // shadows of mountains around, a map at a time
     void clouds(VkCommandBuffer cmd);    // once the depth of what stands before them is known
@@ -56,7 +56,7 @@ public:
 
 private:
     void drop_clouds();
-    void plan_relief(const Camera& cam);
+    void plan_relief(const Camera& cam, glm::dvec3 star);
     VkPipeline compute(std::span<const uint32_t> code, int part = 0);
     void show(uint32_t binding, VkImageView view, VkSampler s, int set = -1);   // -1: in all sets
     void store(uint32_t binding, VkImageView view, int set = -1);
