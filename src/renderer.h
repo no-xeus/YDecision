@@ -40,6 +40,7 @@ public:
     const Portrait& portrait() const { return portrait_; }
     CameraGrade grade;
     float exposure = 1;                  // on top of what the eye does by itself
+    uint32_t overlay = 0;                // F2: 0 none, 1 biomes, 2 moisture and trees, 3 detail against pixel size
     void hurry() { sky_.at_once = true; }   // for single pictures
     struct Stats {
         size_t patches = 0, missing = 0, resident = 0, uploaded = 0;

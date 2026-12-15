@@ -346,8 +346,10 @@ struct Sim::Impl {
     }
     void go_along() {   // after each step
         if (drift == dvec3(0)) return;
-        const dvec3 by = drift * STEP;
-        origin += by;
+        // Far from the sun the origin cannot take every bit of a step: what waits moves back by what it really took.
+        const dvec3 was = origin;
+        origin += drift * STEP;
+        const dvec3 by = origin - was;
         for (Item& i : items)
             if (i.away) i.pos -= by, i.old_pos = i.pos;
         if (ship && ship->waits) ship->pos -= by, ship->old_pos = ship->pos;

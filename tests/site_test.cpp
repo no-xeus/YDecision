@@ -33,7 +33,7 @@ int main() {
         const glm::vec2 uv = glm::vec2(site->local(shifted)) +
             glm::vec2(glm::dot(relative, glm::vec3(site->right)), glm::dot(relative, glm::vec3(site->forward)));
         check(glm::length(uv - glm::vec2(2.82f, 6.4f)) < .0001f, "paving stays fixed in camera space");
-        const auto edge = site->centre + site->right * 12.0;
+        const auto edge = site->centre + site->right * (n == 6 ? 47.5 : 12.0);
         check(site->stone_scale(target) == 0 && std::abs(site->stone_scale(edge) - .5) < .001 &&
               site->stone_scale(edge + site->right * 2.0) == 1, "stone clearance fades across apron edge");
         sim.enter(cam.pos - up * Sim::EYES, cam.forward());
@@ -68,6 +68,32 @@ int main() {
         check(sim.ray(middle - direction, middle + direction) == 1, "unload resident colliders");
     }
     check(!actors.objective(), "complete the delivery");
+    const Site& farm = *local_site(sites,spots[6].cam.pos);
+    const auto& ground = world.nearest(farm.centre);
+    const auto up = glm::normalize(farm.centre-ground.pos);
+    const auto base = farm.centre-up*ground.altitude(farm.centre);
+    printf("farm %zu solids, %zu crop patches\n",farm.parts.size(),farm.crops.size());
+    check(farm.parts.size()+farm.crops.size()<1900 && !farm.crops.empty(), "farm leaves room for effects");
+    auto walk = [&](double x,double start,double finish,double height) {
+        const auto p = base+farm.right*x+farm.forward*start;
+        sim.enter(p+up*(.15-ground.altitude(p)),farm.forward);
+        sim.surroundings(farm.parts,{});
+        sim.want({.move={0,1}});
+        for (int i=0;i<1200 && farm.local(sim.person().feet).y<finish;++i) sim.advance(1./60);
+        sim.want({});
+        const auto feet=sim.person().feet;
+        printf("walk %.1f reached %.2f at %.2f\n",x,farm.local(feet).y,glm::dot(feet-base,up));
+        check(farm.local(feet).y>=finish && std::abs(glm::dot(feet-base,up)-height)<.12,
+              "walk from soil up ramp onto floor");
+    };
+    walk(-20,-6,9,1.82);
+    walk(20,-6,9,2.64);
+    walk(-34,-31,5,6.5);
+    walk(34,-31,5,6.5);
+    call_at_site(sim,world,spots[6].cam,&farm);
+    for (int i=0;i<180;++i) sim.advance(1./60);
+    check(glm::length(farm.local(sim.ship_now().pos)-glm::dvec2(-9,32))<1 &&
+          glm::length(sim.ship_now().vel)<.25, "ship settles on farm pad");
     fs::remove(dir / "dispatch.txt");
     fs::remove(dir);
 }

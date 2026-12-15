@@ -29,6 +29,7 @@ struct Options {
     int rig = 0;
     float key = 0, power = 1, orbit = 0, zoom = 1, time = 2;
     bool vsync = true, validate = false;
+    uint32_t overlay = 0;               // the ground's debug view in pictures, as F2
 };
 
 static glm::vec3 paint(uint32_t i) {
@@ -274,6 +275,7 @@ static void shots(const Options& o, const World& world) {
     Gpu gpu(nullptr, o.size, false, o.validate);
     Renderer r(gpu, world);
     r.hurry();
+    r.overlay = o.overlay;
     int n = 0;
     struct Shot {
         std::string name;
@@ -526,6 +528,12 @@ static void shots(const Options& o, const World& world) {
             const std::string where = site == 3 ? "repair yard" : site == 5 ? "lunar post" : spots[site].name;
             scene.site = local_site(sites, cam.pos);
             scene.things = scene.site->parts;
+            if (site == 6) {
+                Sim parked(world);
+                call_at_site(parked, world, cam, scene.site);
+                for (int i=0;i<180;++i) parked.advance(1./60);
+                scene.ship = parked.ship();
+            }
             Camera overview = cam;
             const dvec3 up = glm::normalize(cam.pos - world.nearest(cam.pos).pos);
             scene.cam.look_along(cam.forward() - up * 0.24, up);
@@ -538,6 +546,24 @@ static void shots(const Options& o, const World& world) {
             if (site == 3) {
                 overview.pos = cam.pos + up * 4.0 - cam.forward() * 12.0;
                 overview.look_along(cam.forward() + up * .04, up);
+            }
+            if (site == 6) {
+                overview.pos = cam.pos + up * 24.0 - scene.site->forward * 39.0 + scene.site->right * 26.0;
+                overview.look_along(cam.pos + scene.site->forward * 16.0 - overview.pos, up);
+            }
+            if (site == 6) {
+                auto farm_view = [&](const char* title,double x,double y,double z,double tx,double ty,double tz) {
+                    Scene view = scene;
+                    auto point = [&](double a,double b,double c) -> dvec3 {
+                        return cam.pos + scene.site->right*a + up*b + scene.site->forward*c;
+                    };
+                    view.cam.pos = point(x,y,z);
+                    view.cam.look_along(point(tx,ty,tz)-view.cam.pos,up);
+                    all.push_back({title,view});
+                };
+                farm_view("rail settlement harvest",-15,2.4,-12,-19,2,9);
+                farm_view("rail settlement service road",34,6.6,26,4,1,16);
+                farm_view("rail settlement maintenance",18,2,-3,20,3,8);
             }
             wide.cam = overview;
             all.push_back({"site overview " + where, wide});
@@ -1049,7 +1075,7 @@ static void play(const Options& o, const World& world) {
                     gun = !gun;
                     sim.let_go();
                 }
-                if (e.key.scancode == SDL_SCANCODE_J && !(sim.present() && sim.person().aboard)) call_ship(sim, world, cam, local_site(sites, cam.pos) ? 34 : 20);
+                if (e.key.scancode == SDL_SCANCODE_J && !(sim.present() && sim.person().aboard)) call_at_site(sim, world, cam, local_site(sites, cam.pos));
                 if (e.key.scancode == SDL_SCANCODE_F) {
                     if (sim.present()) sim.leave();
                     else land();
@@ -1058,6 +1084,7 @@ static void play(const Options& o, const World& world) {
                 if (e.key.scancode == SDL_SCANCODE_B) pile(sim, world, cam, 8);
                 if (e.key.scancode == SDL_SCANCODE_C) sim.clear();
                 if (e.key.scancode == SDL_SCANCODE_F1) info = !info;
+                if (e.key.scancode == SDL_SCANCODE_F2) r.overlay = (r.overlay + 1) % 4;
                 if (e.key.scancode == SDL_SCANCODE_F11) SDL_SetWindowFullscreen(w.window, !(SDL_GetWindowFlags(w.window) & SDL_WINDOW_FULLSCREEN));
                 if (e.key.scancode >= SDL_SCANCODE_1 && e.key.scancode < SDL_SCANCODE_1 + int(spots.size())) {
                     const double scale = cam.speed_scale;
@@ -1067,7 +1094,7 @@ static void play(const Options& o, const World& world) {
                     sim.leave();
                     if (spots[size_t(e.key.scancode - SDL_SCANCODE_1)].stand) {
                         land();
-                        call_ship(sim, world, cam, 34);
+                        call_at_site(sim, world, cam, local_site(sites, cam.pos));
                     }
                 }
                 break;
@@ -1308,12 +1335,13 @@ int main(int argc, char** argv) {
         else if (a == "--power" && next) o.power = glm::clamp(float(std::atof(argv[++i])),.05f,10.f);
         else if (a == "--time" && next) o.time = glm::clamp(float(std::atof(argv[++i])),.1f,10.f);
         else if (a == "--only" && next) o.only = argv[++i];
+        else if (a == "--overlay" && next) o.overlay = uint32_t(std::clamp(std::atoi(argv[++i]), 0, 3));
         else if (a == "--descent" && next) o.descent = argv[++i];
         else if (a == "--size" && next && sscanf(next, "%ux%u", &o.size.width, &o.size.height) == 2 && o.size.width && o.size.height) ++i;
         else if (a == "--no-vsync") o.vsync = false;
         else if (a == "--validate") o.validate = true;
         else {
-            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder]\n");
+            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder]\n");
             return 2;
         }
     }

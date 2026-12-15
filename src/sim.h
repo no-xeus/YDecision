@@ -15,7 +15,7 @@
 #include <vector>
 
 struct Thing {
-    enum Kind : uint32_t { Box, Ball, Shade, Plain, Lamp, Flame = 6 } kind;   // only the first two fall about
+    enum Kind : uint32_t { Box, Ball, Shade, Plain, Lamp, Crop, Flame = 6 } kind;   // only the first two fall about
     uint32_t id;
     glm::dvec3 pos;        // world
     glm::dquat rot;

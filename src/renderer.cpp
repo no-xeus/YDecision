@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include "sites.h"
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -102,7 +103,7 @@ struct Push {
     VkDeviceAddress ship, frame, suit, portrait;
 };
 static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 && sizeof(Push) == Sky::PUSH);
-constexpr size_t THING_CAPACITY = Sim::MOST + 512;  // site geometry, player, effects and held objects
+constexpr size_t THING_CAPACITY = Sim::MOST + 2048;  // site geometry, player, effects and held objects
 constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
 
 Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), stones_(gpu, world), hull_(gpu), suit_(gpu), portrait_(gpu) {
@@ -262,11 +263,25 @@ Renderer::Shown Renderer::put_things(const Scene& scene, void* to) const {
     for (const Thing& t : scene.things)
         if (const double d = far(t.pos); d < 20e3) order.push_back({d, &t});
     std::sort(order.begin(), order.end());
+    // Reserve shadow slots for broad roofs and decks even when a nearby
+    // fence would otherwise consume the entire ray budget.
+    if (scene.site && scene.site->surface == Site::Surface::Rail && order.size() > SHADES) {
+        auto score = [](const auto& entry) {
+            const auto h = entry.second->half;
+            double area = h.x*h.y + h.y*h.z + h.z*h.x;
+            return (entry.first+6.) / std::sqrt(.25+area);
+        };
+        std::partial_sort(order.begin(),order.begin()+32,order.end(),
+                          [&](const auto& a,const auto& b) { return score(a)<score(b); });
+        std::sort(order.begin()+32,order.end());
+    }
     for (auto& [d, t] : order) put_thing(*t);
     shown.shades = uint32_t(std::min(shown.kinds.size(), SHADES));
     auto clear = [](const Thing& t) { return t.kind == Thing::Flame; };
     for (const Thing& t : scene.extra)
         if (!clear(t)) put_thing(t);
+    if (scene.site)
+        for (const auto& patch : scene.site->crops) put_thing(patch);
     shown.clear_first = uint32_t(shown.kinds.size());
     if (far(scene.ship.pos) < 60e3)
         for (const Thing& t : scene.flames) put_thing(t);
@@ -366,6 +381,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const double edge = -std::sqrt(std::max(0.0, 1 - std::pow(near_body.radius / glm::length(cam.pos - near_body.pos), 2)));
     const double rise = glm::dot(ground_up, -cam.pos / sun);
     push.ground = vec4(vec3(ground_up), glm::smoothstep(edge - 0.02, edge + 0.03, rise));
+    sky_.overlay = overlay;
     push.frame = sky_.start(cmd, cam, exposure, grade, scene.site, stones_.update(cam, scene.site));
     vkCmdPushConstants(cmd, sky_.layout, Sky::STAGES, 0, sizeof push, &push);
     sky_.bind(cmd);
@@ -422,7 +438,11 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         if (k != Thing::Shade) vkCmdDraw(cmd, k == Thing::Ball || k == Thing::Flame ? 48 * 24 * 6 : 6 * 6, 1, 0, i);
     };
     if (!isolated) {
-        for (uint32_t i = 0; i < shown.clear_first; ++i) draw_thing(i);
+        uint32_t first_crop = shown.clear_first;
+        while (first_crop && shown.kinds[first_crop-1] == Thing::Crop) --first_crop;
+        for (uint32_t i = 0; i < first_crop; ++i) draw_thing(i);
+        if (first_crop < shown.clear_first)
+            vkCmdDraw(cmd, 4 * 10 * 5 * 6, shown.clear_first-first_crop, 0, first_crop);
         if (ship_near) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ship_pipe_);
             hull_.draw(cmd);

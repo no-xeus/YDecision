@@ -18,7 +18,7 @@ constexpr double DETAIL = 2.6;                              // split when nearer
 constexpr double MORPH_FROM = 0.85;                         // share of that distance where changing over begins
 // A larger patch must not yet change where it touches a smaller one, or they gap. A patch is at most 1.5 lengths across.
 static_assert(2 * MORPH_FROM * DETAIL > DETAIL + 1.5);
-constexpr uint32_t SLOTS = 4096;                            // patches kept, about 660 MB on the graphics card
+constexpr uint32_t SLOTS = 4096;                            // patches kept, about 735 MB on the graphics card
 
 struct Key {
     uint8_t body = 0, face = 0, level = 0;
@@ -33,8 +33,12 @@ struct Vertex {
     float height;
     glm::vec3 morph;       // to the place this vertex has on the parent patch
     uint32_t normal, parent_normal;
+    // What covers the ground, here and at its place on the parent patch, 16 bits each: biome a, biome b, share of b in
+    // sixteenths of a half, moisture in sixteenths. See pack_surface and shaders/terrain.vert.
+    uint32_t surface;
 };
-static_assert(sizeof(Vertex) == 36);
+static_assert(sizeof(Vertex) == 40);
+uint32_t pack_surface(const Biomes& b, double moisture);
 
 struct Mesh {
     Key key;
@@ -93,6 +97,8 @@ private:
     std::unordered_map<uint64_t, Node> nodes_;
     std::vector<uint32_t> free_;
     std::vector<Wish> wishes_;
+    glm::dvec3 last_eye_{0}, ahead_{0};
+    double lead_ = 0;
     uint64_t frame_ = 0;
     size_t missing_ = 0;
 

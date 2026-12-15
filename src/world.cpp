@@ -1,21 +1,11 @@
 #include "world.h"
 #include "noise.h"
+#include "rivers.h"
 #include <algorithm>
 
 using glm::dvec3;
 
-// shaders/relief.comp repeats both of these for shadows.
-static double planet_height(const dvec3& p) {
-    const double km = 1000;
-    const dvec3 w = p / (300 * km);
-    const dvec3 q = p + 70 * km * dvec3(noise(w, 1), noise(w, 2), noise(w, 3));
-    const double plains = 4200 * fbm(q / (1100 * km), 5, 10);
-    const double m = glm::smoothstep(-0.08, 0.3, fbm(q / (380 * km), 4, 20));
-    const double peaks = 6500 * m * ridged(q / (75 * km), 9, 30);
-    const double hills = 320 * (0.2 + m) * fbm(p / (6 * km), 6, 50);
-    const double ground = 10 * fbm(p / 140.0, 7, 60);
-    return plains + peaks + hills + ground;
-}
+// shaders/relief.comp repeats both families for shadows: the planet is in planet.cpp.
 
 // One bowl with a rim in about half the cells of a grid. The influence stays within 3/4 of a cell, so 8 cells are enough.
 static double craters(const dvec3& p, double cell, uint32_t seed) {
@@ -48,7 +38,22 @@ static double moon_height(const dvec3& p) {
 
 double Body::height(const dvec3& dir) const {
     const dvec3 p = dir * radius;
-    return kind == Kind::Planet ? planet_height(p) : moon_height(p);
+    return kind == Kind::Planet ? planet::height(p) : moon_height(p);
+}
+
+Climate Body::climate(const dvec3& dir) const {
+    if (kind != Kind::Planet) {
+        Climate c;
+        c.temperature = -20, c.moisture = 0, c.height = height(dir), c.coast = 1;
+        return c;
+    }
+    const double h = height(dir);
+    return planet::finish(planet::base(dir, radius), h - sea, rivers ? rivers->distance(dir) : 1e9);
+}
+
+Biomes Body::biomes(const dvec3& dir) const {
+    if (kind != Kind::Planet) return {Biome::Stony, Biome::Stony, 0};
+    return planet::classify(climate(dir), planet::coarse(dir * radius).dry);
 }
 
 double Body::altitude(const dvec3& world) const {
@@ -62,8 +67,9 @@ World::World() {
     const dvec3 planet(1.5e10, 0, 0);
     const dvec3 moon = planet + 4.0e7 * glm::normalize(dvec3(-0.55, 0.12, 0.8));
     sun_radius = 7.0e7;
-    bodies = {{"Planet", Kind::Planet, planet, 1.0e6, 9.81, {.density = 1.225, .cloudy = 0.45}, -6000, 12000},
-              {"Moon", Kind::Moon, moon, 2.5e5, 1.62, {}, -14000, 6000}};
+    bodies = {{"Planet", Kind::Planet, planet, 1.0e6, 9.81, {.density = 1.225, .cloudy = 0.45}, -4600, 9000, 0, nullptr},
+              {"Moon", Kind::Moon, moon, 2.5e5, 1.62, {}, -14000, 6000, 0, nullptr}};
+    bodies[0].rivers = std::make_shared<Rivers>(bodies[0].radius);
 }
 
 dvec3 World::gravity(const dvec3& world) const {

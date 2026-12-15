@@ -95,12 +95,23 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
     VkPhysicalDeviceFeatures2 f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f12};
     f.features.fillModeNonSolid = f.features.textureCompressionBC = f.features.samplerAnisotropy = VK_TRUE;
     f.features.shaderInt64 = f.features.shaderStorageImageExtendedFormats = VK_TRUE;
-    const char* swap = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+    std::vector<const char*> wanted;
+    if (window) wanted.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    {
+        // How much memory the card would rather we used, when the driver says (VK_EXT_memory_budget).
+        uint32_t count = 0;
+        vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> all(count);
+        vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, all.data());
+        for (const auto& e : all)
+            if (std::string(e.extensionName) == VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) has_budget_ = true;
+        if (has_budget_) wanted.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    }
     VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f};
     dci.queueCreateInfoCount = 1;
     dci.pQueueCreateInfos = &qci;
-    dci.enabledExtensionCount = window ? 1 : 0;
-    dci.ppEnabledExtensionNames = &swap;
+    dci.enabledExtensionCount = uint32_t(wanted.size());
+    dci.ppEnabledExtensionNames = wanted.data();
     VK(vkCreateDevice(physical, &dci, nullptr, &device));
     volkLoadDevice(device);
     vkGetDeviceQueue(device, family, 0, &queue);
@@ -128,7 +139,7 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
         VK(vkCreateSemaphore(device, &sci, nullptr, &fr.acquired));
         VkQueryPoolCreateInfo tci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
         tci.queryType = VK_QUERY_TYPE_TIMESTAMP;
-        tci.queryCount = 2;
+        tci.queryCount = 2 + 2 * PASSES;
         VK(vkCreateQueryPool(device, &tci, nullptr, &fr.times));
     }
     if (window)
@@ -250,16 +261,39 @@ VkCommandBuffer Gpu::begin() {
     }
     VK(vkResetFences(device, 1, &f.done));
     if (f.timed) {
-        uint64_t t[2];
+        uint64_t t[2 + 2 * PASSES];
         if (vkGetQueryPoolResults(device, f.times, 0, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
             gpu_ms = double(t[1] - t[0]) * tick_ns_ * 1e-6;
+        for (int i = 0; i < PASSES; ++i)
+            if ((f.marked >> (2 * i) & 3) == 3 &&
+                vkGetQueryPoolResults(device, f.times, uint32_t(2 + 2 * i), 2, 16, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+                pass_ms[i] = double(t[1] - t[0]) * tick_ns_ * 1e-6;
     }
+    f.marked = 0;
     VK(vkResetCommandPool(device, f.pool, 0));
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
     VK(vkBeginCommandBuffer(f.cmd, &bi));
-    vkCmdResetQueryPool(f.cmd, f.times, 0, 2);
+    vkCmdResetQueryPool(f.cmd, f.times, 0, 2 + 2 * PASSES);
     vkCmdWriteTimestamp2(f.cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, f.times, 0);
     return f.cmd;
+}
+
+void Gpu::mark(VkCommandBuffer cmd, int pass, bool done) {
+    Frame& f = frames_[frame];
+    const uint32_t q = uint32_t(2 + 2 * pass + (done ? 1 : 0));
+    vkCmdWriteTimestamp2(cmd, done ? VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT : VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, f.times, q);
+    f.marked |= 1u << (q - 2);
+}
+
+std::pair<VkDeviceSize, VkDeviceSize> Gpu::budget() const {
+    if (!has_budget_) return {0, 0};
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT b{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+    VkPhysicalDeviceMemoryProperties2 p{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, &b};
+    vkGetPhysicalDeviceMemoryProperties2(physical, &p);
+    VkDeviceSize used = 0, most = 0;
+    for (uint32_t h = 0; h < p.memoryProperties.memoryHeapCount; ++h)
+        if (p.memoryProperties.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) used += b.heapUsage[h], most += b.heapBudget[h];
+    return {used, most};
 }
 
 void Gpu::end() {

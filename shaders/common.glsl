@@ -7,6 +7,7 @@ struct Vertex {
     float height;
     vec3 morph;
     uint normal, parent_normal;
+    uint surface;        // here, and at its place on the parent: see biome.glsl
 };
 struct Patch {
     vec3 offset;         // centre from the camera
@@ -146,6 +147,31 @@ layout(buffer_reference, scalar) readonly buffer Portrait {
     uvec4 group[5];      // first hair, points of each, first point: head, brows, stubble, down, lashes
 };
 layout(buffer_reference, scalar) buffer Eye { float used_to; };
+// Plants, made on the card each frame from the ground that is drawn: see src/flora.h and shaders/flora.comp.
+struct Plant {
+    vec3 pos;            // root, from the camera
+    float size;          // tall, metres
+    vec3 up;             // the way it grows
+    uint seed;
+    uint look;           // kind 4 bits, moisture 4, dryness 4, how far it has faded in 8
+};
+layout(buffer_reference, scalar) buffer Plants { Plant p[]; };
+struct FloraPatch {
+    vec3 offset;         // centre from the camera
+    float morph_from;
+    vec3 centre;         // from the middle of the body
+    float morph_to;
+    uint first;          // its first vertex
+    uint face_level;     // face, level << 8
+    uint x, y;           // its place in the quadtree
+};
+layout(buffer_reference, scalar) buffer FloraBlock {
+    uvec4 draws[4];      // as VkDrawIndirectCommand: grass near, grass far, trees near, trees far
+    Plants plants;
+    uint count;          // patches
+    uint spare;
+    FloraPatch patches[];
+};
 layout(buffer_reference, scalar) readonly buffer Frame {
     uint airs;
     float exposure;      // by hand; the eye adapts on top of it
@@ -167,6 +193,12 @@ layout(buffer_reference, scalar) readonly buffer Frame {
     vec4 grade; // strength, warmth, saturation, shadow recovery
     vec4 site_right, site_forward; // axes and camera offsets in metres
     uint surface;
+    float site_height;
+    uint overlay;        // 0 none, 1 biomes, 2 moisture and trees, 3 detail against pixel size
+    vec4 wind;           // xyz: towards, metres a second, from the camera's axes of the world; w: gusts 0..1
+    vec4 pushers[8];     // feet that bend the grass: from the camera, w radius; 0 where none
+    FloraBlock flora;
+    uint has_flora;      // 1 when plants are drawn
 };
 
 layout(push_constant, scalar) uniform Push {

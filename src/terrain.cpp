@@ -1,4 +1,5 @@
 #include "terrain.h"
+#include "rivers.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -45,6 +46,12 @@ static uint32_t pack_normal(vec3 n) {   // octahedral
     return uint32_t(x & 0xffff) | uint32_t(y & 0xffff) << 16;
 }
 
+uint32_t pack_surface(const Biomes& b, double moisture) {
+    const uint32_t blend = uint32_t(std::clamp(int(std::lround(b.blend * 30)), 0, 15));
+    const uint32_t wet = uint32_t(std::clamp(int(std::lround(moisture * 15)), 0, 15));
+    return uint32_t(b.a) | uint32_t(b.b) << 4 | blend << 8 | wet << 12;
+}
+
 Mesh build(const Body& b, Key key) {
     constexpr int B = 2, W = N + 1 + 2 * B;   // a border of two, for normals that agree with the neighbours
     static thread_local std::array<dvec3, W * W> pos;
@@ -66,6 +73,31 @@ Mesh build(const Body& b, Key key) {
         return glm::normalize(glm::cross(pos[at(i + s, j)] - pos[at(i - s, j)], pos[at(i, j + s)] - pos[at(i, j - s)]));
     };
 
+    // The slow part of the climate on a grid of every fourth vertex; the rest from the height and rivers of each vertex.
+    constexpr int G = N / 4 + 1;
+    static thread_local std::array<planet::Base, G * G> slow;
+    static thread_local std::array<uint32_t, (N + 1) * (N + 1)> cover;
+    const bool planet = b.kind == Kind::Planet;
+    if (planet) {
+        for (int j = 0; j < G; ++j)
+            for (int i = 0; i < G; ++i) slow[size_t(j * G + i)] = planet::base(glm::normalize(pos[at(i * 4, j * 4)]), b.radius);
+        for (int j = 0; j <= N; ++j)
+            for (int i = 0; i <= N; ++i) {
+                const int gi = std::min(i / 4, G - 2), gj = std::min(j / 4, G - 2);
+                const double fx = (i - gi * 4) / 4.0, fy = (j - gj * 4) / 4.0;
+                auto mixed = [&](double planet::Base::*f) {
+                    const auto& s00 = slow[size_t(gj * G + gi)], &s10 = slow[size_t(gj * G + gi + 1)];
+                    const auto& s01 = slow[size_t((gj + 1) * G + gi)], &s11 = slow[size_t((gj + 1) * G + gi + 1)];
+                    return glm::mix(glm::mix(s00.*f, s10.*f, fx), glm::mix(s01.*f, s11.*f, fx), fy);
+                };
+                const planet::Base base{mixed(&planet::Base::t0), mixed(&planet::Base::m0), mixed(&planet::Base::coast),
+                                        mixed(&planet::Base::belt), mixed(&planet::Base::dry)};
+                const dvec3 d = glm::normalize(pos[at(i, j)]);
+                const Climate c = planet::finish(base, high[at(i, j)] - b.sea, b.rivers ? b.rivers->distance(d) : 1e9);
+                cover[size_t(j * (N + 1) + i)] = pack_surface(planet::classify(c, base.dry), c.moisture);
+            }
+    }
+
     Mesh m;
     m.key = key;
     m.centre = pos[at(N / 2, N / 2)];
@@ -81,6 +113,8 @@ Mesh build(const Body& b, Key key) {
             o.morph = vec3(parent - p);
             o.normal = pack_normal(vec3(normal(i, j, 1)));
             o.parent_normal = pack_normal(vec3(glm::normalize(normal(i - a, j - c, 2) + normal(i + a, j + c, 2))));
+            // The parent has no vertex in the middle of an edge: it takes that of one end.
+            o.surface = planet ? cover[size_t(j * (N + 1) + i)] | cover[size_t((j - c) * (N + 1) + i - a)] << 16 : 0;
         }
     const double drop = 3 * b.radius * 1.57079632679 / total;
     int k = (N + 1) * (N + 1);
@@ -204,7 +238,9 @@ void Streamer::visit(Node& n, const View& view, const dvec3& local, std::vector<
     bool seen = true;
     for (const dvec3& p : view.planes) seen &= glm::dot(p, to) > -n.reach;
 
-    if (n.key.level < max_level(b) && d < range(b, n.key.level)) {
+    const double split = range(b, n.key.level);
+    const bool can_split = n.key.level < max_level(b);
+    if (can_split && d < split) {
         Node* child[4];
         bool all = true;
         for (int i = 0; i < 4; ++i) {
@@ -225,10 +261,30 @@ void Streamer::visit(Node& n, const View& view, const dvec3& local, std::vector<
             return;
         }
     }
+    // A leaf that will split soon can use spare worker time. Never count
+    // speculative children as missing, draw them early or touch their LRU age.
+    // These are disjoint from the children requested above.
+    if (can_split && d >= split && d < split + lead_) {
+        const dvec3 future = to - ahead_;
+        const double reach = split + n.reach;
+        if (glm::dot(future, future) < reach * reach) {
+            for (int i = 0; i < 4; ++i) {
+                const Key k = n.key.child(i);
+                if (!nodes_.contains(k.id())) wishes_.push_back({(seen ? 10.0 : 110.0) + d / split, k});
+            }
+        }
+    }
     if (seen) out.push_back({n.slot, n.key, n.centre});
 }
 
 std::vector<Draw> Streamer::select(const View& view) {
+    // Aim three view samples forward, capped to keep a jump from generating
+    // a second working set. Current visible detail always has priority.
+    const dvec3 step = view.pos - last_eye_;
+    last_eye_ = view.pos;
+    const double moved = glm::length(step);
+    lead_ = frame_ && moved > 0.001 && moved < 200.0 ? std::min(3.0 * moved, 96.0) : 0.0;
+    ahead_ = lead_ > 0 ? step * (lead_ / moved) : dvec3(0);
     ++frame_;
     missing_ = 0;
     wishes_.clear();

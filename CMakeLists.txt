@@ -60,7 +60,7 @@ foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.fr
   endif()
   add_custom_command(OUTPUT ${out}
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${out} ${CMAKE_SOURCE_DIR}/shaders/${s}
-    DEPENDS shaders/${s} ${extra_shader_deps} models/federation.inc shaders/common.glsl shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl shaders/ship.glsl VERBATIM)
+    DEPENDS shaders/${s} ${extra_shader_deps} models/federation.inc shaders/common.glsl shaders/biome.glsl shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl shaders/ship.glsl VERBATIM)
   list(APPEND SPV ${out})
 endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/spv)
@@ -70,7 +70,7 @@ set_source_files_properties(src/hull.cpp PROPERTIES COMPILE_DEFINITIONS SHIP_MES
 
 find_package(Threads REQUIRED)
 # The world knows nothing about the graphics card, so it can be tested alone.
-add_library(world STATIC src/world.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
+add_library(world STATIC src/world.cpp src/planet.cpp src/rivers.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
 target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
@@ -86,15 +86,21 @@ if(YD_FIT_WARDROBE)
   endif()
   if(Python3_Interpreter_FOUND AND numpy_status EQUAL 0)
     set(body_mesh "${CMAKE_BINARY_DIR}/fitted.mesh")
+    # The rebuilt work coverall (models/garment/), optional: without it fit.py keeps the old one.
+    set(garment_bake "")
+    if(EXISTS "${CMAKE_SOURCE_DIR}/models/garment/work.bin")
+      set(garment_bake models/garment/work.bin)
+    endif()
     add_custom_command(OUTPUT "${body_mesh}"
       COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/models/fit.py" "${CMAKE_SOURCE_DIR}/models/body.mesh" "${body_mesh}"
-      DEPENDS models/body.mesh models/skeleton.json models/fit.py models/wardrobe.py models/federation.py models/federation.inc VERBATIM)
+      DEPENDS models/body.mesh models/skeleton.json models/fit.py models/wardrobe.py models/federation.py models/federation.inc
+              ${garment_bake} VERBATIM)
   else()
     message(WARNING "Python/NumPy unavailable, using the original body without the fitting pass")
   endif()
 endif()
 set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS BODY_MESH="${body_mesh}" OBJECT_DEPENDS "${body_mesh}")
-add_library(sim STATIC src/sim.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp)
+add_library(sim STATIC src/sim.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp src/farm.cpp)
 target_compile_options(sim PRIVATE -Wall -Wextra)
 target_link_libraries(sim PUBLIC world PRIVATE Jolt)
 

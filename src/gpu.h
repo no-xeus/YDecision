@@ -66,6 +66,11 @@ public:
     int frame = 0;                     // 0..FRAMES-1
     uint32_t generation = 0;           // grows whenever the size or the pictures change
     double gpu_ms = 0;                 // time the card spent on a recent frame
+    // Times of parts of a frame: a pass is marked when it starts and when it is done. 0 ground, 1 making plants, 2 plants.
+    static constexpr int PASSES = 3;
+    double pass_ms[PASSES] = {};
+    void mark(VkCommandBuffer cmd, int pass, bool done);
+    std::pair<VkDeviceSize, VkDeviceSize> budget() const;   // device memory in use, and what the driver offers; 0 unknown
     std::string name;
     static int complaints;             // from the validation layer
 
@@ -84,6 +89,7 @@ private:
     uint32_t image_ = 0;
     Image offscreen_;
     float tick_ns_ = 1;
+    bool has_budget_ = false;
     struct Frame {
         VkCommandPool pool;
         VkCommandBuffer cmd;
@@ -91,5 +97,6 @@ private:
         VkSemaphore acquired;
         VkQueryPool times;
         bool timed = false;
+        uint32_t marked = 0;           // which pass times were written
     } frames_[FRAMES];
 };

@@ -15,7 +15,27 @@ void main() {
     int quad = gl_VertexIndex / 6;
     vec2 c = vec2[6](vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1))[gl_VertexIndex % 6];
     vec3 n;
-    if (t.kind != 1 && t.kind != 6) {
+    if (t.kind == 5) {
+        // Four drills per patch, ten plants per drill, five tapered leaves per plant.
+        int plant = quad / 5;
+        float id = t.seed * 41 + plant;
+        vec3 r = fract(vec3(id) * vec3(.1031,.11369,.13787));
+        r += dot(r,r.yzx + 19.19);
+        r = fract((r.xxy + r.yzz) * r.zyx);
+        vec2 root = vec2(float(plant / 10) * .5 - .75, float(plant % 10) * .2 - .9)
+                  + (r.xy - .5) * vec2(.09,.16);
+        float a = r.x * 6.283 + (quad % 5) * 2.4;
+        vec3 outwards = vec3(cos(a),0,sin(a));
+        vec3 across = vec3(outwards.z,0,-outwards.x);
+        float h = c.y, tier = float(quad % 5) / 4;
+        vec3 base = vec3(root.x, dot(root,t.half_size.xz) - .13, root.y);
+        vec3 stem = vec3(.06,t.half_size.y * (.72 + .34*r.z) * (1.15 - .39*tier),0)
+                  + outwards * (.045 + tier*.25);
+        n = normalize(cross(across,stem));
+        if (dot(n,turn_back(t.rot,t.pos)) > 0) across = -across, n = -n;
+        local = base + stem*h + across*(c.x-.5)*mix(.12,.009,h);
+        n = normalize(n + vec3(0,.63,0));
+    } else if (t.kind != 1 && t.kind != 6) {
         float side = (quad & 1) == 0 ? 1 : -1;
         vec3 f = vec3(0), a = vec3(0);
         f[quad / 2] = side;

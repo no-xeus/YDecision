@@ -1,0 +1,70 @@
+#include "flora.h"
+#include <algorithm>
+#include <cstring>
+
+static const uint32_t FLORA_COMP[] =
+#include "flora.comp.inc"
+    ;
+
+static constexpr uint32_t PLANT_BYTES = 36;   // Plant in shaders/common.glsl
+
+Flora::Flora(Gpu& gpu, VkPipelineLayout layout) : gpu_(gpu) {
+    for (int i = 0; i < Gpu::FRAMES; ++i) {
+        block_[i] = gpu.make_buffer(sizeof(Head) + sizeof(Patch) * MOST,
+                                    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+        plants_[i] = gpu.make_buffer(VkDeviceSize(PLANT_BYTES) * FLORA_PLANTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false);
+    }
+    const VkShaderModule m = gpu.shader(FLORA_COMP);
+    VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+    ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, m, "main", nullptr};
+    ci.layout = layout;
+    VK(vkCreateComputePipelines(gpu.device, VK_NULL_HANDLE, 1, &ci, nullptr, &make_));
+    vkDestroyShaderModule(gpu.device, m, nullptr);
+}
+
+Flora::~Flora() {
+    vkDestroyPipeline(gpu_.device, make_, nullptr);
+    for (Buffer& b : block_) gpu_.drop(b);
+    for (Buffer& b : plants_) gpu_.drop(b);
+}
+
+VkDeviceAddress Flora::prepare(const std::vector<Patch>& patches) {
+    count_ = uint32_t(std::min<size_t>(patches.size(), MOST));
+    if (!count_) return 0;
+    // The card has finished with this frame's buffer: Gpu::begin waited for it.
+    auto* head = static_cast<Head*>(block_[gpu_.frame].mapped);
+    for (int k = 0; k < 4; ++k) {
+        head->draws[k][0] = FLORA_CORNERS[k];
+        head->draws[k][1] = 0;   // counted up by the compute pass
+        head->draws[k][2] = 0;
+        head->draws[k][3] = FLORA_BASE[k];
+    }
+    head->plants = plants_[gpu_.frame].address;
+    head->count = count_;
+    head->spare = 0;
+    memcpy(reinterpret_cast<char*>(head) + sizeof(Head), patches.data(), sizeof(Patch) * count_);
+    return block_[gpu_.frame].address;
+}
+
+void Flora::make(VkCommandBuffer cmd) const {
+    if (!count_) return;
+    gpu_.mark(cmd, 1, false);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, make_);
+    vkCmdDispatch(cmd, count_, 2, 1);
+    VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                        VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
+                        VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
+                        VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT};
+    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    d.memoryBarrierCount = 1;
+    d.pMemoryBarriers = &mb;
+    vkCmdPipelineBarrier2(cmd, &d);
+    gpu_.mark(cmd, 1, true);
+}
+
+void Flora::draw(VkCommandBuffer cmd) const {
+    if (!count_) return;
+    gpu_.mark(cmd, 2, false);
+    for (uint32_t k = 0; k < 4; ++k) vkCmdDrawIndirect(cmd, block_[gpu_.frame].buffer, k * 16, 1, 16);
+    gpu_.mark(cmd, 2, true);
+}

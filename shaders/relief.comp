@@ -50,10 +50,27 @@ float ridged(vec3 p, float cell, int octaves, uint seed) {
     }
     return sum;
 }
+// src/planet.cpp, line for line.
 float planet_height(vec3 p) {
-    vec3 w = p / 300e3, q = p + 70e3 * vec3(noise(w, 1), noise(w, 2), noise(w, 3));
-    float plains = 4200 * fbm(q, 1100e3, 5, 10), m = smoothstep(-0.08, 0.3, fbm(q, 380e3, 4, 20));
-    return plains + 6500 * m * ridged(q, 75e3, 9, 30) + 320 * (0.2 + m) * fbm(p, 6e3, 6, 50) + 10 * fbm(p, 140, 7, 60);
+    vec3 w = p / 900e3, q = p + 260e3 * vec3(noise(w, 1), noise(w, 2), noise(w, 3));
+    float coast = fbm(q, 1500e3, 7, 10) - 0.035;
+    float land = smoothstep(-0.02, 0.10, coast);
+    float plate = fbm(q, 800e3, 3, 20), broken = smoothstep(-0.15, 0.2, fbm(q, 600e3, 2, 22));
+    float edge = (1 - smoothstep(0, 0.085, abs(plate))) * broken;
+    float inner = smoothstep(0.14, 0.36, fbm(q, 380e3, 4, 25));
+    float belt = max(edge, inner) * land;
+    float y = p.y / length(p), wet = (0.55 + 0.4 * cos(6 * asin(clamp(y, -1, 1)))) * (1 - 0.55 * smoothstep(0.02, 0.3, coast));
+    float dry = smoothstep(0.32, 0.16, wet) * (1 - belt) * land;
+    float deep = smoothstep(0.035, 0.2, -coast);
+    float sea = coast < 0 ? -140 * clamp(-coast / 0.035, 0, 1) - 3500 * deep + (deep > 0 ? 300 * deep * fbm(p, 250e3, 2, 40) : 0) : 0;
+    float rise = coast > 0 ? 650 * smoothstep(0, 0.35, coast) + 350 * smoothstep(0.25, 0.6, coast) : 0;
+    float above = smoothstep(-0.015, 0.03, coast), fine = smoothstep(-0.035, 0, coast);
+    float peaks = belt > 0 ? 7000 * belt * sqrt(belt) * ridged(q, 75e3, 9, 30) : 0;
+    float hills = above > 0 ? (55 + 420 * belt) * fbm(p, 6e3, 6, 50) * above : 0;
+    float plains = above > 0 ? 40 * fbm(p, 25e3, 3, 45) * above : 0;
+    float dunes = dry > 0 ? dry * (14 * ridged(p, 300, 3, 80) + 9 * fbm(p, 1500, 2, 85)) : 0;
+    float ground = fine > 0 ? 10 * fbm(p, 140, 7, 60) * (0.35 + 0.65 * belt) * (1 - 0.7 * dry) * fine : 0;
+    return sea + rise + peaks + hills + plains + dunes + ground;
 }
 float craters(vec3 p, float cell, uint seed) {
     if (cell * 0.2 < texel) return 0;

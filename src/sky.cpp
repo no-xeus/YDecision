@@ -58,7 +58,14 @@ struct FrameData {
     CameraGrade grade;
     glm::vec4 site_right, site_forward;
     uint32_t surface;
+    float site_height;
+    uint32_t overlay;
+    glm::vec4 wind;
+    glm::vec4 pushers[8];
+    VkDeviceAddress flora;
+    uint32_t has_flora;
 };
+static_assert(offsetof(FrameData, flora) == 1176);
 static_assert(offsetof(FrameData, grade) == 972 && offsetof(FrameData, surface) == 1020);
 static_assert(offsetof(FrameData, stones) == 120 && offsetof(FrameData, air) == 164 && sizeof(Sky::Relief) == 68);
 
@@ -265,8 +272,14 @@ VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposur
     d.exposure = exposure;
     d.grade = grade;
     d.surface = site ? uint32_t(site->surface) : 0;
+    d.overlay = overlay;
+    d.wind = wind;
+    for (size_t i = 0; i < pushers.size(); ++i) d.pushers[i] = pushers[i];
+    d.flora = flora;
+    d.has_flora = flora != 0;
     if (site) {
         const auto offset = site->local(cam.pos);
+        d.site_height = float(glm::dot(cam.pos-site->centre,glm::cross(site->right,site->forward)));
         d.site_right = glm::vec4(site->right, offset.x);
         d.site_forward = glm::vec4(site->forward, offset.y);
     }

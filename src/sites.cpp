@@ -5,7 +5,7 @@ using glm::vec3;
 
 const Site* local_site(const std::vector<Site>& sites, const dvec3& eye) {
     for (const Site& site : sites)
-        if (glm::length(site.centre - eye) < 140) return &site;
+        if (glm::length(site.centre - eye) < (site.surface == Site::Surface::Rail ? 600 : 140)) return &site;
     return nullptr;
 }
 
@@ -70,6 +70,7 @@ std::vector<Site> build_sites(const World& world, const std::vector<Place>& plac
         box(bench,-.58,1.115,0,.63,.03,.48,light,Thing::Lamp);
         for (int j=0;j<3;++j) box(bench,1.9*side,.36+.72*j,0,.89,.72,.84,j==1 ? paint : steel,Thing::Box);
         if (market) {
+            build_farm(site, ground);
             // Remnant of the line behind the stalls, with short sleepers on local ground.
             for (int j=-10; j<=10; ++j) {
                 const dvec3 track = floor(j,12);

@@ -1,7 +1,11 @@
 #pragma once
 // What exists and where. Everything is in metres and doubles, with the sun at the origin.
+#include "planet.h"
 #include <glm/glm.hpp>
+#include <memory>
 #include <vector>
+
+class Rivers;
 
 enum class Kind { Planet, Moon };
 
@@ -26,10 +30,15 @@ struct Body {
     double pull;        // gravity at the radius, m/s2
     Air air;
     double low, high;   // bounds of height(), safe for hiding what is below the horizon
+    double sea = 0;     // where the sea's surface will be, above the radius. Only a level for now: no water is drawn
+    std::shared_ptr<const Rivers> rivers;   // planets only
 
     // Ground above the radius, in metres. The only source of terrain: pictures, camera and later physics all ask it.
     double height(const glm::dvec3& dir) const;
     double altitude(const glm::dvec3& world) const;   // above the ground
+    // The weather of a place on average, and what grows there. A moon has neither: cold, dry, stony.
+    Climate climate(const glm::dvec3& dir) const;
+    Biomes biomes(const glm::dvec3& dir) const;
 };
 
 struct World {
