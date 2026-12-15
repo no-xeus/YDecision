@@ -106,6 +106,7 @@ int main() {
             run(s, 3);
             Person p = s.person_now();
             check(p.on_ground && std::abs(b.altitude(p.feet)) < 0.1, "the person stands, feet above ground", b.altitude(p.feet));
+            check(std::abs(p.air - world.air(p.eyes)) < 1e-6 && std::abs(s.person().air - p.air) < 1e-6, "and knows what air is there, kg/m3", p.air);
             const dvec3 rest = p.feet;
             run(s, 5);
             check(glm::length(s.person_now().feet - rest) < 0.01, "and stands still, metres slid", glm::length(s.person_now().feet - rest));

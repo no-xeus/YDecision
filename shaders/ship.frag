@@ -41,19 +41,48 @@ vec3 plates(vec2 q, vec2 size, float pixel, int salt) {
     return vec3(gap, chance(id, salt + 3), rivet);
 }
 
-// Dark glass with something moving on it. q in metres.
-vec3 show(vec2 q, float pixel, float number) {
-    float t = pc.frame.time;
-    vec2 g = abs(fract(q / 0.025) - 0.5) * 0.025;
-    float w = 0.0007 + pixel * 0.5;
-    vec3 c = vec3(0.004, 0.018, 0.024);
-    c += vec3(0.02, 0.09, 0.11) * smoothstep(w, 0, 0.0125 - max(g.x, g.y)) * clamp(0.003 / pixel, 0, 1);
-    float wave = 0.022 * sin(q.x * 38 + t * 1.1 + number) * sin(q.x * 13 - t * 0.6) + 0.01 * sin(q.x * 90 + t * 2.3);
-    c += vec3(0.15, 0.75, 0.85) * smoothstep(w * 2, 0, abs(q.y - wave));
-    vec2 b = vec2(fract(q.x / 0.05), q.y + 0.065);
-    float high = 0.012 + 0.02 * fract(sin(floor(q.x / 0.05) * 12.9 + number) * 43.7) * (0.8 + 0.2 * sin(t + floor(q.x / 0.05)));
-    c += vec3(0.75, 0.36, 0.08) * step(abs(b.x - 0.5), 0.32) * step(0, b.y) * step(b.y, high);
-    return c;
+// Project onto the authored faces in models/ship.py, independent of camera or ship attitude.
+vec3 instrument(vec3 p, float pixel) {
+    vec2 q, size;
+    int id;
+    if (p.z > -2.0) {
+        id = 5;
+        q = p.xy - vec2(-0.89, 1.32);
+        size = vec2(0.12, 0.10);
+    } else if (abs(p.x) > 1.2) {
+        id = p.x < 0 ? 3 : 4;
+        q = vec2(sign(p.x) * (p.z + 4.0), (abs(p.x) - 1.63) * 1.058);
+        size = vec2(0.36, 0.275);
+    } else {
+        bool mid = abs(p.x) < 0.2;
+        id = mid ? 1 : (p.x < 0 ? 0 : 2);
+        float side = mid ? 0 : sign(p.x);
+        vec3 d = p - vec3(side * 0.55, mid ? 0.86 : 0.845, mid ? -4.64 : -4.66);
+        float a = -side * 0.16;
+        q = vec2(dot(d, vec3(cos(a), 0, -sin(a))),
+                 dot(d, vec3(-sin(a)*sin(0.45), cos(0.45), -cos(a)*sin(0.45))));
+        size = mid ? vec2(0.24, 0.17) : vec2(0.62, 0.20);
+    }
+    vec2 uv = q / size;
+    float edge = min(0.5 - abs(uv.x), 0.5 - abs(uv.y));
+    vec3 glass = vec3(0.003, 0.012, 0.018) * smoothstep(0.01, 0.08, edge);
+    float cols = id == 1 || id == 5 ? 16 : 32;
+    float pitch = min(size.x / (cols + 3), size.y / 15);
+    float fade = 1 - smoothstep(0.55, 1.6, pixel / pitch);
+    if (fade <= 0 || edge <= 0.015) return glass;
+    vec2 cell = vec2(q.x, -q.y) / pitch + vec2((cols - 1) * 0.5, 6);
+    ivec2 ij = ivec2(floor(cell));
+    bool label = ij.y < 5;
+    int row = label ? ij.y : ij.y - 2;
+    vec3 cyan = vec3(0.19, 0.96, 1.18), amber = vec3(1.1, 0.48, 0.095);
+    float rule = 1 - smoothstep(0.05, 0.15 + pixel / pitch, abs(cell.y - 6));
+    glass += amber * 0.32 * rule * fade;
+    if (ij.x < 0 || ij.x >= int(cols) || row < 0 || row >= 10 || (!label && ij.y < 7)) return glass;
+    int bit = (ij.x & ~3) + 2 - (ij.x & 3);
+    if ((ij.x & 3) == 3 || ((pc.ship.panel[10 * id + row] >> uint(bit)) & 1u) == 0u) return glass;
+    vec2 f = abs(fract(cell) - 0.5);
+    float ink = 1 - smoothstep(0.34, 0.51 + pixel / pitch * 0.2, max(f.x, f.y));
+    return glass + (label ? amber : cyan) * ink * fade;
 }
 
 void main() {
@@ -132,7 +161,7 @@ void main() {
     } else if (what == SCREEN) {
         albedo = vec3(0.004);
         rough = 0.12;
-        glow = show(w.x > 0.6 ? local.zy - vec2(0, 1.32) : vec2(local.x - sign(local.x) * (abs(local.x) > 0.2 ? 0.55 : 0), (abs(local.x) < 1.2 ? (local.y - 0.85) * 1.1 : -(local.z + 4.0) * 0.7)), pixel, floor(local.x * 3)) * 1.3;
+        glow = instrument(local, pixel);
     } else if (what == HOT) {
         albedo = vec3(0.06, 0.05, 0.045);
         rough = 0.6;

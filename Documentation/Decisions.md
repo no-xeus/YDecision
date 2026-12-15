@@ -1,0 +1,25 @@
+# Decision register · 2026-12-14
+
+|Status|Decision or question|Basis and consequence|
+|---|---|---|
+|CONFIRMED|One solar system, three inhabited planets, one complete world first|Keep current prototype labels provisional and exploration independent of story progress.|
+|CONFIRMED|Both cameras represent one character. Broad reconstruction is commonplace.|Avoid inferring traits, vacuum tolerance or bonuses from visible parts.|
+|CONFIRMED|IPF, IPFF and their two display colors|See Federation_IPFF.md.|
+|CONFIRMED|Playable orbital maps, one elevator and faster station jumps|Schedule after the surface loop.|
+|IMPLEMENTED|Custom C++20/Vulkan runtime, shared rig, named Look saves and resident dispatch|Preserve existing data and motion order.|
+|IMPLEMENTED|Bound camera boom, guard degenerate headings, share draw visibility and palette, read CRLF names|CPU checks pass. Updated accessory bake awaits review.|
+|PROPOSED|Repair yard to rail acceptance route and stable destination and objective IDs|Exercise the current delivery before introducing other mission types.|
+|PROPOSED|Guide cast, gesture studies, fit measurements and three-arc shoulder motif|Visual tests only. Existing artwork does not lock the emblem.|
+|UNDECIDED|Enclosed prototype identity, reconstruction biology and consciousness transfer|Leave narrative interpretation open.|
+|UNDECIDED|Emblem, ideology, hierarchy, conflicts, station gravity and failed dispatch retry policy|Resolve before relying on them in authored content or save behavior.|
+|DEFERRED|Planet and station architecture, additional world production and complex cloth|Wait for first-world and fit evidence.|
+|DEPRECATED|The suit.mesh filename in the old motion header comment|The current build embeds body.mesh. No asset removed.|
+|CONFIRMED|Interplanetary autopilot continues during cabin walks, sleep, repairs and passenger interactions|Creator-confirmed existing gameplay. See Spacecraft.md for checkout coverage.|
+|CONFIRMED|Role-specific silhouettes, tangible cabins and state-driven instruments|Retain clear controls, readable HUD and consistent interior and exterior geometry.|
+|IMPLEMENTED|Six existing display surfaces read live ship state|Display data only. No change to flight control or save formats.|
+|PROPOSED|Current instrument arrangement, finishes and future seal and upholstery work|Dimensions, manufacturer identity and manual simulation depth remain open.|
+|IMPLEMENTED|Generate fitted clothing and head refinements in the build tree|Preserve the authored mesh and rig. Use the original mesh when Python or NumPy is unavailable.|
+|IMPLEMENTED|Shared facial parameters and eight body builds|Keep new fields optional for older player and resident descriptions.|
+|IMPLEMENTED|Scanned benchmark head beside the generated ones, opt-in per Look (`portrait	scan`)|Old saves and all existing faces unchanged. Real person's likeness under CC BY 3.0: benchmark only. See Portrait.md.|
+|IMPLEMENTED|Compressed textures with mips, strand hair and four studio light rigs|BC7/BC5 and anisotropy now required of the device. Studio rig 0 is the old probe.|
+|PROPOSED|Own identities from FaceKit modes on the same textures, scanned or licensed assets for further characters, garments built as garments|Needs decisions on identity, likeness and budget before replacing generated residents.|

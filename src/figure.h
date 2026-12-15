@@ -1,21 +1,19 @@
 #pragma once
 // The body of the person: recorded steps on the ground, poses of its own in the air, in the seat and for what the hands
 // hold. Follows what `Sim` does with the person and never moves it. Knows nothing about Vulkan; src/suit draws it.
+#include "look.h"
 #include "moves.h"
 #include "sim.h"
 #include <span>
 #include <string>
 #include <vector>
 
-// The places for parts, as in models/body.py. Each part can be swapped for another that fits the same place.
-enum Slot {
-    Helmet, NeckPart, Torso, Waist, Hips, Pack, UpperArmLeft, UpperArmRight, ForearmLeft, ForearmRight, HandLeft, HandRight,
-    ThighLeft, ThighRight, ShinLeft, ShinRight, FootLeft, FootRight, SLOTS
-};
-struct Part {
-    uint32_t first, count;             // in the file's triangles
+struct Part {                          // triangles of a part that the same clothes hide
+    uint32_t first, count;             // in the file
     Slot slot;
-    std::string name;
+    uint32_t hidden;                   // a bit for each piece of clothing that covers them
+    int bit;                           // that of this part itself, -1 when it hides nothing
+    int kind;                          // which of the kinds for its place
 };
 
 struct Pose {
@@ -23,9 +21,22 @@ struct Pose {
     glm::dquat rot{1, 0, 0, 0};
     Bones bones;                       // relative to the root
     std::vector<glm::mat4> moved;      // from the resting body to this pose: the bones, then for each link its barrel, rod and muscle
-    std::array<int, SLOTS> wears{};    // which of the parts that fit each place, -1 for none
+    std::array<int, SLOTS> wears{};    // which of the kinds that fit each place, -1 for none
+    Build build = Build::Regular;
+    Dyes dyes{};
+    glm::vec4 features{0}, finishing{0};
+    glm::vec3 tone{0.3f};              // complexion
+    bool scanned = false;              // the head from a scan, see src/portrait
+    glm::vec4 mood{0};                 // of that: lids closed left and right, smile, raised brows
+    glm::vec2 gaze{0};                 // and its eyes: radians to the left and up
+    // Head accessories clear the eye camera but still cast the same shadow.
+    bool visible(const Part& p, uint32_t hides, bool shadow) const {
+        if (wears[p.slot] != p.kind || (p.hidden & hides)) return false;
+        return shadow || !own || (p.slot != Helmet && p.slot != Face && p.slot != Hair &&
+                                  p.slot != Headwear && p.slot != Implant && p.slot != Scarf);
+    }
     bool shown = false;
-    bool own = false;                  // seen with the person's own eyes: no helmet in the way
+    bool own = false;                  // seen with the person's own eyes: no head in the way
     float near_arms = 0;               // 1: arms are drawn before everything, so what the hand holds goes into no wall
 };
 
@@ -40,13 +51,15 @@ struct Link {                          // a piston or a muscle: from a point on 
     glm::vec3 at, end;
 };
 struct BodyFile {
-    std::vector<Part> parts;           // those for one place follow each other
+    std::vector<Part> parts;
+    std::array<std::vector<std::string>, SLOTS> kinds;   // names of what fits each place
+    std::vector<std::pair<std::string, glm::vec3>> tones;   // the complexion that belongs to each face
     std::array<glm::quat, BONES> rest;
     std::array<glm::vec3, BONES> rest_at;
     glm::vec3 along, back;             // of the left hand
     std::vector<Link> links;
     std::span<const unsigned char> vertices, indices;
-    std::vector<int> fitting(Slot s) const;   // numbers of the parts
+    uint32_t hides(const std::array<int, SLOTS>& wears) const;   // the bits of all that is worn
 };
 const BodyFile& body_file();
 
@@ -55,12 +68,14 @@ public:
     Figure();
     // hands: left, right. own: seen with the person's own eyes. Call it once for each picture.
     const Pose& follow(const Sim& sim, const Person& me, const std::array<Hand, 2>& hands, bool own, double dt);
+    const Pose& on_surface(const Body& ground, const Person& me, double dt);
     const Pose& pose() const { return pose_; }
     const Moves& moves() const { return moves_; }
     void start_over() { known_ = false; }
-    std::array<int, SLOTS> wears{};     // which part is worn in each place, by its number among those that fit; -1 for none
+    Look look = people().front().look;
 
 private:
+    const Pose& animate(const Sim* sim, const Body* ground, const Person& me, const std::array<Hand, 2>& hands, bool own, double dt);
     using Turns = std::array<glm::quat, BONES>;
     Turns posed(std::initializer_list<std::pair<Bone, glm::vec3>> degrees) const;
     void reach(Bones& p, int side, const Hand& h, float share) const;
@@ -77,6 +92,7 @@ private:
     double sink_ = 0, aloft_ = 0, still_ = 0;
     glm::vec3 push_{0}, shift_{0};
     float mix_ = 0;
+    double awake_ = 0;                 // seconds, for blinking and glances
     std::array<float, 2> high_{0, 0}, use_{0, 0};
     std::array<Hand, 2> last_;         // in the root's frame
 };

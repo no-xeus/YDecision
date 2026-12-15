@@ -1,8 +1,10 @@
-# Builds the body of the person and writes models/body.mesh:  blender -b --factory-startup -P models/body.py
-# A machine of composite shells, pistons and artificial muscle, round the skeleton of somebody 1.80 m tall who stands with the
-# arms half raised (models/skeleton.json): metres, y up, facing +z, the left side at +x. Every part hangs on its own joint and
-# can be swapped: `piece 'Shin:guarded'` is another shin. The recordings in models/moves.bin belong to the same skeleton.
-import json, math, os, random, struct, sys
+# Builds everything a person can be made of and writes models/body.mesh:  blender -b --factory-startup -P models/body.py
+# First the replacements: composite shells, pistons and artificial muscle, round the skeleton of somebody 1.80 m tall who stands
+# with the arms half raised (models/skeleton.json): metres, y up, facing +z, the left side at +x. Every part hangs on its own joint
+# and can be swapped: `piece 'Shin:guarded'` is another shin. Living parts, faces, hair and clothes come from models/person.bin,
+# which models/person.py makes (not kept in git: half a gigabyte). The recordings in models/moves.bin belong to the same skeleton.
+import json, math, os, pickle, random, struct, sys
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 import kit
@@ -17,9 +19,10 @@ REST = {k: (V(v['at']), Quaternion((v['rot'][3], *v['rot'][:3]))) for k, v in js
 at = lambda b: REST[b][0]
 
 # Materials, as in shaders/suit.frag.
-CLOTH, CLOTH2, SHELL, DARK, METAL, BRASS, RED, RUBBER, VISOR, GLOW, MARK, REDMARK, STRAP, MUSCLE, GREY = range(15)
+CLOTH, CLOTH2, SHELL, DARK, METAL, BRASS, RED, RUBBER, VISOR, GLOW, MARK, REDMARK, STRAP, MUSCLE, GREY, SKIN, HAIR, FABRIC, LEATHER, EYE, ENAMEL = range(21)
 # The places for parts, as `Slot` in src/figure.h. Those in PAIRS are built for the left side and mirrored.
-SLOTS = ['Helmet', 'Neck', 'Torso', 'Waist', 'Pelvis', 'Pack', 'UpperArmL', 'UpperArmR', 'ForearmL', 'ForearmR', 'HandL', 'HandR', 'ThighL', 'ThighR', 'ShinL', 'ShinR', 'FootL', 'FootR']
+SLOTS = ['Helmet', 'Neck', 'Torso', 'Waist', 'Pelvis', 'Pack', 'UpperArmL', 'UpperArmR', 'ForearmL', 'ForearmR', 'HandL', 'HandR', 'ThighL', 'ThighR', 'ShinL', 'ShinR', 'FootL', 'FootR',
+         'Head', 'Hair', 'Top', 'SleeveL', 'SleeveR', 'Trousers', 'LegL', 'LegR', 'Wrap']
 PAIRS = ['UpperArm', 'Forearm', 'Hand', 'Thigh', 'Shin', 'Foot']
 kit.longest = lambda piece, mark: 0.12
 skins = []                               # how the points of a shape follow the bones; a triangle's mark is a place in this list
@@ -540,6 +543,25 @@ words('GIMBAL', 0.009, FA, (0.0440, -0.172, -0.006), (0, 1, 0), (0, 0, 1), 'lowe
 put(shell(FA, [(-0.034, 0.032, 0.034, 0, 0), (-0.070, 0.042, 0.044, 0.002, 0), (-0.150, 0.040, 0.041, 0.002, 0), (-0.212, 0.031, 0.032, 0, 0)], 10, 0.7), SHELL, A, 'Forearm:guarded', bevel=0.004, smooth=30)
 put(FA.put(hull([(x, y, z) for y, x in ((-0.075, 0.0475), (-0.165, 0.0435)) for z in (-0.014, 0.014) for x in (x, x - 0.016)])), RED, A, 'Forearm:guarded', bevel=0.003)
 
+# A wide shell for rough work, in mustard enamel: scarred, screwed together, its owner counts something on it.
+IN = 'Forearm:enamel'
+put(turned([(-0.022, 0.021), (0.022, 0.021)], EL, FA.x, 24), DARK, A, IN, bevel=0.003)
+put(FA.put(hull([(x, y, z) for x in (-0.019, 0.019) for y, z in ((0.024, -0.040), (0.010, -0.044), (-0.050, -0.032), (-0.060, 0.0), (-0.030, 0.028), (-0.010, 0.014), (0.02, -0.024))])), DARK, A, IN, bevel=0.004, smooth=30)
+put(cut(FA.put(hull([(x, y, z) for y, w, z0, z1 in ((-0.026, 0.030, -0.030, 0.026), (-0.058, 0.050, -0.052, 0.046), (-0.125, 0.052, -0.052, 0.048), (-0.212, 0.036, -0.034, 0.034)) for x, z in ((-w, z0 * 0.6), (-w, z1 * 0.6), (w, z0 * 0.6), (w, z1 * 0.6), (w * 0.62, z0), (-w * 0.62, z0), (w * 0.62, z1), (-w * 0.62, z1))])),
+        [FA.put(box((0.046, -0.175, -0.010), (0.1, -0.095, 0.010))), turned([(0.0, 0.021), (0.06, 0.021)], FA(0.030, -0.066, 0), FA.x, 24)]), ENAMEL, A, IN, bevel=0.005, steps=3, smooth=28)
+put(FA.put(box((0.034, -0.172, -0.008), (0.0475, -0.098, 0.008))), DARK, A, IN, bevel=0.002)
+hub(FA(0.047, -0.066, 0), FA.x, 0.0195, 0.012, A, IN, mat=SHELL, accent=DARK)
+for x, y, z in ((0.040, -0.100, 0.034), (0.034, -0.185, 0.026), (0.040, -0.100, -0.036), (0.034, -0.185, -0.028), (-0.040, -0.100, 0.034), (-0.034, -0.185, 0.026)):
+    d = FA.way(x, 0, z * 1.25).normalized()
+    tree = BVHTree.FromPolygons([p for t in out['ForearmL:enamel'] for p in t[0]], [(i * 3, i * 3 + 1, i * 3 + 2) for i in range(len(out['ForearmL:enamel']))])
+    h = tree.ray_cast(FA(0, y, 0) + d * 0.12, -d)[0]
+    put(turned([(-0.002, 0.0062), (0.0015, 0.0062), (0.003, 0.0045), (0.003, 0.0025), (0.0008, 0.002)], h, d, 14), METAL, A, IN, bevel=0)
+for k in range(5):                                                    # tallies, scratched in
+    o, x, y = on_top(IN, FA(0.030 - k * 0.0052 if k < 4 else 0.022, -0.140, 0.05), FA.way(1, 0.0, 0), FA.way(0.0, 1, 0))
+    put(placed(box((-0.0005, -0.009, 0), (0.0005, 0.009, 0.0004)), o, x if k < 4 else x * 0.55 + y * 0.8, y if k < 4 else y * 0.55 - x * 0.8), MARK, A, IN, bevel=0)
+put(turned([(-0.056, 0.032), (-0.050, 0.036), (-0.030, 0.036), (-0.026, 0.031)], WR, -FA.y, 24), SHELL, A, IN, bevel=0.001, smooth=30)
+put(turned([(-0.028, 0.026), (-0.006, 0.026), (0.002, 0.020)], WR, -FA.y, 24), DARK, A, IN, bevel=0, smooth=30)
+
 # ---- hands: a frame, a plate on its back, fingers of three links, half closed as round a stick
 
 H = rigid('hand_l')
@@ -549,10 +571,7 @@ across_h = (across_h - along_h * along_h.dot(across_h)).normalized()       # tow
 back_h = across_h.cross(along_h)                                          # out of the back of the hand
 if back_h.y < 0: back_h = -back_h
 def palm(rows): return hull([WR + along_h * t + across_h * w + back_h * h for t, w0, w1, low, high in rows for w in (w0, w1) for h in (low, high)])
-put(palm([(-0.004, -0.020, 0.020, -0.014, 0.014), (0.030, -0.034, 0.034, -0.017, 0.015), (0.092, -0.042, 0.044, -0.013, 0.012), (0.104, -0.038, 0.040, -0.008, 0.009)]), DARK, H, 'Hand', bevel=0.005, steps=3, smooth=30)
-put(palm([(0.020, -0.022, 0.024, 0.010, 0.021), (0.050, -0.034, 0.036, 0.010, 0.022), (0.092, -0.034, 0.036, 0.008, 0.017)]), SHELL, H, 'Hand', bevel=0.004, steps=3, smooth=28)
-put(palm([(0.038, -0.010, 0.012, 0.015, 0.0235), (0.070, -0.010, 0.012, 0.014, 0.0215)]), RED, H, 'Hand', bevel=0.002)
-def finger(names, r, curl, end):
+def finger(names, r, curl, end, HAND, PLATE, LINK):
     ps = [at(n + '_l') for n in names]
     ps.append(ps[-1] + (ps[-1] - ps[-2]).normalized() * end)
     thumb = names[0][0] == 't'
@@ -567,11 +586,15 @@ def finger(names, r, curl, end):
         k = r * (1 - 0.08 * i)
         l = (b - a).length
         tip = i == 2
-        put(hull([a + d * t + s * x * k * w + o * y * k * w for t, w in ((k * 0.5, 0.86), (l * 0.5, 0.96), (l - (0 if tip else k * 0.45), 0.55 if tip else 0.84)) for x, y in ((-1, 0.4), (1, 0.4), (0.6, 1), (-0.6, 1), (0.8, -0.9), (-0.8, -0.9))]), RUBBER if tip else GREY, H, 'Hand', bevel=0.0015, smooth=30)
-        put(rod(a - s * k * 0.98, a + s * k * 0.98, k * 0.72, 12), METAL if i else DARK, H, 'Hand', bevel=0.001)
-        if not tip: put(hull([a + d * t + s * x * k + o * y * k for t in (l * 0.28, l * 0.80) for x, y in ((-0.55, 0.8), (0.55, 0.8), (0.4, 1.18), (-0.4, 1.18))]), SHELL if i == 0 else DARK, H, 'Hand', bevel=0.001)
-for n, r, curl, end in (('index', 0.0102, 21, 0.024), ('middle', 0.0105, 24, 0.026), ('ring', 0.0100, 26, 0.024), ('pinky', 0.0090, 28, 0.020)): finger([n + '_0%d' % i for i in (1, 2, 3)], r, curl, end)
-finger(['thumb_01', 'thumb_02', 'thumb_03'], 0.0120, 12, 0.026)
+        put(hull([a + d * t + s * x * k * w + o * y * k * w for t, w in ((k * 0.5, 0.86), (l * 0.5, 0.96), (l - (0 if tip else k * 0.45), 0.55 if tip else 0.84)) for x, y in ((-1, 0.4), (1, 0.4), (0.6, 1), (-0.6, 1), (0.8, -0.9), (-0.8, -0.9))]), RUBBER if tip else LINK, H, HAND, bevel=0.0015, smooth=30)
+        put(rod(a - s * k * 0.98, a + s * k * 0.98, k * 0.72, 12), METAL if i else DARK, H, HAND, bevel=0.001)
+        if not tip: put(hull([a + d * t + s * x * k + o * y * k for t in (l * 0.28, l * 0.80) for x, y in ((-0.55, 0.8), (0.55, 0.8), (0.4, 1.18), (-0.4, 1.18))]), PLATE if i == 0 or LINK == ENAMEL else DARK, H, HAND, bevel=0.001)
+for HAND, PLATE, SPOT, LINK in (('Hand', SHELL, RED, GREY), ('Hand:enamel', ENAMEL, DARK, ENAMEL)):
+    put(palm([(-0.004, -0.020, 0.020, -0.014, 0.014), (0.030, -0.034, 0.034, -0.017, 0.015), (0.092, -0.042, 0.044, -0.013, 0.012), (0.104, -0.038, 0.040, -0.008, 0.009)]), DARK, H, HAND, bevel=0.005, steps=3, smooth=30)
+    put(palm([(0.020, -0.022, 0.024, 0.010, 0.021), (0.050, -0.034, 0.036, 0.010, 0.022), (0.092, -0.034, 0.036, 0.008, 0.017)]), PLATE, H, HAND, bevel=0.004, steps=3, smooth=28)
+    put(palm([(0.038, -0.010, 0.012, 0.015, 0.0235), (0.070, -0.010, 0.012, 0.014, 0.0215)]), SPOT, H, HAND, bevel=0.002)
+    for n, r, curl, end in (('index', 0.0102, 21, 0.024), ('middle', 0.0105, 24, 0.026), ('ring', 0.0100, 26, 0.024), ('pinky', 0.0090, 28, 0.020)): finger([n + '_0%d' % i for i in (1, 2, 3)], r, curl, end, HAND, PLATE, LINK)
+    finger(['thumb_01', 'thumb_02', 'thumb_03'], 0.0120, 12, 0.026, HAND, PLATE, LINK)
 
 # ---- helmet: a faceted shell that runs back, a flat visor flush with it, machinery at the jaw that carries both
 
@@ -646,54 +669,181 @@ for x in (-0.07, 0.07):                                                         
 label('LIFE SUPPORT', 0.016, (0, 1.072, -0.3012), (-1, 0, 0), (0, 1, 0), B, 'Pack', SHELL)
 label('YD-01', 0.030, (0, 1.300, -0.3545), (-1, 0, 0), (0, 1, 0), B, 'Pack')
 
-# ---- write
+# ---- what lives, and clothes
 
-def pack8(values): return bytes(int(round(max(0, min(1, v)) * 255)) for v in values)
-PIECES = sorted((p for p in out if out[p]), key=lambda p: (SLOTS.index(p.partition(':')[0]), p))
-# Light does not reach into corners between parts; of each place only one part is there at a time.
-light = []
-usual = {p: out[p] for p in PIECES if ':' not in p}
-known_light = {}
-for kind in [None] + sorted({p.partition(':')[2] for p in PIECES if ':' in p}):
-    there = dict(usual)
-    for p in PIECES:
-        if kind and p.endswith(':' + kind): there.pop(p.partition(':')[0], None); there[p] = out[p]
-    names = list(there)
-    all_ = openness([t for p in names for t in there[p]])
-    for p in names:
-        n = len(there[p])
-        known_light.setdefault(p, all_[:n])
-        all_ = all_[n:]
-for p in PIECES: light += known_light[p]
-heads, verts, index, seen, known, n0 = [], [], [], {}, {}, 0
+LIVING = pickle.load(open(os.path.join(HERE, 'person.bin'), 'rb'))
+# A piece is now a list of blocks: places, normals, colours (as the eye sees them; 4th: wear or wetness), shares, material.
+blocks = {}
+for p, tris in out.items():
+    if not tris: continue
+    for mark in sorted({t[3] for t in tris}):
+        for mat in sorted({t[2] for t in tris if t[3] == mark}):
+            some = [t for t in tris if t[3] == mark and t[2] == mat]
+            P, N = np.array([[tuple(q) for q in t[0]] for t in some]), np.array([[tuple(q) for q in t[1]] for t in some])
+            known, w4, b4 = {}, np.zeros((len(some), 3, 4)), np.zeros((len(some), 3, 4), int)
+            for i, t in enumerate(some):
+                for j, q in enumerate(t[0]):
+                    key = (round(q.x, 5), round(q.y, 5), round(q.z, 5))
+                    if key not in known:
+                        w = skins[mark % MIRROR](V((-q.x, q.y, q.z)) if mark >= MIRROR else q)
+                        if mark >= MIRROR: w = {swapped(b): x for b, x in w.items()}
+                        known[key] = sorted(((x, len(BONES) + b[0] * 3 + b[1] if isinstance(b, tuple) else BONES.index(b)) for b, x in w.items() if x > 0.002), reverse=True)[:4]
+                    for k, (x, b) in enumerate(known[key]): w4[i, j, k], b4[i, j, k] = x, b
+            blocks.setdefault(p, []).append(dict(P=P, N=N, C=np.ones((len(some), 3, 4)), w=w4, b=b4, mat=mat))
+for q in LIVING['pieces']:
+    b4 = np.argsort(-q['W'], axis=2)[..., :4]
+    blocks.setdefault(q['name'], []).append(dict(P=q['P'], N=q['N'], C=q['C'], w=np.take_along_axis(q['W'], b4, 2), b=b4, mat=q['mat']))
+
+# ---- what hides what: each garment has a bit, and each triangle knows which garments cover it. Those are left out when it is worn.
+
+def far_along(P, a, b):
+    d = np.array(at(b) - at(a))
+    return (P - np.array(at(a))) @ d / d.dot(d)
+def sleeve(s, end):                                            # covers the arm down to `end`: 1 is the elbow, 2 the wrist
+    l = '_' + s.lower()
+    def f(p, P):
+        if p == 'UpperArm' + s: return far_along(P, 'upperarm' + l, 'lowerarm' + l) < end
+        if p == 'Forearm' + s: return far_along(P, 'lowerarm' + l, 'hand' + l) < end - 1
+        return False
+    return f
+def leg(s, end):
+    l = '_' + s.lower()
+    def f(p, P):
+        if p == 'Thigh' + s: return far_along(P, 'thigh' + l, 'calf' + l) < end
+        if p == 'Shin' + s: return far_along(P, 'calf' + l, 'foot' + l) < end - 1
+        return False
+    return f
+def shirt(deep):                                               # all but what an open collar shows
+    def f(p, P):
+        open_ = (P[:, 1] > deep) & (np.hypot(P[:, 0], P[:, 2]) < 0.14) & (np.abs(P[:, 0]) < 0.085)
+        if p in ('Torso', 'Waist', 'Pelvis'): return ~open_ & ((p != 'Pelvis') | (P[:, 1] > 1.05))
+        if p == 'Head': return (P[:, 1] < 1.535) & (np.hypot(P[:, 0], P[:, 2]) > 0.078)
+        return False
+    return f
+def helmet(p, P):
+    if p == 'Hair': return True
+    return P[:, 1] > 1.585 if p == 'Head' else False
+def boot(s): return lambda p, P: P[:, 1] < 0.262 if p == 'Shin' + s else False
+# The ring of a replaced torso holds only the neck.
+COVERS = {'Helmet': helmet, 'Torso': lambda p, P: (P[:, 1] < 1.56) & (np.hypot(P[:, 0], P[:, 2]) > 0.070) if p == 'Head' else False, 'Top:work': shirt(1.37), 'Top:uniform': shirt(1.44), 'Trousers:work': lambda p, P: p == 'Pelvis' or (p == 'Waist') & (P[:, 1] < 1.05), 'Trousers:uniform': lambda p, P: p == 'Pelvis' or (p == 'Waist') & (P[:, 1] < 1.05)}
+for s in 'LR':
+    COVERS.update({'Sleeve%s:work' % s: sleeve(s, 1.90), 'Sleeve%s:uniform' % s: sleeve(s, 1.90), 'Sleeve%s:work rolled' % s: sleeve(s, 0.68),
+                   'Leg%s:work' % s: leg(s, 2), 'Leg%s:uniform' % s: leg(s, 2), 'Leg%s:work cut' % s: leg(s, 0.79), 'Foot%s:boot' % s: boot(s), 'Foot%s:uniform boot' % s: boot(s)})
+BITS = {g: i for i, g in enumerate(COVERS)}
+assert all(g in blocks for g in COVERS) and len(BITS) <= 32
+for p, bs in blocks.items():
+    for b in bs:
+        mid = b['P'].mean(1)
+        b['hidden'] = np.zeros(len(mid), np.uint32)
+        for g, f in COVERS.items():
+            if g != p: b['hidden'] |= np.where(np.broadcast_to(f(p.partition(':')[0], mid), len(mid)), np.uint32(1 << BITS[g]), np.uint32(0))
+
+# ---- light does not reach into corners: every piece is looked at in one set of clothes it is worn in
+
+LEFT_RIGHT = lambda *names: [n.replace('*', s, 1) for n in names for s in 'LR']
+PLAIN = ['Pelvis:human', 'Waist:human', 'Torso:human'] + LEFT_RIGHT('UpperArm*:human', 'Forearm*:human', 'Hand*:human', 'Thigh*:human', 'Shin*:human')
+MACHINE = [p for p in ('Neck', 'Torso', 'Waist', 'Pelvis') + tuple(LEFT_RIGHT('UpperArm*', 'Forearm*', 'Hand*', 'Thigh*', 'Shin*', 'Foot*'))]
+WORK = ['Top:work', 'Trousers:work'] + LEFT_RIGHT('Leg*:work', 'Foot*:boot')
+SETS = [MACHINE + ['Helmet', 'Pack'],
+        PLAIN + WORK + LEFT_RIGHT('Sleeve*:work rolled') + ['Head:Adisa', 'Hair:Adisa'],
+        PLAIN + WORK + LEFT_RIGHT('Sleeve*:work') + ['Head:Maren', 'Hair:Maren'],
+        PLAIN + ['Top:uniform', 'Trousers:uniform'] + LEFT_RIGHT('Sleeve*:uniform', 'Leg*:uniform', 'Foot*:uniform boot') + ['Head:Teodor', 'Hair:Teodor'],
+        [p for p in MACHINE if p != 'Neck'] + ['Head:Maren', 'Hair:Maren', 'Top:work', 'Trousers:work'] + LEFT_RIGHT('Sleeve*:work rolled', 'Leg*:work cut', 'Foot*:boot') + ['Wrap:grower'],
+        [p for p in MACHINE if p[:-1] not in ('Forearm', 'Hand', 'Shin')] + LEFT_RIGHT('Forearm*:enamel', 'Hand*:enamel', 'Shin*:guarded'),
+        MACHINE[:-10] + LEFT_RIGHT('Forearm*:guarded', 'Hand*', 'Shin*'), PLAIN]
+
+def open_to_light(tris, N, want, rays):
+    """As `openness` in kit.py, for the points of some of the triangles."""
+    flat = tris.reshape(-1, 3)
+    tree = BVHTree.FromPolygons(flat.tolist(), np.arange(len(flat)).reshape(-1, 3).tolist())
+    P, N = tris[want].reshape(-1, 3), N[want].reshape(-1, 3)
+    key = np.concatenate([np.round(P / 0.002), np.round(N * 2)], 1).astype(np.int32)
+    _, first, back_ = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    i = (np.arange(rays) + 0.5) / rays
+    a = np.arange(rays) * 2.39996
+    way = np.stack([np.sqrt(i) * np.cos(a), np.sqrt(i) * np.sin(a), np.sqrt(1 - i)], 1)
+    got = np.ones(len(first))
+    for k, f in enumerate(first):
+        n = V(N[f])
+        if n.length < 0.1: continue
+        s, u, d = frame(n)
+        o = V(P[f]) + d * 0.0035
+        sum_ = 0
+        for x, y, z in (way @ np.array([s, u, d])).tolist():
+            hit = tree.ray_cast(o, (x, y, z), 2.5)
+            sum_ += 1 if hit[0] is None else (hit[3] / 2.5) ** 0.7
+        got[k] = sum_ / rays
+    return got[back_.ravel()].reshape(-1, 3)
+
+lit = set()
+for set_ in SETS:
+    worn = sum(1 << BITS[p] for p in set_ if p in BITS)
+    these = [(p, b, (b['hidden'] & np.uint32(worn)) == 0) for p in set_ for b in blocks[p]]
+    tris = np.concatenate([b['P'][on] for _, b, on in these])
+    nrm = np.concatenate([b['N'][on] for _, b, on in these])
+    n0 = 0
+    fresh = [p for p in set_ if p not in lit]
+    for p, b, on in these:
+        n = int(on.sum())
+        if p in fresh:
+            b.setdefault('light', np.full((len(b['P']), 3), 0.45))
+            fine = b['mat'] in (HAIR, EYE)
+            if n: b['light'][on] = open_to_light(tris, nrm, slice(n0, n0 + n), 14 if fine else 32)
+        n0 += n
+    lit |= set(set_)
+    print('light on', ', '.join(fresh) or '(nothing new)')
+dark = [p for p in blocks if p not in lit]
+if dark: raise SystemExit('in no set of clothes: ' + ', '.join(dark))
+
+# ---- write: for each piece, what is hidden by the same garments goes together
+
+PIECES = sorted(blocks, key=lambda p: (SLOTS.index(p.partition(':')[0]), {'human': 0, '': 1}.get(p.partition(':')[2], 2), p))
+def packed(N):
+    s = np.abs(N).sum(1, keepdims=True)
+    n = N / np.maximum(s, 1e-9)
+    xy = np.where(n[:, 2:] < 0, (1 - np.abs(n[:, [1, 0]])) * np.where(n[:, :2] >= 0, 1, -1), n[:, :2])
+    q = np.round(np.clip(xy, -1, 1) * 32767).astype(np.int32) & 0xffff
+    return (q[:, 0] | q[:, 1] << 16).astype(np.uint32)
+CORNER = np.dtype([('p', '<f4', 3), ('n', '<u4'), ('look', '<u4'), ('b', 'u1', 4), ('w', 'u1', 4), ('c', 'u1', 4)])
+heads, verts, index, n_verts, n_index = [], [], [], 0, 0
 for piece in PIECES:
-    first = len(index)
-    for (ps, ns, m, mark), ls in zip(out[piece], light[n0:n0 + len(out[piece])]):
-        if None in ls: continue
-        for p, n, l in zip(ps, ns, ls):
-            key = (round(p.x, 5), round(p.y, 5), round(p.z, 5), mark)
-            if key not in known:
-                q = V((-p.x, p.y, p.z)) if mark >= MIRROR else p
-                w = skins[mark % MIRROR](q)
-                if mark >= MIRROR: w = {swapped(b): x for b, x in w.items()}
-                best = sorted(((x, len(BONES) + b[0] * 3 + b[1] if isinstance(b, tuple) else BONES.index(b)) for b, x in w.items() if x > 0.002), reverse=True)[:4]
-                total = sum(x for x, _ in best)
-                best = [(x / total, b) for x, b in best] + [(0, 0)] * (4 - len(best))
-                known[key] = bytes(b for _, b in best) + pack8(x for x, _ in best)
-            arm = piece.startswith(('UpperArm', 'Forearm', 'Hand'))
-            v = struct.pack('<3fII', p.x, p.y, p.z, pack(n), m | int(l * 255) << 8 | arm << 16) + known[key]
-            if v not in seen: seen[v] = len(verts); verts.append(v)
-            index.append(seen[v])
-    n0 += len(out[piece])
-    heads.append((first, len(index) - first))
-    print(piece, (len(index) - first) // 3, 'triangles')
-# The resting skeleton: for each bone its parent, place and turn, then where fingers point and the back of the left hand.
-data = struct.pack('<8I', 0x59444F42, len(PIECES), len(links), len(verts), len(index), 0, 0, 0)
-for p, (a, b) in zip(PIECES, heads):
+    v, hidden = [], []
+    for b in blocks[piece]:
+        n = len(b['P'])
+        r = np.zeros(n * 3, CORNER)
+        r['p'] = b['P'].reshape(-1, 3)
+        r['n'] = packed(b['N'].reshape(-1, 3))
+        arm = piece.startswith(('UpperArm', 'Forearm', 'Hand', 'Sleeve'))
+        r['look'] = b['mat'] | (np.clip(b['light'], 0, 1).reshape(-1) * 255).astype(np.uint32) << 8 | int(arm) << 16
+        w = b['w'].reshape(-1, 4)
+        r['w'], r['b'] = np.round(w / np.maximum(w.sum(1, keepdims=True), 1e-9) * 255), b['b'].reshape(-1, 4) * (w > 0)
+        r['c'] = np.round(np.clip(b['C'], 0, 1).reshape(-1, 4) * 255)
+        v.append(r), hidden.append(b['hidden'])
+    v, hidden = np.concatenate(v), np.concatenate(hidden)
+    uniq, ix = np.unique(v.view(np.dtype((np.void, CORNER.itemsize))), return_inverse=True)
+    ix = ix.reshape(-1, 3)
+    good = (ix[:, 0] != ix[:, 1]) & (ix[:, 1] != ix[:, 2]) & (ix[:, 0] != ix[:, 2])
+    verts.append(uniq.tobytes())
+    for mask in np.unique(hidden[good]):
+        t = ix[good & (hidden == mask)]
+        heads.append((n_index, t.size, piece, int(mask)))
+        index.append((t + n_verts).astype('<u4').tobytes())
+        n_index += t.size
+    n_verts += len(uniq)
+    print('%-22s %7d triangles' % (piece, good.sum()))
+# The resting skeleton: for each bone its place and turn, then where fingers point and the back of the left hand.
+data = struct.pack('<8I', 0x59444F43, len(heads), len(links), n_verts, n_index, len(LIVING['tones']), 0, 0)
+for a, b, p, mask in heads:
     slot, _, kind = p.partition(':')
-    data += struct.pack('<3I20s', a, b, SLOTS.index(slot), (kind or 'open').encode())
+    data += struct.pack('<3IIi20s', a, b, SLOTS.index(slot), mask, BITS.get(p, -1), (kind or 'open').encode())
+for name, tone in LIVING['tones'].items(): data += struct.pack('<20s3f', name.encode(), *tone)
 for b in BONES: data += struct.pack('<7f', *at(b), *(REST[b][1].x, REST[b][1].y, REST[b][1].z, REST[b][1].w))
 data += struct.pack('<6f', *along_h, *back_h)
 for a, p, b, q in links: data += struct.pack('<2i6f', BONES.index(a), BONES.index(b), *p, *q)
-with open(os.path.join(HERE, 'body.mesh'), 'wb') as f: f.write(data + b''.join(verts) + struct.pack('<%dI' % len(index), *index))
-print('wrote body.mesh,', len(verts), 'corners,', os.path.getsize(os.path.join(HERE, 'body.mesh')) // 1024, 'kB')
+to = os.path.join(HERE, 'body.mesh')
+base_mesh = os.environ.get('YD_BASE_MESH', to + '.base')
+with open(base_mesh, 'wb') as f: f.write(data + b''.join(verts) + b''.join(index))
+import wardrobe
+wardrobe.finish(base_mesh, to)
+if 'YD_BASE_MESH' not in os.environ: os.remove(base_mesh)
+print('extended body.mesh from base with', n_verts, 'corners,', os.path.getsize(to) // 1024, 'kB')

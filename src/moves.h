@@ -7,7 +7,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <vector>
 
-// In the order of models/moves.bin and models/suit.mesh.
+// In the order of models/moves.bin and models/body.mesh.
 enum Bone {
     Pelvis, Spine1, Spine2, Spine3, Neck, Head, ClavicleL, UpperArmL, LowerArmL, HandL, ClavicleR, UpperArmR, LowerArmR, HandR,
     ThighL, CalfL, FootL, BallL, ThighR, CalfR, FootR, BallR, BONES
@@ -47,26 +47,32 @@ public:
     const Bones& recorded() const { return pose_; }   // relative to the bone before
     bool held(int side) const { return feet_[side].held; }
     glm::dvec3 foot_place(int side) const { return feet_[side].place; }
-    int frames() const { return frames_; }
+    int frames() const { return data_.frames_; }
 
     void world_of(const std::array<glm::quat, BONES>& local, const glm::vec3& hips, Bones& out) const;
-    int parent(int bone) const { return parents_[size_t(bone)]; }
-    glm::vec3 offset(int bone) const { return offsets_[size_t(bone)]; }
+    int parent(int bone) const { return data_.parents_[size_t(bone)]; }
+    glm::vec3 offset(int bone) const { return data_.offsets_[size_t(bone)]; }
 
 private:
     glm::quat joint(int f, int b) const;
     glm::quat joint_at(float f, int b) const;
     glm::vec3 pelvis_at(float f) const;
-    int last_of(float f) const { return ends_[size_t(f)] - 1; }
+    int last_of(float f) const { return data_.ends_[size_t(f)] - 1; }
     void change_to(float f);
     void bend(Bones& p, int hip, const glm::vec3& to) const;
 
-    int frames_ = 0;
-    std::vector<int32_t> parents_, ends_, kinds_, down_;
-    std::vector<glm::vec3> offsets_, pelvis_;
-    std::vector<int16_t> joints_;
-    std::vector<glm::vec2> speed_;
-    std::vector<float> feats_, mean_, scale_;
+    // The recording and search tables are immutable. Each actor keeps only playback state.
+    struct Recording {
+        Recording();
+        int frames_ = 0;
+        std::vector<int32_t> parents_, ends_, kinds_, down_;
+        std::vector<glm::vec3> offsets_, pelvis_;
+        std::vector<int16_t> joints_;
+        std::vector<glm::vec2> speed_;
+        std::vector<float> feats_, mean_, scale_;
+    };
+    static const Recording& recording();
+    const Recording& data_ = recording();
 
     float at_ = 0, since_ = 1e9f;           // frame being played; seconds since the last search
     Bones pose_, off_;                      // what is left of the last change-over fades out

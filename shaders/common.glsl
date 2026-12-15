@@ -80,15 +80,23 @@ layout(buffer_reference, scalar) readonly buffer Ship {
     float reach;         // half its width
     float burn;          // of the main engines, 0..1
     Piece piece[11];
+    uint panel[60];       // six displays, ten scan lines each (src/instruments.h)
 };
 struct SuitVertex {
     vec3 pos;
     uint normal;
     uint look;           // material, openness to light: 8 bits each; then 1 on arms and hands
     uint bones, weights; // four of each
+    uint color;          // as the eye sees it; its fourth: how worn, or how dry
 };
 layout(buffer_reference, scalar) readonly buffer SuitVertices { SuitVertex v[]; };
+layout(buffer_reference, scalar) readonly buffer Indices { uint index[]; };
+layout(buffer_reference, scalar) readonly buffer Probe { vec3 texels[]; };
 layout(buffer_reference, scalar) readonly buffer Suit {
+    Indices indices;
+    Probe environment;
+    int mode;
+    float rotation;
     SuitVertices vertices;
     vec3 at;             // of the root, from the camera
     float near_arms;     // 1: arms are drawn before all else
@@ -97,7 +105,45 @@ layout(buffer_reference, scalar) readonly buffer Suit {
     float reach;
     int self;            // among the things, or -1
     uint shown;
+    vec3 tone;           // complexion
+    vec4 dyes[3];
+    vec4 shape, features, finishing;
+    vec4 limbs[10];
+    vec3 key;            // of the studio's lamp
     mat4x3 bone[];       // the bones, then barrel, rod and muscle of each link
+};
+// The scanned head, see src/portrait.cpp.
+struct FaceVertex {
+    vec3 pos;
+    uint normal, tangent;
+    vec2 uv;
+    uint blink[2], blink_normal; // ways to the closed lids, 16 bits each
+    uint mood[3];        // to a smile, to raised brows
+    uint weights;        // head, neck; openness to light; how thin
+    uint extra;          // how bent; hair on it; shade of that; which chart
+};
+struct EyePoint { vec3 pos; float open; };
+struct Strand { uint root, seed; };
+layout(buffer_reference, scalar) readonly buffer FaceVertices { FaceVertex v[]; };
+layout(buffer_reference, scalar) readonly buffer EyePoints { EyePoint v[]; };
+layout(buffer_reference, scalar) readonly buffer Strands { Strand s[]; };
+layout(buffer_reference, scalar) readonly buffer HairPoints { uint p[]; };
+layout(buffer_reference, scalar) readonly buffer Portrait {
+    FaceVertices vertices;
+    EyePoints eyes;
+    Strands strands;
+    HairPoints points;
+    vec3 low;            // the box of the hair points
+    float box;
+    vec3 middle;         // of the head's own shadow maps, from the camera
+    float reach;
+    vec4 ball[2];        // middle; radius of the ball, of the iris
+    vec4 mood;           // lids closed left and right, smile, brows
+    vec3 hair;           // how much it takes of each colour
+    float morph;         // metres for the whole range of the ways
+    vec2 gaze;           // radians to the side and up
+    float fewer;         // only so many of the hairs, each that much wider
+    uvec4 group[5];      // first hair, points of each, first point: head, brows, stubble, down, lashes
 };
 layout(buffer_reference, scalar) buffer Eye { float used_to; };
 layout(buffer_reference, scalar) readonly buffer Frame {
@@ -118,6 +164,9 @@ layout(buffer_reference, scalar) readonly buffer Frame {
     uint has_stones;
     AirData air[4];
     ReliefData map[6];
+    vec4 grade; // strength, warmth, saturation, shadow recovery
+    vec4 site_right, site_forward; // axes and camera offsets in metres
+    uint surface;
 };
 
 layout(push_constant, scalar) uniform Push {
@@ -134,6 +183,7 @@ layout(push_constant, scalar) uniform Push {
     Ship ship;
     Frame frame;
     Suit suit;
+    Portrait portrait;
 } pc;
 
 // What one holds oneself seems a good deal nearer than it is to the test of what hides what.

@@ -4,6 +4,8 @@
 #include "camera.h"
 #include "gpu.h"
 
+struct Site;
+
 class Stones {
 public:
     static constexpr int ACROSS = 128;       // places along each side of the square around the camera, at most one stone each
@@ -14,7 +16,7 @@ public:
     };
     Stones(Gpu& gpu, const World& world);
     ~Stones();
-    Seen update(const Camera& cam);
+    Seen update(const Camera& cam, const Site* site);
     void draw(VkCommandBuffer cmd) const;    // with the pipeline for stones bound
 
 private:

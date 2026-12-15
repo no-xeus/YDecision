@@ -2,27 +2,34 @@
 
 A planet, its moon and a sun, from space down to the ground without a break. C++20 and Vulkan, no game engine.
 So far: flying freely, walking on planet and moon, things that fall, roll and stack, a
-ship to fly, land and walk about in, air, clouds and shadows of mountains, a person with a mechanical body and recorded steps. The Godot version is on the branch `main`.
+ship to fly, land and walk about in, air, clouds and shadows of mountains, customizable people with recorded steps, and residents on both worlds. The Godot version is on the branch `main`.
 
     cmake -B build && cmake --build build -j
     ./build/yd                          # fly
     ctest --test-dir build              # checks, no graphics card needed
     ./build/yd --shots <folder>         # pictures of all places, no window
+    ./build/yd --studio <folder> [--rig studio|overcast|indoor|night]   # old and scanned head side by side, see Documentation/Portrait.md
     ./build/yd --descent <folder>       # flies from space to the ground and measures it
 
 Needs clang or gcc, CMake, glslc and SDL3; the other libraries are fetched at the versions in `CMakeLists.txt`.
 `--validate` checks every Vulkan call and needs the package `Vulkan-ValidationLayers`.
 
 F changes between flying and walking. WASD move, Shift faster, Space jumps. Click holds the mouse, then throws a ball; the right
-button throws a crate. B piles up crates, C clears, 1-6 places, F1 figures, F11 full screen, Esc frees the mouse, then quits.
+button throws a crate. B piles up crates, C clears, 1-8 places, F1 figures, F11 full screen, Esc frees the mouse, then quits.
 Flying: Space / Ctrl up and down, Q E roll, wheel sets the speed, which also follows the height above the ground.
 
 M opens the map: pick planet or moon, a place, ground, air or orbit, and how to arrive; the ship comes with all that is in it. Places can be
-kept there under a name (`places.txt`, in `~/.local/share/yd/` on Linux). J calls the ship (places 4 and 6 bring it along);
+kept there under a name (`places.txt`, in `~/.local/share/yd/` on Linux). J calls the ship (places 4, 6, 7 and 8 bring it along);
 aboard it turns an overturned ship upright.
 E uses what is in reach: ramp, inner door, pilot's seat; or picks up what is light enough for hands, and puts it down.
 T shows ship or person from outside; holding Alt on foot looks round the person from all sides.
-F1 and a free mouse (Esc): other forearms and shins, with or without backpack.
+On foot, press T for an outside view, F1 for the panel and Esc to free the mouse. Open **Who you are**.
+A preset replaces the whole outfit. Changing the face preserves hair and complexion. Link left and right for paired edits. Dye the jacket, trousers and wrap separately or use Original to restore the fabric.
+Undo switches between the last two saved looks. Changes save automatically to `person.txt` alongside `places.txt`.
+
+Run `./build/yd --shots build/wardrobe --only wardrobe --size 640x720` to compare all ten presets from the front,
+side and back and in portrait. The console lists the numbered PNGs. Use `--only "wardrobe front"` for front views alone.
+See the [character and population plan](CHARACTER_PLAN.md) for the next milestones.
 G draws the gravity gun: left holds and lets go, right throws or pushes, the wheel moves it nearer or further, R and the mouse turn it.
 In the seat: WASD, Space and Ctrl push, the mouse is a stick that stays where it is put, Q E roll, wheel sets the top speed, X stands up,
 I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K breaks a thruster and mends it.
@@ -63,7 +70,8 @@ Shadows of things are exact, worked out per pixel for the nearest 48 (`shaders/l
   Planet and moon do not turn, so a map stays good until one leaves it. `relief.comp` repeats `Body::height` on the card: **change both together**.
 - Clouds (`shaders/clouds.*`): looked through at half size, settled over several frames. They shade the ground and can be flown through.
 - Exposure (`shaders/meter.comp`) follows the brighter part of the picture; the slider under F1 comes on top.
-- Stones are only to look at: nothing bumps into them.
+- Open **F1 → Camera color** and free the mouse with Esc. Grade strength blends from the original film curve to the graded image. Warmth, saturation and shadow recovery adjust the image before the interface is drawn. Reset color restores the launch settings. These controls are session-only.
+- Loose stones are decorative. They fade around site approaches. The repair yard and lunar post use marked slabs, the rail settlement has compacted wheel tracks and the transit district uses staggered paving. Each surface follows the existing terrain and collision height. The local axes come from `src/sites.cpp` and the materials from `shaders/terrain.frag`.
 
 ## The ship
 
@@ -72,14 +80,23 @@ The computer turns what the pilot asks into thrust, as far as the thrusters reac
 Without assist the stick goes straight to the thrusters. Parked, the engines stay off until someone sits down.
 What one sees is `models/ship.mesh`, built by `models/ship.py` (`blender -b --factory-startup -P models/ship.py`, then build again; Blender is only
 needed to change it). What one bumps into are the boxes in `src/ship.cpp`: **change both together**. `src/hull` draws it and its shadow
-(a map of 1 cm per point seen from the sun), `shaders/ship.*` hold paint, metal, glass and screens. The screens show no real figures yet.
+(a map of 1 cm per point seen from the sun), `shaders/ship.*` hold paint, metal, glass and screens. The screens show live speed, terrain clearance, flight assist, engine switch, gear and inner door state. See Documentation/Spacecraft.md.
 Inside is a second Jolt world in the axes of the ship, with its own 9.81 m/s2. People and things change worlds at the ramp.
 Not there yet: damage, fuel, cabin air.
 
 ## The person
 
-A machine of composite shells, pistons and artificial muscle. `models/body.py` builds `models/body.mesh` round the skeleton in `models/skeleton.json`,
-22 bones (run it like `ship.py`; both use `models/kit.py`). It is made of parts, each for one place (`Slot` in `src/figure.h`): helmet, torso, waist, each
+The F1 editor has eight builds and a torso length adjustment of up to 6.5 cm either way. Width changes affect the clothing
+and body together. Height changes are visual, with fixed camera height, collisions and leg length. The seat uses the original
+spine length. Helmets hide headwear, scarves and temple inserts. The seat stows wraps and the hip harness.
+
+`models/body.py` runs `models/wardrobe.py` after baking the base cloth and lighting. To iterate on the later cuts, set
+`YD_BASE_MESH` to an absolute output path such as `$PWD/build/base-body.mesh` when running Blender. Then use
+`python3 models/wardrobe.py build/base-body.mesh models/body.mesh` with NumPy and rebuild. Keep the unextended input separate.
+
+Characters combine living and mechanical parts. To regenerate the living parts, install MPFB and its system asset pack,
+then run `blender -b -P models/person.py` before rebuilding the body mesh. `models/body.py` builds `models/body.mesh` round the skeleton in `models/skeleton.json`,
+22 bones (run it like `ship.py`; both use `models/kit.py`). It is made of parts, each for one place (`Slot` in `src/look.h`): helmet, torso, waist, each
 forearm and so on. **Another part for a place is another piece in `body.py`**: `'Shin:guarded'` fits where `'Shin'` does, and the game finds it by itself.
 Pistons and muscles are links between points on two bones (`link` in `body.py`). `src/figure` works out where each lies: barrels and rods slide
 in each other, muscles get thick when they are short. At most 78 links, since a vertex names its bone in 8 bits.
@@ -87,7 +104,32 @@ in each other, muscles get thick when they are short. At most 78 links, since a 
 `CREDITS.md`). Ten times a second the moment is sought that best goes on from the pose towards where one walks. Feet that are down stay
 where they are, on the real ground below them. In the air, without weight and in the seat the body has poses of its own. Hands go to the sticks, the
 gun's grip or the sides of what is carried. With one's own eyes one sees the body without its helmet. In the seat the pack is left away.
-The shadow is a map of 2.4 mm per point.
+The 2048-pixel shadow map covers the visible group.
+
+## Residents and dispatch
+
+| Key | Destination | Residents |
+|---|---|---|
+| 4 | Repair yard | Ship technician and lift mechanic |
+| 6 | Lunar post | Federation officer and full replacement |
+| 7 | Rail settlement | Itinerant grower and pathfinder |
+| 8 | Transit district | Commuter and courier |
+
+Walk within 2.8 metres, face a resident and press **V**. Start at the technician on **4**, take the pump seal to the
+grower on **7**, then return the signed receipt to the technician. The seal and receipt are tracked through dialogue.
+The next stop appears at the bottom of the screen and progress saves in `dispatch.txt` beside `person.txt`.
+
+Each location has one stationary resident and one walking a loop. The walker pauses for the player. Routes are authored
+for the original layout and do not reroute around movable objects. Site geometry loads within 140 metres and residents
+within 65 metres. The site boxes and resident capsules participate in local physics while a player is present.
+
+Open F1, free the mouse with Esc and expand a nearby role. Changes preview on that character. **Save outfit** writes a
+separate `resident-<id>.txt` beside the player's preferences. **Revert** restores the last save. **Default outfit** previews
+the original preset. The numbered IDs belong to the site, so changing clothes never changes a resident's identity.
+
+`src/residents.cpp` places residents relative to landing cameras. Each has a Figure and playback state. Recorded motion,
+geometry and a group shadow map are shared. Run `./build/yd --validate --shots build/scene-check --only residents --size 960x640`
+for all four sites in three views. Use `--only "site overview"` for architecture. Use `--only crowd` for one, three and twelve characters at the same camera position.
 
 ## Holding things
 
@@ -106,3 +148,7 @@ Planet 1000 km radius, moon 250 km at 40 000 km, sun 70 000 km at 15 million km:
 ## Next
 
 6. Sound, and a ship in the style of the body: moving parts, analog controls that show real values.
+
+### Character fitting
+
+F1 → Who you are → Facial detail edits the shared appearance. The default build uses Python 3 and NumPy when available to generate fitted.mesh from the original mesh. Configure with `-DYD_FIT_WARDROBE=OFF` to skip this step. With Blender also available, run `cmake --build build --target check_fit` for the [pose diagnostics](Documentation/Clothing.md).

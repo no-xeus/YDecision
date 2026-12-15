@@ -31,7 +31,7 @@ float past_map(sampler2D map, float size, vec3 middle, vec3 across, vec3 along, 
 float past_ship(vec3 at, vec3 n, float pixel) {
     float lit = 1;
     if (pc.ship_at.w != 0) lit = past_map(ship_tex, 2048, pc.ship.middle, pc.ship.across, pc.ship.along, pc.ship.sun, pc.ship.reach, at, n);
-    if (lit > 0 && pc.suit.shown != 0) lit *= past_map(suit_tex, 1024, pc.suit.middle, pc.suit.across, pc.suit.along, pc.suit.sun, pc.suit.reach, at, n);
+    if (lit > 0 && pc.suit.shown != 0) lit *= past_map(suit_tex, 2048, pc.suit.middle, pc.suit.across, pc.suit.along, pc.suit.sun, pc.suit.reach, at, n);
     return lit;
 }
 // Share of the sky one sees from beside and below it.

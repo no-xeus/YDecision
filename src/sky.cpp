@@ -1,4 +1,5 @@
 #include "sky.h"
+#include "sites.h"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -54,11 +55,15 @@ struct FrameData {
     uint32_t has_stones;
     AirData air[4];
     Sky::Relief map[Sky::MAPS];
+    CameraGrade grade;
+    glm::vec4 site_right, site_forward;
+    uint32_t surface;
 };
+static_assert(offsetof(FrameData, grade) == 972 && offsetof(FrameData, surface) == 1020);
 static_assert(offsetof(FrameData, stones) == 120 && offsetof(FrameData, air) == 164 && sizeof(Sky::Relief) == 68);
 
 static constexpr VkImageUsageFlags BOTH = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
-static constexpr uint32_t SEEN = 16, MADE = 12;
+static constexpr uint32_t SEEN = 25, MADE = 12;
 static constexpr VkFormat LIGHT = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 Sky::Sky(Gpu& gpu, const World& world) : gpu_(gpu), world_(world) {
@@ -96,6 +101,9 @@ Sky::Sky(Gpu& gpu, const World& world) : gpu_(gpu), world_(world) {
     VK(vkCreateSampler(gpu.device, &sci, nullptr, &smooth_));
     sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     VK(vkCreateSampler(gpu.device, &sci, nullptr, &repeat_));
+    sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sci.anisotropyEnable = VK_TRUE, sci.maxAnisotropy = 8;
+    VK(vkCreateSampler(gpu.device, &sci, nullptr, &fine_));
 
     const VkDescriptorSetLayout both[] = {seen_layout_, made_layout_};
     const VkPushConstantRange range{STAGES, 0, PUSH};
@@ -149,6 +157,7 @@ Sky::~Sky() {
     vkDestroyPipelineLayout(gpu_.device, layout, nullptr);
     vkDestroySampler(gpu_.device, smooth_, nullptr);
     vkDestroySampler(gpu_.device, repeat_, nullptr);
+    vkDestroySampler(gpu_.device, fine_, nullptr);
     vkDestroyDescriptorPool(gpu_.device, pool_, nullptr);
     vkDestroyDescriptorSetLayout(gpu_.device, seen_layout_, nullptr);
     vkDestroyDescriptorSetLayout(gpu_.device, made_layout_, nullptr);
@@ -244,7 +253,7 @@ void Sky::bind(VkCommandBuffer cmd) {
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 2, s, 0, nullptr);
 }
 
-VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposure, const Stones::Seen& stones) {
+VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposure, const CameraGrade& grade, const Site* site, const Stones::Seen& stones) {
     for (Image* i : fresh_)
         gpu_.barrier(cmd, i->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
                      VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
@@ -254,6 +263,13 @@ VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposur
     FrameData& d = *static_cast<FrameData*>(frames_[gpu_.frame].mapped);
     d.airs = uint32_t(airy_.size());
     d.exposure = exposure;
+    d.grade = grade;
+    d.surface = site ? uint32_t(site->surface) : 0;
+    if (site) {
+        const auto offset = site->local(cam.pos);
+        d.site_right = glm::vec4(site->right, offset.x);
+        d.site_forward = glm::vec4(site->forward, offset.y);
+    }
     d.dt = float(std::clamp(now - last_, 0.0, 0.1));
     d.time = float(std::fmod(now, 36000.0));
     d.count = count_;

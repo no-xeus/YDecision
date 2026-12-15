@@ -6,6 +6,13 @@
 #include "stones.h"
 #include <array>
 
+struct CameraGrade {
+    float strength = .85f;
+    float warmth = .18f;
+    float saturation = 1.04f;
+    float shadows = .38f;
+};
+
 class Sky {
 public:
     Sky(Gpu& gpu, const World& world);
@@ -15,8 +22,9 @@ public:
     void resize(VkImageView scene, VkImageView depth);
     void show_ship(VkImageView map) { show(12, map, smooth_); }   // its shadow, see hull.h
     void show_suit(VkImageView map) { show(13, map, smooth_); }   // the person's, see suit.h
+    void show_portrait(uint32_t which, VkImageView view) { show(16 + which, view, which < 2 ? smooth_ : fine_); }   // see portrait.h
     // Before anything is drawn. Returns where the shaders find what belongs to this frame.
-    VkDeviceAddress start(VkCommandBuffer cmd, const Camera& cam, float exposure, const Stones::Seen& stones);
+    VkDeviceAddress start(VkCommandBuffer cmd, const Camera& cam, float exposure, const CameraGrade& grade, const Site* site, const Stones::Seen& stones);
     void tables(VkCommandBuffer cmd);    // only does something the first time; needs the push constants
     void relief(VkCommandBuffer cmd);    // shadows of mountains around, a map at a time
     void clouds(VkCommandBuffer cmd);    // once the depth of what stands before them is known
@@ -26,8 +34,7 @@ public:
     bool at_once = false;                // the eye needs no time to get used to the light
     VkPipelineLayout layout;
     static constexpr VkShaderStageFlags STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
-    static constexpr uint32_t PUSH = 232;
-
+    static constexpr uint32_t PUSH = 240;
 
     static constexpr int MAPS = 6;
     static constexpr uint32_t MAP = 1024;
@@ -56,7 +63,7 @@ private:
     VkDescriptorSetLayout seen_layout_, made_layout_;
     VkDescriptorPool pool_;
     VkDescriptorSet seen_[Gpu::FRAMES], made_[Gpu::FRAMES];
-    VkSampler smooth_, repeat_;
+    VkSampler smooth_, repeat_, fine_;
     Buffer frames_[Gpu::FRAMES], eye_;
     std::vector<int> airy_;              // bodies with air
     std::vector<Image*> fresh_;          // not yet in their layout

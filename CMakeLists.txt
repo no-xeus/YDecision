@@ -50,11 +50,17 @@ target_link_libraries(thirdparty PUBLIC Vulkan::Headers SDL3::SDL3 glm::glm ${CM
 # Shaders become C arrays inside the program.
 find_program(GLSLC glslc REQUIRED)
 set(SPV)
-foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag)
+foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag face.vert face.frag eye.vert eye.frag hair.vert hair.frag)
   set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
+  set(extra_shader_deps)
+  if(s STREQUAL "suit.frag")
+    list(APPEND extra_shader_deps shaders/portrait.glsl shaders/studio.glsl shaders/probe.glsl)
+  elseif(s MATCHES "^(face|eye|hair)")
+    list(APPEND extra_shader_deps shaders/head.glsl shaders/lit.glsl shaders/probe.glsl)
+  endif()
   add_custom_command(OUTPUT ${out}
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${out} ${CMAKE_SOURCE_DIR}/shaders/${s}
-    DEPENDS shaders/${s} shaders/common.glsl shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl shaders/ship.glsl VERBATIM)
+    DEPENDS shaders/${s} ${extra_shader_deps} models/federation.inc shaders/common.glsl shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl shaders/ship.glsl VERBATIM)
   list(APPEND SPV ${out})
 endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/spv)
@@ -69,22 +75,53 @@ target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
 
-# So do the recorded people, and the person's body (`blender -b --factory-startup -P models/body.py`).
+# So do the recorded people, and the person's body (`blender -b -P models/person.py`, then `blender -b --factory-startup -P models/body.py`).
 set_source_files_properties(src/moves.cpp PROPERTIES COMPILE_DEFINITIONS MOVES_BIN="${CMAKE_SOURCE_DIR}/models/moves.bin" OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/models/moves.bin)
-set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS BODY_MESH="${CMAKE_SOURCE_DIR}/models/body.mesh" OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/models/body.mesh)
-add_library(sim STATIC src/sim.cpp src/travel.cpp src/moves.cpp src/figure.cpp)
+set(body_mesh "${CMAKE_SOURCE_DIR}/models/body.mesh")
+option(YD_FIT_WARDROBE "Refine the authored body in the build tree with Python and NumPy" ON)
+if(YD_FIT_WARDROBE)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import numpy" RESULT_VARIABLE numpy_status ERROR_QUIET)
+  endif()
+  if(Python3_Interpreter_FOUND AND numpy_status EQUAL 0)
+    set(body_mesh "${CMAKE_BINARY_DIR}/fitted.mesh")
+    add_custom_command(OUTPUT "${body_mesh}"
+      COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/models/fit.py" "${CMAKE_SOURCE_DIR}/models/body.mesh" "${body_mesh}"
+      DEPENDS models/body.mesh models/skeleton.json models/fit.py models/wardrobe.py models/federation.py models/federation.inc VERBATIM)
+  else()
+    message(WARNING "Python/NumPy unavailable, using the original body without the fitting pass")
+  endif()
+endif()
+set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS BODY_MESH="${body_mesh}" OBJECT_DEPENDS "${body_mesh}")
+add_library(sim STATIC src/sim.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp)
 target_compile_options(sim PRIVATE -Wall -Wextra)
 target_link_libraries(sim PUBLIC world PRIVATE Jolt)
 
-add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/renderer.cpp ${SPV})
+add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/portrait.cpp src/renderer.cpp ${SPV})
+set_source_files_properties(src/suit.cpp PROPERTIES COMPILE_DEFINITIONS YD_PROBE="${CMAKE_SOURCE_DIR}/models/studio.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/studio.bin")
+set_source_files_properties(src/portrait.cpp PROPERTIES COMPILE_DEFINITIONS PORTRAIT_BIN="${CMAKE_SOURCE_DIR}/models/portrait.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/portrait.bin")
 target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
 target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty)
 
 enable_testing()
-foreach(t world sim ship grip figure)
+foreach(t world sim ship grip figure site)
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE src)
   target_link_libraries(${t}_test PRIVATE sim)
   add_test(NAME ${t} COMMAND ${t}_test)
 endforeach()
+
+# Optional offline garment diagnostics. Blender is not required for gameplay.
+find_program(YD_BLENDER blender)
+if(YD_BLENDER AND Python3_Interpreter_FOUND AND numpy_status EQUAL 0 AND YD_FIT_WARDROBE)
+  add_executable(fit_poses EXCLUDE_FROM_ALL tools/fit_poses.cpp)
+  target_include_directories(fit_poses PRIVATE src)
+  target_link_libraries(fit_poses PRIVATE sim)
+  add_custom_target(check_fit
+    COMMAND fit_poses "${CMAKE_BINARY_DIR}/fit-poses.txt"
+    COMMAND "${YD_BLENDER}" -b --factory-startup --python-exit-code 1 -P "${CMAKE_SOURCE_DIR}/tools/check_fit.py"
+            -- "${body_mesh}" "${CMAKE_BINARY_DIR}/fit-poses.txt"
+    DEPENDS fit_poses VERBATIM)
+endif()

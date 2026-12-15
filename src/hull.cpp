@@ -1,4 +1,5 @@
 #include "hull.h"
+#include "instruments.h"
 #include <cstring>
 #include <stdexcept>
 
@@ -22,8 +23,9 @@ struct ShipData {
     vec3 across, along, sun, middle;
     float reach, burn;
     PieceData piece[11];   // body, ramp, door, four struts, four feet
+    instruments::Panel panel;
 };
-static_assert(sizeof(ShipData) == 64 + 11 * 32);
+static_assert(offsetof(ShipData, panel) == 64 + 11 * 32 && sizeof(ShipData) == 416 + 60 * 4);
 constexpr VkDeviceSize VERTEX = 20;
 
 Hull::Hull(Gpu& gpu) : gpu_(gpu) {
@@ -61,6 +63,7 @@ VkDeviceAddress Hull::update(const ShipState& s, const Camera& cam) {
     d.middle = vec3(s.pos + s.rot * dvec3(0, 0.9, -0.3) - cam.pos);
     d.reach = 10.8f;
     d.burn = float(s.burn);
+    d.panel = instruments::panel(s);
     auto put = [&](int i, const dvec3& at, const dquat& rot = {1, 0, 0, 0}, double stretch = 1) {
         d.piece[i] = {vec3(at), float(stretch), vec4(rot.x, rot.y, rot.z, rot.w)};
     };

@@ -125,6 +125,15 @@ int main() {
 
     printf("-- Camera\n");
     {
+        Camera pole;
+        const dvec3 up(0, 1, 0);
+        pole.look_along(up, up);
+        pole.look_along(dvec3(0), up);
+        check(glm::length(pole.forward() - up) < 1e-10, "vertical view survives an empty target", 0);
+        pole = camera_at(world.bodies.front(), up, 2, up, 0);
+        check(std::abs(glm::dot(pole.forward(), up)) < 1e-10, "radial heading falls back to horizon", 0);
+        check(Camera::boom_fraction(.03) == 0 && Camera::boom_fraction(.1) < .1 &&
+              Camera::boom_fraction(1) == 1, "close walls limit the camera boom", 0);
         // Full speed straight down from space must end standing on the ground.
         const Body& b = world.bodies[0];
         Camera c = camera_at(b, dvec3(0.2, 0.3, 0.9), 4e6, dvec3(1, 0, 0), 0);

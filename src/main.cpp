@@ -1,25 +1,33 @@
 #include "figure.h"
 #include "menu.h"
 #include "renderer.h"
+#include "residents.h"
+#include "sites.h"
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_vulkan.h>
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
 
 using glm::dvec3;
 using Clock = std::chrono::steady_clock;
 
 struct Options {
-    std::string shots, descent;
+    std::string shots, descent, only;   // only: pictures whose name has this in it
     VkExtent2D size{1600, 900};
+    bool studio = false;
+    int rig = 0;
+    float key = 0, power = 1, orbit = 0, zoom = 1, time = 2;
     bool vsync = true, validate = false;
 };
 
@@ -143,7 +151,7 @@ static Camera around(const Sim& sim, const Person& me, const glm::dvec2& turn) {
     c.vel = me.vel;
     const dvec3 middle = me.feet + me.up * 1.15, to = middle + c.rot * dvec3(0, 0, 2.9);
     const double far = sim.ray(middle, to);
-    c.pos = glm::mix(middle, to, far < 1 ? std::max(0.15, far - 0.06) : 1.0);
+    c.pos = glm::mix(middle, to, Camera::boom_fraction(far));
     return c;
 }
 // Over the right shoulder of who walks, as near as walls allow.
@@ -154,7 +162,7 @@ static Camera behind(const Sim& sim, const Person& me) {
     const dvec3 side = me.eyes + me.rot * dvec3(0.62, 0, 0), to = me.rot * dvec3(0.62, 0.15, 2.5);
     const dvec3 from = glm::mix(me.eyes, side, std::max(0.0, sim.ray(me.eyes, side) - 0.2));
     const double far = sim.ray(from, me.eyes + to);
-    c.pos = glm::mix(from, me.eyes + to, far < 1 ? std::max(0.0, far - 0.06) : 1.0);
+    c.pos = glm::mix(from, me.eyes + to, Camera::boom_fraction(far));
     return c;
 }
 // Into the pilot's seat of a ship that hangs `above` metres over a place.
@@ -170,6 +178,96 @@ static void save_png(const std::string& path, VkExtent2D s, const std::vector<ui
     if (!ok) throw std::runtime_error("cannot write " + path + ": " + SDL_GetError());
 }
 
+// Chooses what one looks like. Left and right are chosen on their own unless linked; what is not touched stays.
+static void look_panel(Look& l) {
+    static bool linked = false;
+    const BodyFile& f = body_file();
+    auto choose = [&](const char* what, Slot s, bool none, const char* no_name = "none") {
+        ImGui::SetNextItemWidth(150);
+        bool changed = false;
+        if (ImGui::BeginCombo(what, l.wears[s] < 0 ? no_name : l.name(s).c_str())) {
+            for (int i = none ? -1 : 0; i < int(f.kinds[s].size()); ++i)
+                if (ImGui::Selectable(i < 0 ? no_name : f.kinds[s][size_t(i)].c_str(), i == l.wears[s])) l.wears[s] = i, changed = true;
+            ImGui::EndCombo();
+        }
+        return changed;
+    };
+    ImGui::PushID("look");
+    ImGui::TextDisabled("people");
+    for (size_t i = 0; i < people().size(); ++i) {
+        if (i % 3) ImGui::SameLine();
+        if (ImGui::SmallButton(people()[i].name)) l = people()[i].look;
+        ImGui::SetItemTooltip("%s", people()[i].where);
+    }
+    bool scan = l.scanned;
+    if (ImGui::Checkbox("scanned head (benchmark)", &scan)) l.scan(scan);
+    ImGui::SetItemTooltip("Face and hair from a licensed head scan instead of the generated ones; see Documentation/Portrait.md");
+    choose("face", Face, true, "enclosed");
+    choose("hair", Hair, true);
+    choose("headwear", Headwear, true);
+    choose("implant", Implant, true);
+    ImGui::SetNextItemWidth(150);
+    int shape = int(l.build);
+    if (ImGui::Combo("build", &shape, BUILD_NAMES, int(std::size(BUILD_NAMES)))) l.build = Build(shape);
+    ImGui::SetNextItemWidth(150);
+    ImGui::SliderFloat("torso length", &l.stature, -.065f, .065f, "%+.3f m");
+    ImGui::ColorEdit3("complexion", &l.tone.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs);
+    if (ImGui::TreeNode("Facial detail")) {
+        const char* labels[] = {"Jaw width", "Cheek volume", "Nose projection", "Chin length",
+                                "Iris lightness", "Brow thickness", "Hair lightness", "Freckles"};
+        for (int i = 0; i < 8; ++i) {
+            ImGui::SetNextItemWidth(150);
+            ImGui::SliderFloat(labels[i], i < 4 ? &l.features[i] : &l.finishing[i-4], -1, 1, "%+.2f");
+        }
+        if (ImGui::SmallButton("Reset facial detail")) l.features = l.finishing = glm::vec4(0);
+        ImGui::TreePop();
+    }
+    ImGui::TextDisabled("body, left and right");
+    ImGui::SameLine();
+    ImGui::Checkbox("linked", &linked);
+    const struct {
+        const char* name;
+        Slot left;
+        bool none;
+    } pairs[] = {{"upper arm", UpperArmLeft, false}, {"forearm", ForearmLeft, false}, {"hand", HandLeft, false}, {"thigh", ThighLeft, false}, {"shin", ShinLeft, false}, {"foot", FootLeft, false}, {"sleeve", SleeveLeft, true}, {"trouser leg", LegLeft, true}};
+    for (const auto& p : pairs) {
+        if (p.left == SleeveLeft) {
+            ImGui::TextDisabled("clothes");
+            choose("top", Top, true);
+            choose("trousers", Trousers, true);
+            choose("wrap", Wrap, true);
+            choose("harness", Harness, true);
+            choose("scarf", Scarf, true);
+            choose("shoulders", Guards, true);
+        }
+        const Slot right = Slot(p.left + 1);
+        ImGui::PushID(p.name);
+        if (choose("##left", p.left, p.none) && linked) l.wears[right] = l.wears[p.left];
+        ImGui::SameLine();
+        if (choose("##right", right, p.none) && linked) l.wears[p.left] = l.wears[right];
+        ImGui::SameLine();
+        ImGui::TextUnformatted(p.name);
+        ImGui::PopID();
+    }
+    for (const auto& [name, s] : {std::pair{"torso", Torso}, std::pair{"waist", Waist}, std::pair{"hips", Hips}}) choose(name, s, false);
+    for (size_t i = 0; i < l.dyes.size(); ++i) {
+        auto& d = l.dyes[i];
+        ImGui::PushID(int(i));
+        if (ImGui::ColorEdit3(DYE_NAMES[i], &d.x, ImGuiColorEditFlags_NoInputs)) d.a = 1;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Original")) d = glm::vec4(0);
+        ImGui::PopID();
+    }
+    bool pack = l.wears[Pack] >= 0;
+    if (ImGui::Checkbox("backpack", &pack)) l.wears[Pack] = pack ? 0 : -1;
+    int sealed = int(l.helmet);
+    ImGui::SetNextItemWidth(150);
+    if (ImGui::Combo("helmet", &sealed, "where there is no air\0always\0never\0")) l.helmet = Look::Sealed(sealed);
+    if (l.wears[Face] < 0) ImGui::TextDisabled("an enclosed head is its own helmet");
+    else if (l.wears[Wrap] >= 0 && l.wears[Pack] >= 0) ImGui::TextDisabled("the pack sits on top of the wrap");
+    ImGui::PopID();
+}
+
 // Pictures of every place, each taken once its ground is complete.
 static void shots(const Options& o, const World& world) {
     std::filesystem::create_directories(o.shots);
@@ -183,14 +281,16 @@ static void shots(const Options& o, const World& world) {
     };
     std::vector<Shot> all;
     const auto spots = places(world);
-    for (const Place& p : spots) all.push_back({p.name, {p.cam, {}, nullptr}});
+    const auto sites = build_sites(world, spots);
+    for (size_t i = 0; i < 6; ++i) all.push_back({spots[i].name, {spots[i].cam, {}, nullptr}});
     Person people[2];
     std::deque<Pose> bodies;
     std::deque<Person> persons;
     // Goes on for a while and keeps the body as it is then.
-    auto follow = [&](Sim& sim, double seconds, bool own, bool gun = false, const Walk& w = {}, bool other = false) {
+    auto follow = [&](Sim& sim, double seconds, bool own, bool gun = false, const Walk& w = {}, int who = 0, Look::Sealed sealed = Look::Sealed::WithoutAir) {
         Figure f;
-        if (other) f.wears[ForearmLeft] = f.wears[ForearmRight] = f.wears[ShinLeft] = f.wears[ShinRight] = 1, f.wears[Pack] = -1;
+        f.look = ::people()[size_t(who)].look;
+        f.look.helmet = sealed;
         const int pictures = std::max(int(seconds * 60), 1);
         for (int i = 0; i < pictures; ++i) {
             sim.want(w);
@@ -328,7 +428,8 @@ static void shots(const Options& o, const World& world) {
         all.push_back({"a crate in both hands", {o, sim.things(), &persons.back(), {}, {}, {}, body}});
         all.push_back({"from behind, as T shows it", {behind(sim, me), sim.things(), &persons.back(), {}, {}, {}, body}});
     }
-    {   // the suit
+    {   // people: from afar, whole, and close by
+        using enum Look::Sealed;
         const struct {
             const char* name;
             int where;
@@ -337,18 +438,33 @@ static void shots(const Options& o, const World& world) {
             dvec3 eye, at;   // from the feet: right, up, back
             bool own;
             double sun = -0.7;   // which way one faces from it
-            bool other = false;  // the other kind of every part, and no pack
+            int who = 0;
+            Look::Sealed helmet = WithoutAir;
         } views[] = {
-            {"the suit from ahead", 3, {}, 2, {-1.1, 1.5, -2.7}, {0, 0.95, 0}, false},
-            {"the suit from behind", 3, {}, 2, {1.0, 1.6, 2.2}, {0, 0.95, 0}, false, 2.4},
-            {"helmet and shoulder", 3, {}, 2, {-0.55, 1.62, -0.95}, {0.02, 1.48, 0}, false},
-            {"elbow and glove", 3, {}, 2, {0.95, 1.3, 0.55}, {0.22, 1.12, 0}, false, 2.2},
+            {"ship technician", 3, {}, 2, {-0.9, 1.45, -2.3}, {0, 0.95, 0}, false},
+            {"ship technician, behind", 3, {}, 2, {0.9, 1.5, 2.0}, {0, 0.95, 0}, false, 2.4},
+            {"lift mechanic", 3, {}, 2, {-0.9, 1.45, -2.3}, {0, 0.95, 0}, false, -0.7, 1},
+            {"itinerant grower", 3, {}, 2, {-0.9, 1.45, -2.3}, {0, 0.95, 0}, false, -0.7, 2},
+            {"Federation officer", 3, {}, 2, {-0.9, 1.45, -2.3}, {0, 0.95, 0}, false, -0.7, 3},
+            {"full replacement", 3, {}, 2, {-0.9, 1.45, -2.3}, {0, 0.95, 0}, false, -0.7, 4},
+            {"face of the technician", 3, {}, 2, {-0.32, 1.66, -0.78}, {0, 1.62, 0}, false},
+            {"face of the mechanic", 3, {}, 2, {-0.32, 1.66, -0.78}, {0, 1.62, 0}, false, -0.7, 1},
+            {"face of the grower", 3, {}, 2, {-0.32, 1.66, -0.78}, {0, 1.62, 0}, false, -0.7, 2},
+            {"sleeve and enamel arm", 3, {}, 2, {-1.0, 1.25, -0.6}, {-0.20, 1.12, 0}, false},
             {"knees and boots", 3, {}, 2, {-0.8, 0.65, -1.2}, {0, 0.40, 0}, false},
-            {"the other parts, no pack", 3, {}, 2, {-0.9, 1.1, -1.9}, {0, 0.85, 0}, false, -0.7, true},
+            {"officer, shoulder and back", 3, {}, 2, {0.85, 1.6, 0.9}, {0, 1.25, 0}, false, 2.2, 3},
+            {"across the street", 3, {}, 2, {-3, 1.6, -7.4}, {0, 0.95, 0}, false, -0.7, 2},
             {"walking", 3, {{0, 1}}, 2.55, {-2.6, 1.2, -1.4}, {0, 0.95, 0}, false},
             {"running", 3, {{0, 1}, {}, true}, 2.3, {-3.0, 1.0, -1.0}, {0, 0.95, 0}, false},
+            {"running in the wrap", 3, {{0, 1}, {}, true}, 2.3, {-3.0, 1.0, -1.0}, {0, 0.95, 0}, false, -0.7, 2},
+            {"running in uniform", 3, {{0, 1}, {}, true}, 2.1, {-3.0, 1.0, -1.0}, {0, 0.95, 0}, false, -0.7, 3},
+            {"surveyor walking", 3, {{0, 1}}, 2.55, {-2.6, 1.2, -1.4}, {0, 0.95, 0}, false, -0.7, 8},
+            {"commuter running", 3, {{0, 1}, {}, true}, 2.1, {-3.0, 1.0, -1.0}, {0, 0.95, 0}, false, -0.7, 7},
+            {"pathfinder walking", 3, {{0, 1}}, 2.55, {-2.6, 1.2, -1.4}, {0, 0.95, 0}, false, -0.7, 9},
             {"jumping on the moon", 5, {{0, 1}, {}, true, true}, 1.1, {-3.0, 0.8, -1.6}, {0, 0.95, 0}, false},
+            {"helmet on over a face", 5, {}, 2, {-0.9, 1.5, -1.9}, {0, 1.15, 0}, false},
             {"down at oneself", 3, {{0, 1}}, 1.9, {}, {}, true},
+            {"down at oneself, in the wrap", 3, {{0, 1}}, 1.9, {}, {}, true, -0.7, 2},
         };
         for (const auto& v : views) {
             Sim sim(world);
@@ -356,7 +472,7 @@ static void shots(const Options& o, const World& world) {
             const dvec3 up = glm::normalize(c.pos - world.nearest(c.pos).pos), sun = glm::normalize(-c.pos), low = glm::normalize(sun - up * glm::dot(sun, up));
             // The sun comes from ahead and the left.
             sim.enter(c.pos - up * Sim::EYES, glm::angleAxis(v.sun, up) * low);
-            const Pose* body = follow(sim, v.seconds, v.own, false, v.walk, v.other);
+            const Pose* body = follow(sim, v.seconds, v.own, false, v.walk, v.who, v.helmet);
             const Person me = sim.person();
             persons.push_back(me);
             Camera o;
@@ -373,7 +489,201 @@ static void shots(const Options& o, const World& world) {
     all.push_back({"planet, dusk", {low_sun(pl, -0.06, 800, 0.3)}});
     all.push_back({"moon, low sun, 3 km up", {low_sun(mo, 0.10, 3000, 1.2)}});
     all.push_back({"planet, edge of night from space", {low_sun(pl, 0.1, 300e3, 1.6, 0.6)}});
+    // Use the very same pose and sunlight for every wardrobe comparison.
+    {
+        Sim sim(world);
+        const Camera& c = spots[3].cam;
+        const dvec3 up = glm::normalize(c.pos - pl.pos), sun = glm::normalize(-c.pos);
+        const dvec3 ahead = glm::angleAxis(-0.7, up) * glm::normalize(sun - up * glm::dot(sun, up));
+        sim.enter(c.pos - up * Sim::EYES, ahead);
+        follow(sim, 2, false);
+        const Person& me = persons.emplace_back(sim.person());
+        const glm::dmat3 axes(glm::cross(ahead, up), up, -ahead);
+        const struct {
+            const char* name;
+            dvec3 offset;
+            double height;
+        } angles[] = {{"front", {0, 0, -2.35}, 0.94}, {"side", {2.35, 0, 0}, 0.94},
+                      {"back", {0, 0, 2.35}, 0.94}, {"portrait", {0, 0, -0.65}, 1.62}};
+        for (const auto& who : ::people()) {
+            Figure fitted;
+            fitted.look = who.look;
+            for (int i = 0; i < 60; ++i) fitted.follow(sim, me, {}, false, 1 / 60.0);
+            Pose& pose = bodies.emplace_back(fitted.pose());
+            for (const auto& angle : angles) {
+                Camera camera;
+                camera.pos = me.feet + up * angle.height + axes * angle.offset;
+                camera.look_along(axes * -angle.offset, up);
+                all.push_back({std::string("wardrobe ") + angle.name + " " + who.name, {camera, {}, &me, {}, {}, {}, &pose}});
+            }
+        }
+    }
+    {
+        Residents residents(world, spots);
+        for (size_t site : {3u, 5u, 6u, 7u}) {
+            const Camera& cam = spots[site].cam;
+            Scene scene{cam};
+            const std::string where = site == 3 ? "repair yard" : site == 5 ? "lunar post" : spots[site].name;
+            scene.site = local_site(sites, cam.pos);
+            scene.things = scene.site->parts;
+            Camera overview = cam;
+            const dvec3 up = glm::normalize(cam.pos - world.nearest(cam.pos).pos);
+            scene.cam.look_along(cam.forward() - up * 0.24, up);
+            for (int i = 0; i < 60; ++i) scene.residents = residents.update(cam.pos, (i - 59) / 60.0, 1 / 60.0);
+            for (auto& p : scene.residents) p = &bodies.emplace_back(*p);
+            all.push_back({"residents at " + where, scene});
+            overview.pos += up * 2.5 - cam.forward() * 6.0;
+            overview.look_along(cam.forward() - up * .3, up);
+            Scene wide = scene;
+            if (site == 3) {
+                overview.pos = cam.pos + up * 4.0 - cam.forward() * 12.0;
+                overview.look_along(cam.forward() + up * .04, up);
+            }
+            wide.cam = overview;
+            all.push_back({"site overview " + where, wide});
+            Sim sim(world);
+            sim.enter(cam.pos - up * Sim::EYES, cam.forward());
+            sim.surroundings(scene.things, residents.bodies());
+            scene.body = follow(sim, 1, false, false, {}, 2);
+            scene.person = &persons.emplace_back(sim.person());
+            Scene own = scene;
+            Pose& own_pose = bodies.emplace_back(*scene.body);
+            own_pose.own = true;
+            own.body = &own_pose;
+            own.cam.pos = scene.person->eyes;
+            own.cam.look_along(cam.forward() - up * 0.53, up);
+            all.push_back({"first person and residents at " + where, own});
+            scene.cam.pos -= cam.forward() * 2.6;
+            scene.cam.look_along(cam.forward() - up * 0.16, up);
+            all.push_back({"player and residents at " + where, scene});
+        }
+    }
+    // Identical framing for comparing actor counts. Each row has its own depth.
+    {
+        const Camera& cam = spots[3].cam;
+        const Body& ground = world.nearest(cam.pos);
+        const dvec3 up = glm::normalize(cam.pos - ground.pos);
+        const dvec3 right = glm::normalize(glm::cross(cam.forward(), up)), forward = glm::cross(up, right);
+        Scene scene{cam};
+        scene.cam.look_along(forward - up * 0.1, up);
+        for (int i = 0; i < 12; ++i) {
+            Figure f;
+            f.look = ::people()[size_t(i) % ::people().size()].look;
+            Person me;
+            const int row = i / 4;
+            const double x = (i % 4 - 1.5) * 1.7 + (row - 1) * 0.52;
+            me.up = glm::normalize(cam.pos - ground.pos + right * x + forward * (6.0 + row * 1.6));
+            me.feet = ground.pos + me.up * (ground.radius + ground.height(me.up));
+            me.eyes = me.feet + me.up * Sim::EYES;
+            me.rot = glm::quatLookAt(-forward, up);
+            me.on_ground = true;
+            me.grip = ground.pull;
+            me.air = world.air(me.eyes);
+            for (int j = 0; j < 30; ++j) f.on_surface(ground, me, 1 / 60.0);
+            scene.residents.push_back(&bodies.emplace_back(f.pose()));
+            if (i == 0 || i == 2 || i == 11) all.push_back({"crowd " + std::to_string(i + 1), scene});
+        }
+    }
+    // Keep existing capture numbers stable. Compare identical ship-local views across lighting conditions.
+    for (bool orbit : {false, true}) {
+        Sim sim(world);
+        Camera cam;
+        Spot target;
+        const Body& planet = world.bodies.front();
+        target.at = orbit ? Spot::Orbit : Spot::Air;
+        target.dir = glm::normalize(planet.pos) * (orbit ? 1.0 : -1.0);
+        target.above = orbit ? orbit_height(planet) : 900.0;
+        travel(sim, world, cam, target, Way::Ship);
+        sim.computer().gear_down = false;
+        const Pose* own = follow(sim, 2.5, true, false, {}, 4);
+        const ShipState ship_state = sim.ship();
+        const std::string prefix = orbit ? "flight deck orbit " : "flight deck daylight ";
+        auto capture = [&](const char* name, Camera eye, const Pose* pose) {
+            all.push_back({prefix + name, {eye, sim.things(), nullptr, sim.flames(), ship_state, {}, pose}});
+        };
+        capture("instruments", from_ship(sim, ship::SEAT_EYES, {0, 0.9, -4.65}), own);
+        Pose& outside = bodies.emplace_back(*own);
+        outside.own = false;
+        capture("entrance", from_ship(sim, {0.72, 1.65, -2.05}, {0, 1.0, -4.45}), &outside);
+        capture("chase", from_ship(sim, {-11, 4.5, 17}, {0.5, 0.8, 0}), &outside);
+    }
+    if (o.studio) {
+        // The same person with the head made by rule and with the scanned one, before the same camera and lamps.
+        all.clear();
+        printf("Studio GPU %s\n",gpu.name.c_str());
+        const Camera& place = spots[3].cam;
+        const dvec3 up = glm::normalize(place.pos - pl.pos), sun = glm::normalize(-place.pos);
+        const dvec3 ahead = glm::angleAxis(-.7,up) * glm::normalize(sun-up*glm::dot(sun,up));
+        Sim sim(world);
+        sim.enter(place.pos-up*Sim::EYES,ahead);
+        const Pose* before = follow(sim,2,false);
+        auto scanned = [&](const Pose* p) {
+            Pose& q = bodies.emplace_back(*p);
+            Look l;
+            l.scan(true);
+            q.scanned = true, q.tone = l.tone, q.mood = glm::vec4(0), q.gaze = glm::vec2(0);
+            return &q;
+        };
+        const Pose* after = scanned(before);
+        const Pose* model = after;
+        int rig = o.rig;
+        auto view = [&](std::string name, int mode, dvec3 target, double span, int bone = Head, double orbit = 0) {
+            Scene s{};
+            s.body = model;
+            s.studio = {mode,glm::radians(o.key),rig};
+            glm::dmat4 transform = model->moved[bone];
+            dvec3 centre = model->at + model->rot * dvec3(transform * glm::dvec4(target,1));
+            dvec3 direction = model->rot * glm::angleAxis(glm::radians(double(o.orbit)+orbit),dvec3(0,1,0)) * dvec3(0,0,1);
+            const double off = span < .1 ? .7 : 2.4;
+            s.cam.pos = centre + direction * off;
+            s.cam.fov = 2*atan(span/(2*off*o.zoom));
+            s.cam.look_along(-direction,up);
+            all.push_back({name,s});
+        };
+        const dvec3 face(0,1.675,.06), chest(0,1.33,.16);
+        for (const char* which : {"before ","after "}) {
+            model = which[0] == 'b' ? before : after;
+            const std::string prefix = which;
+            view(prefix+"front",2,face,.34);
+            view(prefix+"three-quarter",2,face,.34,Head,40);
+            view(prefix+"profile",2,face,.34,Head,90);
+            view(prefix+"back",2,face,.34,Head,150);
+            view(prefix+"eye",2,{-.030,1.692,.14},.062);
+            view(prefix+"skin",2,{-.042,1.662,.11},.055,Head,-15);
+            view(prefix+"hairline",2,{0,1.760,.1},.12,Head,15);
+            view(prefix+"mouth",2,{0,1.625,.14},.075);
+            view(prefix+"clothing",2,chest,.36,Spine3);
+            view(prefix+"body",2,{0,.93,0},2.1,Pelvis);
+            view(prefix+"sun",9,face,.34,Head,20);
+            for (int k = 1; k < int(std::size(RIGS)); ++k) {
+                rig = k;
+                view(prefix+RIGS[k].name,2,face,.34,Head,20);
+            }
+            rig = o.rig;
+            int mode = 3;
+            for (auto label : {"wireframe","normals","roughness","albedo","shadow","indirect"})
+                view(prefix+label,mode++,face,.34);
+        }
+        Pose& shut = bodies.emplace_back(*after);
+        shut.mood = {1,1,0,0};
+        model = &shut;
+        view("after blink",2,face,.34);
+        Pose& half = bodies.emplace_back(*after);
+        half.mood = {.06f,.06f,.6f,.3f}, half.gaze = {.35f,.05f};
+        model = &half;
+        view("after smile and glance",2,face,.34);
+        model = after;
+        int mode = 10;
+        for (auto label : {"titanium","ceramic","carbon","synthetic","glass","leather","muscle"})
+            view(label,mode++,chest,.36,Spine3);
+        view("calibration",17,face,.33);
+        model = scanned(follow(sim,o.time,false,false,{{0,1},{},true}));
+        view("after running",2,{0,.93,0},2.4,Pelvis);
+    }
     for (const Shot& p : all) {
+        r.exposure = p.scene.studio.isolated() ? o.power : 1;
+        ++n;
+        if (p.name.find(o.only) == std::string::npos) continue;
         const auto t0 = Clock::now();
         int settled = 0;
         while (settled < 24) {
@@ -382,9 +692,36 @@ static void shots(const Options& o, const World& world) {
             if (Clock::now() - t0 > std::chrono::seconds(30)) throw std::runtime_error(("ground never completes: " + p.name));
         }
         const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        if (o.studio) {
+            auto threadMs = [] {
+                timespec t{};
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);
+                return t.tv_sec*1000.0 + t.tv_nsec*1e-6;
+            };
+            double elapsed = 0, timed = 0, cpu = threadMs();
+            for (int sample = 0; sample < 16; ++sample) {
+                auto start = Clock::now();
+                r.draw(p.scene, [](VkCommandBuffer) {});
+                elapsed += std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+                timed += gpu.gpu_ms;
+            }
+            cpu = threadMs()-cpu;
+            VmaTotalStatistics stats{};
+            vmaCalculateStatistics(gpu.memory,&stats);
+            VkPhysicalDeviceMemoryProperties props{};
+            vkGetPhysicalDeviceMemoryProperties(gpu.physical,&props);
+            VkDeviceSize local = 0;
+            for (uint32_t h=0; h<props.memoryHeapCount; ++h)
+                if (props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+                    local += stats.memoryHeap[h].statistics.blockBytes;
+            const auto& actor = r.character();
+            printf("studio %s cpu_ms=%.3f wall_ms=%.3f gpu_ms=%.3f actor_calls=%zu actor_triangles=%zu sampled_bytes=%llu local_blocks=%llu\n",
+                   p.name.c_str(),cpu/16,elapsed/16,timed/16,actor.calls+r.portrait().calls,actor.triangles+r.portrait().triangles,
+                   (unsigned long long)gpu.sampledBytes,(unsigned long long)local);
+        }
         std::vector<uint8_t> rgba;
         gpu.read_back(rgba);
-        const std::string path = o.shots + "/" + std::to_string(++n) + ".png";
+        const std::string path = o.shots + "/" + std::to_string(n) + ".png";
         save_png(path, gpu.size, rgba);
         printf("%s  %-34s %4zu patches, complete after %4.0f ms, %.2f ms on the card\n", path.c_str(), p.name.c_str(), r.stats.patches, ms, gpu.gpu_ms);
     }
@@ -571,6 +908,7 @@ static void play(const Options& o, const World& world) {
     ImGui_ImplVulkan_Init(&ii);
 
     const auto spots = places(world);
+    const auto sites = build_sites(world, spots);
     Camera cam = spots[0].cam;
     Sim sim(world);
     glm::dvec2 stick{0}, round{0.35, 0.2};   // the pilot's stick; the view from outside
@@ -580,8 +918,16 @@ static void play(const Options& o, const World& world) {
     bool circling = false;                   // on foot, Alt looks at the person from all sides
     glm::dvec2 circle{0, 0.1};
     char* folder = SDL_GetPrefPath(nullptr, "yd");
+    Residents residents(world, spots, folder ? folder : "");
     Menu menu(world, std::string(folder ? folder : "") + "places.txt");
+    const std::string person_file = std::string(folder ? folder : "") + "person.txt";
     SDL_free(folder);
+    if (std::ifstream f{person_file}; f) figure.look = Look::read({std::istreambuf_iterator<char>(f), {}}, figure.look);
+    Look kept = figure.look, previous = kept;
+    bool save_failed = false;
+    double retry_at = 0;
+    std::string reply;
+    double reply_until = 0;
     bool gun = false, turning = false, was_open = false;
     double kick = 0, drawn = 0, veil = 0, veiled = 0, time = 0;
     auto land = [&] { sim.enter(cam.pos - glm::normalize(-world.gravity(cam.pos)) * Sim::EYES, cam.forward()); };
@@ -644,6 +990,13 @@ static void play(const Options& o, const World& world) {
                 break;
             case SDL_EVENT_KEY_DOWN:
                 if (e.key.repeat) break;
+                if (e.key.scancode == SDL_SCANCODE_V && sim.present()) {
+                    if (const auto* who = residents.facing(sim.person())) {
+                        reply = who->role + "  /  " + residents.talk(*who);
+                        reply_until = time + 6;
+                    }
+                    break;
+                }
                 if (e.key.scancode == SDL_SCANCODE_ESCAPE) {
                     if (held) hold(false);
                     else run = false;
@@ -696,7 +1049,7 @@ static void play(const Options& o, const World& world) {
                     gun = !gun;
                     sim.let_go();
                 }
-                if (e.key.scancode == SDL_SCANCODE_J && !(sim.present() && sim.person().aboard)) call_ship(sim, world, cam, 20);
+                if (e.key.scancode == SDL_SCANCODE_J && !(sim.present() && sim.person().aboard)) call_ship(sim, world, cam, local_site(sites, cam.pos) ? 34 : 20);
                 if (e.key.scancode == SDL_SCANCODE_F) {
                     if (sim.present()) sim.leave();
                     else land();
@@ -714,7 +1067,7 @@ static void play(const Options& o, const World& world) {
                     sim.leave();
                     if (spots[size_t(e.key.scancode - SDL_SCANCODE_1)].stand) {
                         land();
-                        call_ship(sim, world, cam, 20);
+                        call_ship(sim, world, cam, 34);
                     }
                 }
                 break;
@@ -762,6 +1115,11 @@ static void play(const Options& o, const World& world) {
         } else {
             cam.step(world, in, dt);
         }
+        const Site* site = local_site(sites, cam.pos);
+        const auto actors = residents.update(cam.pos, time, dt);
+        static const std::vector<Thing> empty_site;
+        if (sim.present()) sim.surroundings(site ? site->parts : empty_site, residents.bodies());
+        else sim.surroundings(empty_site, {});
         sim.advance(dt);
         Person me;
         if (sim.present()) {
@@ -791,7 +1149,8 @@ static void play(const Options& o, const World& world) {
             const Body& b = world.nearest(cam.pos);
             ImGui::SetNextWindowPos({12, 12});
             ImGui::SetNextWindowBgAlpha(0.45f);
-            ImGui::Begin("info", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+            ImGui::SetNextWindowSizeConstraints({0, 0}, {ImGui::GetIO().DisplaySize.x - 24, ImGui::GetIO().DisplaySize.y - 24});
+            ImGui::Begin("info", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
             ImGui::Text("%s, %s above the ground", b.name, metres(b.altitude(cam.pos)).c_str());
             ImGui::Text("speed %s/s", metres(glm::length(cam.vel)).c_str());
             ImGui::Text("gravity %.2f m/s2, %s", me.aboard ? ship::ROOM_GRAVITY : glm::length(world.gravity(cam.pos)), !sim.present() ? "flying" : me.aboard ? "aboard" : me.on_ground ? "on foot" : "falling");
@@ -799,26 +1158,40 @@ static void play(const Options& o, const World& world) {
             ImGui::Text("%.0f frames/s, card %.1f ms", 1 / smooth, gpu.gpu_ms);
             ImGui::Text("%zu patches, %zu awaited, %zu kept", r.stats.patches, r.stats.missing, r.stats.resident);
             ImGui::SliderFloat("exposure", &r.exposure, 0.1f, 10, "%.1f", ImGuiSliderFlags_Logarithmic);
-            // Parts of the body that there are more kinds of; both sides alike. The mouse gets here after Esc.
-            if (sim.present()) {
-                const BodyFile& f = body_file();
-                auto choose = [&](const char* what, Slot left, Slot right) {
-                    const auto fit = f.fitting(left);
-                    int& now = figure.wears[left];
-                    ImGui::SetNextItemWidth(140);
-                    if (ImGui::BeginCombo(what, now < 0 ? "none" : f.parts[size_t(fit[size_t(now)])].name.c_str())) {
-                        for (int i = 0; i < int(fit.size()); ++i)
-                            if (ImGui::Selectable(f.parts[size_t(fit[size_t(i)])].name.c_str(), i == now)) now = i;
-                        ImGui::EndCombo();
-                    }
-                    figure.wears[right] = now;
-                };
-                choose("forearms", ForearmLeft, ForearmRight);
-                choose("shins", ShinLeft, ShinRight);
-                bool pack = figure.wears[Pack] >= 0;
-                if (ImGui::Checkbox("backpack", &pack)) figure.wears[Pack] = pack ? 0 : -1;
+            if (ImGui::CollapsingHeader("Camera color")) {
+                ImGui::SliderFloat("grade strength", &r.grade.strength, 0, 1, "%.2f");
+                ImGui::SliderFloat("warmth", &r.grade.warmth, -1, 1, "%+.2f");
+                ImGui::SliderFloat("saturation", &r.grade.saturation, 0, 1.5f, "%.2f");
+                ImGui::SliderFloat("shadow recovery", &r.grade.shadows, 0, 1, "%.2f");
+                if (ImGui::SmallButton("Original curve")) r.grade.strength = 0;
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Reset color")) r.grade = {};
             }
-            if (!flying) ImGui::TextDisabled("M: go to   J: call the ship   E: use, pick up\nF: fly / on foot   WASD, Space, Shift: move, jump, run   T: from outside, Alt: look round yourself\nG: gravity gun   left: hold, right: throw, wheel: distance, R: turn\nno gun, click: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-6: places   F1: this   F11: full screen   Esc: mouse, then quit");
+            if (sim.present() && ImGui::CollapsingHeader("Who you are")) {
+                if (ImGui::SmallButton("Undo last change")) figure.look = previous;
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Reset to technician")) figure.look = people().front().look;
+                if (save_failed) ImGui::TextColored({1, 0.5f, 0.3f, 1}, "Appearance not saved. Retrying...");
+                look_panel(figure.look);
+            }
+            for (auto* outfit : residents.nearby(view.pos)) {
+                ImGui::PushID(outfit->id.c_str());
+                if (ImGui::CollapsingHeader(outfit->role.c_str())) {
+                    if (ImGui::SmallButton("Save outfit")) outfit->save();
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Revert")) {
+                        outfit->current = outfit->saved;
+                        outfit->failed = false;
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Default outfit")) outfit->current = outfit->original;
+                    if (outfit->failed) ImGui::TextColored({1, 0.5f, 0.3f, 1}, "Could not save this outfit");
+                    else if (outfit->current != outfit->saved) ImGui::TextDisabled("Unsaved preview");
+                    look_panel(outfit->current);
+                }
+                ImGui::PopID();
+            }
+            if (!flying) ImGui::TextDisabled("M: go to   J: call the ship   E: use, pick up\nF: fly / on foot   WASD, Space, Shift: move, jump, run   T: from outside, Alt: look round yourself\nG: gravity gun   left: hold, right: throw, wheel: distance, R: turn\nno gun, click: look, then throw a ball, right: a crate\nB: pile of crates   C: clear   flying: Space Ctrl up down, Q E roll\n1-8: places   V: talk   F1: this   F11: full screen   Esc: mouse, then quit");
             ImGui::End();
         }
         if (menu.open) {           // nothing over the map
@@ -841,6 +1214,11 @@ static void play(const Options& o, const World& world) {
             const char* use = u == Sim::Use::Seat ? "E  sit down" : u == Sim::Use::Door ? (h.door_wanted ? "E  shut the door" : "E  open the door")
                              : u == Sim::Use::Ramp ? (h.ramp_wanted ? "E  shut the ramp" : "E  open the ramp") : nullptr;
             const char* hint = words[0] && (thing_first || !use) ? words : use;
+            if (!hint)
+                if (auto* who = residents.facing(me)) {
+                    snprintf(words, sizeof words, "V  Talk to %s", who->role.c_str());
+                    hint = words;
+                }
             const ImVec2 size = ImGui::GetIO().DisplaySize;
             ImDrawList* d = ImGui::GetForegroundDrawList();
             d->AddCircleFilled({size.x / 2, size.y / 2}, 2, IM_COL32(255, 255, 255, 140));
@@ -849,6 +1227,17 @@ static void play(const Options& o, const World& world) {
                 d->AddRectFilled({size.x / 2 - w.x / 2 - 8, size.y / 2 + 22}, {size.x / 2 + w.x / 2 + 8, size.y / 2 + 30 + w.y}, IM_COL32(0, 0, 0, 150), 4);
             }
             if (hint) d->AddText({size.x / 2 - ImGui::CalcTextSize(hint).x / 2, size.y / 2 + 26}, IM_COL32(255, 255, 255, 230), hint);
+        }
+        if (!menu.open && (time < reply_until || residents.objective())) {
+            const ImVec2 size = ImGui::GetIO().DisplaySize;
+            ImGui::SetNextWindowPos({size.x * .5f, size.y - 35}, ImGuiCond_Always, {.5f, 1});
+            ImGui::SetNextWindowBgAlpha(.83f);
+            ImGui::Begin("Dispatch", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs);
+            ImGui::PushTextWrapPos(std::min(570.0f, size.x - 45));
+            if (time < reply_until) ImGui::TextUnformatted(reply.c_str());
+            if (const auto* task = residents.objective()) ImGui::TextColored({.95f,.77f,.38f,1}, "%s", task);
+            ImGui::PopTextWrapPos();
+            ImGui::End();
         }
         if (const auto order = menu.draw(sim, cam)) {
             travel(sim, world, cam, order->to, order->way);
@@ -879,9 +1268,22 @@ static void play(const Options& o, const World& world) {
             p.near_arms = armed && !outside && !circling ? 1 : 0;
             body = &p;
         }
+        if (figure.look == kept) save_failed = false;
+        else if (!ImGui::IsAnyItemActive() && (!save_failed || time >= retry_at)) {
+            save_failed = !figure.look.save(person_file);
+            if (save_failed) retry_at = time + 3;
+            else {
+                previous = kept;
+                kept = figure.look;
+            }
+        }
         ImGui::Render();
-        if (!r.draw({view, sim.things(), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra, body}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
+        auto visible = sim.things();
+        if (site) visible.insert(visible.end(), site->parts.begin(), site->parts.end());
+        if (!r.draw({view, std::move(visible), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra, body, actors, site}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
+    if (figure.look != kept && !figure.look.save(person_file))
+        fprintf(stderr, "Cannot save appearance to %s\n", person_file.c_str());
     vkDeviceWaitIdle(gpu.device);
     ImGui_ImplVulkan_Shutdown();
     ImGui_ImplSDL3_Shutdown();
@@ -894,12 +1296,24 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         const char* next = i + 1 < argc ? argv[i + 1] : nullptr;
         if (a == "--shots" && next) o.shots = argv[++i];
+        else if (a == "--studio" && next) { o.studio = true; o.shots = argv[++i]; }
+        else if (a == "--orbit" && next) o.orbit = std::atof(argv[++i]);
+        else if (a == "--key" && next) o.key = std::atof(argv[++i]);
+        else if (a == "--rig" && next) {
+            const std::string want = argv[++i];
+            for (size_t k = 0; k < std::size(RIGS); ++k)
+                if (want == RIGS[k].name) o.rig = int(k);
+        }
+        else if (a == "--zoom" && next) o.zoom = glm::clamp(float(std::atof(argv[++i])),.2f,5.f);
+        else if (a == "--power" && next) o.power = glm::clamp(float(std::atof(argv[++i])),.05f,10.f);
+        else if (a == "--time" && next) o.time = glm::clamp(float(std::atof(argv[++i])),.1f,10.f);
+        else if (a == "--only" && next) o.only = argv[++i];
         else if (a == "--descent" && next) o.descent = argv[++i];
         else if (a == "--size" && next && sscanf(next, "%ux%u", &o.size.width, &o.size.height) == 2 && o.size.width && o.size.height) ++i;
         else if (a == "--no-vsync") o.vsync = false;
         else if (a == "--validate") o.validate = true;
         else {
-            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder | --descent folder]\n");
+            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder]\n");
             return 2;
         }
     }

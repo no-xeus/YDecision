@@ -8,7 +8,7 @@
 // The most level ground within `spread` metres, for standing and landing.
 glm::dvec3 level(const Body& b, const glm::dvec3& around, double spread);
 
-// The places of keys 1 to 6 and of --shots.
+// The places of keys 1 to 8 and of --shots.
 struct Place {
     const char* name;
     Camera cam;

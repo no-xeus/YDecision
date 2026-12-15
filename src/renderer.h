@@ -3,6 +3,7 @@
 #include "camera.h"
 #include "gpu.h"
 #include "hull.h"
+#include "portrait.h"
 #include "sim.h"
 #include "sky.h"
 #include "suit.h"
@@ -16,6 +17,9 @@ struct Scene {
     ShipState ship;                   // mass 0: there is none
     std::vector<Thing> extra;         // the gun in one's hand and its beam: no shadows
     const Pose* body = nullptr;       // of the person
+    std::vector<const Pose*> residents;
+    const Site* site = nullptr;
+    Studio studio{};
 };
 
 class Renderer {
@@ -32,6 +36,9 @@ public:
         return true;
     }
 
+    const Suit& character() const { return suit_; }
+    const Portrait& portrait() const { return portrait_; }
+    CameraGrade grade;
     float exposure = 1;                  // on top of what the eye does by itself
     void hurry() { sky_.at_once = true; }   // for single pictures
     struct Stats {
@@ -48,7 +55,7 @@ private:
     void finish(VkCommandBuffer cmd);
     void resize();
     enum class Over { None, Dim, Pane, Keep };   // how a picture is laid over what is there
-    VkPipeline pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, Over over = Over::None, int part = 0);
+    VkPipeline pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, Over over = Over::None, int part = 0, bool thin = false, bool wire = false);
 
     static constexpr size_t UPLOADS = 64;         // patches handed over in one frame
     static constexpr VkFormat HDR = VK_FORMAT_R16G16B16A16_SFLOAT, DEPTH = VK_FORMAT_D32_SFLOAT;
@@ -61,6 +68,9 @@ private:
     Stones stones_;
     Hull hull_;
     Suit suit_;
+    Portrait portrait_;
+    Portrait::Pipes head_{};
+    VkShaderModule face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_;
     Buffer vertices_, index_;
     Buffer staging_[Gpu::FRAMES], patches_[Gpu::FRAMES], things_[Gpu::FRAMES];
     uint32_t index_count_ = 0;

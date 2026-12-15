@@ -1,8 +1,12 @@
 // Checks of the body that follows the person: feet, limbs, hands, seat.
 #include "figure.h"
 #include "travel.h"
+#include "residents.h"
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 
 using glm::dvec3;
 using glm::vec3;
@@ -69,6 +73,37 @@ static Seen watch(Sim& sim, Figure& f, const Walk& w, double seconds, bool own, 
 
 int main() {
     const World world;
+    {
+        const auto sites = places(world);
+        const auto planet = sites[3].cam.pos, moon = sites[5].cam.pos;
+        namespace fs = std::filesystem;
+        const auto dir = fs::temp_directory_path() / ("yd-residents-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        if (!fs::create_directory(dir)) return 1;
+        Residents group(world, sites, dir.string());
+        check(group.update(sites[0].cam.pos, 0, 0.016).empty(), "no residents in orbit", 0);
+        auto local = group.nearby(planet);
+        auto poses = group.update(planet, 0, 0.016);
+        if (poses.size() != 2 || local.size() != 2) return 1;
+        const auto first = poses[0]->at, second = poses[1]->at;
+        const Look neighbour = local[1]->current;
+        local[0]->current = people()[2].look;
+        check(local[0]->save(), "save one resident", 0);
+        for (int i = 1; i <= 60; ++i) poses = group.update(planet, i / 60.0, 1 / 60.0);
+        check(glm::length(poses[0]->at - first) < 0.15 && glm::length(poses[1]->at - second) > 1,
+              "one resident stands while the other walks", glm::length(poses[1]->at - second));
+        check(poses[0]->wears == people()[2].look.now(true, false) && poses[1]->wears == neighbour.now(true, false),
+              "editing one resident leaves the other dressed independently", 0);
+        const auto away = group.update(moon, 2, 0.016);
+        check(away.size() == 2 && away[0]->wears[Helmet] >= 0 && away[1]->wears[Helmet] >= 0,
+              "moon residents wear helmets", double(away.size()));
+        check(group.update(planet, 3, 0.016).front()->wears == people()[2].look.now(true, false), "returning preserves resident", 0);
+        Residents restarted(world, sites, dir.string());
+        const auto back = restarted.nearby(planet);
+        check(back[0]->id == local[0]->id && back[0]->current == people()[2].look && back[1]->current == neighbour,
+              "stable resident identities and outfits across reload", 0);
+        fs::remove(local[0]->path);
+        fs::remove(dir);
+    }
     for (int m = 0; m < 2; ++m) {
         printf("-- On foot, %s\n", world.bodies[size_t(m)].name);
         const Body& b = world.bodies[size_t(m)];
@@ -141,9 +176,113 @@ int main() {
     {
         const BodyFile& b = body_file();
         bool all = true;
-        for (int s = 0; s < SLOTS; ++s) all &= !b.fitting(Slot(s)).empty();
+        for (int s = 0; s < SLOTS; ++s) all &= !b.kinds[size_t(s)].empty();
         check(all, "every place has a part", double(b.parts.size()));
-        check(b.fitting(ShinLeft).size() > 1 && b.fitting(ShinLeft).size() == b.fitting(ShinRight).size(), "there is a choice of shins", double(b.fitting(ShinLeft).size()));
+        all = true;
+        for (int s = UpperArmLeft; s < FootRight; s += 2) all &= b.kinds[size_t(s)].size() > 1 && b.kinds[size_t(s)] == b.kinds[size_t(s + 1)];
+        all &= b.kinds[SleeveLeft] == b.kinds[SleeveRight] && b.kinds[LegLeft] == b.kinds[LegRight];
+        check(all, "left and right have the same choice", double(b.kinds[ForearmLeft].size()));
+        check(b.tones.size() == b.kinds[Face].size() && b.kinds[Face] == b.kinds[Hair], "every face has hair and a complexion", double(b.tones.size()));
+        size_t dressed = 0;
+        for (const Someone& who : people()) {
+            const Look back = Look::read(who.look.written(), people().back().look);
+            dressed += back == who.look;
+        }
+        check(dressed == people().size(), "people are the same after saving", double(dressed));
+        check(Look::read("face\tNobody\ntone\tx\nrubbish", people()[0].look).wears == people()[0].look.wears, "a damaged file changes nothing", 0);
+        {
+            Look custom = people().front().look;
+            custom.tone = {0, 0.12345678f, 1};
+            custom.dyes[2] = {0.3f, 0.23f, 0.12f, 1};
+            custom.features = {-.21f,.54f,-.5f,.3f};
+            custom.finishing = {-.4f,.42f,.93f,-.15f};
+            custom.build = Build::Heavy;
+            check(Look::read(custom.written(), people()[1].look) == custom, "facial details and build round trip", 0);
+            check(Look::read("features\t1 2 bad\nfinishing\t0", custom) == custom,
+                  "incomplete face rows preserve existing features", 0);
+            check(Look::read("features\t8 -2 0 .4", custom).features == glm::vec4(1,-1,0,.4f),
+                  "bound face adjustments", 0);
+            {
+                Look scanned = custom;
+                scanned.scan(true);
+                check(Look::read(scanned.written(), people()[1].look) == scanned && Look::read(custom.written(), scanned) == custom,
+                      "the scanned head round trips, and saves from before it keep the generated head", 0);
+                scanned.scan(false);
+                check(!scanned.scanned && scanned.wears == custom.wears, "turning the scan off keeps face and hair", 0);
+            }
+            const Look before = custom;
+            check(custom.put(Face, "Maren") && custom.name(Hair) == before.name(Hair) && custom.tone == before.tone,
+                  "face selection preserves hair and complexion", 0);
+            check(Look::read("torso\tnone\nhand-left\tnone\nfoot-right\tnone", custom) == custom,
+                  "required parts survive invalid saves", 0);
+            namespace fs = std::filesystem;
+            const auto dir = fs::temp_directory_path() / ("yd-look-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            if (fs::create_directory(dir)) {
+                const auto path = (dir / "person.txt").string();
+                check(before.save(path) && custom.save(path), "replace an existing save", 0);
+                fs::create_directory(path + ".tmp");
+                check(!before.save(path), "report a blocked write", 0);
+                std::ifstream saved(path);
+                check(Look::read({std::istreambuf_iterator<char>(saved), {}}, before) == custom,
+                      "failed write preserves the previous outfit and exact complexion", 0);
+                saved.close();
+                fs::remove(path + ".tmp");
+                fs::remove(path);
+                fs::remove(dir);
+            } else check(false, "create a temporary wardrobe directory", 0);
+        }
+        {
+            Look officer = people()[3].look;
+            check(Look::read("build\tbroad\r\nheadwear\tnone\r\n", officer).build == Build::Broad &&
+                  Look::read("headwear\tnone\r\n", officer).wears[Headwear] < 0, "load CRLF wardrobe names", 0);
+            check(officer.dyes[2] == glm::vec4(20, 37, 61, 255) / 255.0f, "official navy mantle", 0);
+            const auto sealed = officer.now(false, false);
+            check(officer.now(true, false)[Headwear] >= 0 && officer.now(true, false)[Hair] < 0 &&
+                  sealed[Helmet] >= 0 && sealed[Headwear] < 0 && sealed[Implant] < 0, "helmet clears headwear", 0);
+            check(officer.now(true, true)[Wrap] < 0 && officer.now(true, false)[Wrap] >= 0, "restore mantle after sitting", 0);
+            check(Look::read("build\tunknown\nstature\t9", officer).stature == .065f, "bound height changes", 0);
+        }
+        // One part changes, the rest stays; a helmet goes on where there is no air.
+        Look l = people()[0].look;
+        l.put(ForearmLeft, "human");
+        int other = 0;
+        for (size_t s = 0; s < SLOTS; ++s) other += s != ForearmLeft && l.wears[s] != people()[0].look.wears[s];
+        check(other == 0 && l.name(ForearmLeft) == "human", "another forearm leaves all else", other);
+        check(l.now(true, false)[Helmet] < 0 && l.now(false, false)[Helmet] == 0 && l.now(false, false)[Pack] == 0 && l.now(false, true)[Pack] < 0, "helmet and pack where there is no air", 0);
+        for (const auto& who : people()) {
+            bool consistent = true;
+            for (bool air : {false, true}) for (bool seated : {false, true}) {
+                Pose body;
+                body.wears = who.look.now(air, seated);
+                const auto mask = b.hides(body.wears);
+                bool hands[2]{};
+                for (const Part& part : b.parts) {
+                    body.own = false;
+                    const bool outside = body.visible(part, mask, false);
+                    body.own = true;
+                    const bool inside = body.visible(part, mask, false);
+                    consistent &= body.visible(part, mask, true) == outside;
+                    if (part.slot == HandLeft || part.slot == HandRight) hands[part.slot - HandLeft] |= inside;
+                    if (part.slot == Face || part.slot == Hair || part.slot == Helmet ||
+                        part.slot == Headwear || part.slot == Implant || part.slot == Scarf)
+                        consistent &= !inside;
+                    else consistent &= inside == outside;
+                }
+                consistent &= hands[0] && hands[1];
+            }
+            check(consistent, "both hands, outfit and shadow across views", 0);
+        }
+        // Long sleeves hide the arm below them, rolled ones leave the forearm.
+        auto shows = [&](const Look& k, Slot s) {
+            const auto w = k.now(true, false);
+            const uint32_t hid = b.hides(w);
+            size_t n = 0, of = 0;
+            for (const Part& p : b.parts)
+                if (p.slot == s && p.kind == w[s]) of += p.count, n += p.hidden & hid ? 0 : p.count;
+            return of ? double(n) / double(of) : 0;
+        };
+        check(shows(people()[0].look, ForearmLeft) > 0.99, "a rolled sleeve shows the forearm", shows(people()[0].look, ForearmLeft));
+        check(shows(people()[3].look, ForearmLeft) < 0.35 && shows(people()[3].look, ThighLeft) < 0.01, "a uniform hides what is below it", shows(people()[3].look, ForearmLeft));
         // Running: pistons stay on both their bones and never come apart, muscles end where they are fixed.
         const Body& ground = world.bodies[0];
         const dvec3 dir = level(ground, glm::normalize(dvec3(-0.7, 0.3, 0.6)), 3000);

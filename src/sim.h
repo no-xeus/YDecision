@@ -48,6 +48,7 @@ struct Person {
     glm::dvec3 up{0, 1, 0};
     glm::dvec3 going{0}, wish{0};  // speed over what the person stands on, and the one they want; world axes
     double grip = 0;               // how fast that can change on their feet, m/s2
+    double air = 0;                // kg/m3 round them, outside the ship
     bool on_ground = false, aboard = false, seated = false;
 };
 
@@ -83,6 +84,7 @@ struct ShipState {
     int legs = 0;                         // that touch
     double ramp_angle = 0, burn = 0;      // as ship::ramp takes it; of the main engines, 0..1
     double leg[ship::LEGS] = {};          // how far each is out, metres
+    bool engines = false, assist = false;  // flight computer switches for cabin displays
     bool ramp_wanted = false, door_wanted = false;
 };
 
@@ -100,6 +102,8 @@ public:
 
     uint32_t add(const ThingSpec& spec);
     void clear();
+    // Static site structures and nearby resident capsules, all in world coordinates.
+    void surroundings(const std::vector<Thing>& structures, const std::vector<Person>& residents);
     std::vector<Thing> things() const;   // where they are between the last two steps
     Thing thing(uint32_t id) const;      // exactly, after the last step
 

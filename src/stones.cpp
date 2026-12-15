@@ -1,5 +1,6 @@
 #include "stones.h"
 #include "terrain.h"
+#include "sites.h"
 #include <algorithm>
 
 using glm::dvec3;
@@ -28,7 +29,7 @@ static uint64_t mix(uint64_t h) {
     return h ^ h >> 32;
 }
 
-Stones::Seen Stones::update(const Camera& cam) {
+Stones::Seen Stones::update(const Camera& cam, const Site* site) {
     drawn_.clear();
     const Body& b = world_.nearest(cam.pos);
     const int index = int(&b - world_.bodies.data());
@@ -86,6 +87,7 @@ Stones::Seen Stones::update(const Camera& cam) {
                 const double seen = std::min(range, 25 + 400.0 * p.size);
                 s.pos = vec3(to);
                 s.size = p.size * float(std::clamp((seen - away) / (seen * 0.2), 0.0, 1.0));
+                if (site && s.size > 0) s.size *= float(site->stone_scale(b.pos + p.pos));
                 if (s.size > 0.004f && glm::dot(to, ahead) > -0.5) drawn_.push_back({i, away < 60.0 * p.size + 2});
             }
             out[i] = s;

@@ -53,7 +53,7 @@ template <class V> void fade(V& x, vec3& v, float half, float dt) {
 quat shortest(const vec3& a, const vec3& b) { return glm::rotation(glm::normalize(a), glm::normalize(b)); }
 }   // namespace
 
-Moves::Moves() {
+Moves::Recording::Recording() {
     const unsigned char* p = moves_bin;
     const size_t size = size_t(moves_bin_end - moves_bin);
     int32_t head[8] = {};
@@ -98,13 +98,21 @@ Moves::Moves() {
     }
     for (size_t f = 0; f < n; ++f)
         for (size_t d = 0; d < DIMS; ++d) feats_[f * DIMS + d] = (feats_[f * DIMS + d] - mean_[d]) * scale_[d];
+}
+
+const Moves::Recording& Moves::recording() {
+    static const Recording data;
+    return data;
+}
+
+Moves::Moves() {
     off_.rot.fill(quat(1, 0, 0, 0));
     for (int b = 0; b < BONES; ++b) pose_.rot[size_t(b)] = joint_at(at_, b);
     hips_ = pelvis_at(at_);
 }
 
 quat Moves::joint(int f, int b) const {
-    const int16_t* q = &joints_[(size_t(f) * BONES + size_t(b)) * 4];
+    const int16_t* q = &data_.joints_[(size_t(f) * BONES + size_t(b)) * 4];
     return glm::normalize(quat(q[3], q[0], q[1], q[2]));
 }
 quat Moves::joint_at(float f, int b) const {
@@ -113,13 +121,13 @@ quat Moves::joint_at(float f, int b) const {
 }
 vec3 Moves::pelvis_at(float f) const {
     const int lo = int(f), hi = std::min(lo + 1, last_of(f));
-    return glm::mix(pelvis_[size_t(lo)], pelvis_[size_t(hi)], f - float(lo));
+    return glm::mix(data_.pelvis_[size_t(lo)], data_.pelvis_[size_t(hi)], f - float(lo));
 }
-vec3 Moves::root_speed() const { return {speed_[size_t(at_)].x, 0, speed_[size_t(at_)].y}; }
+vec3 Moves::root_speed() const { return {data_.speed_[size_t(at_)].x, 0, data_.speed_[size_t(at_)].y}; }
 
 // The difference between the old and the new moment is kept and fades, movement included.
 void Moves::change_to(float f) {
-    const float a0 = at_ >= 1 && ends_[size_t(at_) - 1] == ends_[size_t(at_)] ? at_ - 1 : at_;
+    const float a0 = at_ >= 1 && data_.ends_[size_t(at_) - 1] == data_.ends_[size_t(at_)] ? at_ - 1 : at_;
     const float b1 = std::min(f + 1, float(last_of(f)));
     for (int b = 0; b < BONES; ++b) {
         const size_t i = size_t(b);
@@ -140,23 +148,23 @@ void Moves::tick(const Path& ahead, float dt, float rate, bool search_now, bool 
     if (search_now || ending || since_ >= SEARCH_EVERY) {
         float want[DIMS];
         const size_t here = size_t(at_);
-        const float* now = &feats_[here * DIMS];
+        const float* now = &data_.feats_[here * DIMS];
         for (size_t i = 0; i < 3; ++i) {
             want[i * 2] = ahead.place[i].x, want[i * 2 + 1] = ahead.place[i].y;
             want[6 + i * 2] = ahead.front[i].x, want[7 + i * 2] = ahead.front[i].y;
         }
         // Both ankles beside the root, 12 cm out, and nothing moves.
         constexpr float REST[DIMS - TRAJECTORY] = {0.12f, 0.08f, 0, -0.12f, 0.08f, 0};
-        for (size_t d = 0; d < DIMS; ++d) want[d] = d < TRAJECTORY ? (want[d] - mean_[d]) * scale_[d] : stand ? (REST[d - TRAJECTORY] - mean_[d]) * scale_[d] : now[d];
+        for (size_t d = 0; d < DIMS; ++d) want[d] = d < TRAJECTORY ? (want[d] - data_.mean_[d]) * data_.scale_[d] : stand ? (REST[d - TRAJECTORY] - data_.mean_[d]) * data_.scale_[d] : now[d];
         float best = 1e30f;
         size_t found = here;
-        if (!ending && kinds_[here] == WALK) {
+        if (!ending && data_.kinds_[here] == WALK) {
             best = -STAY;
             for (size_t d = 0; d < DIMS; ++d) best += (now[d] - want[d]) * (now[d] - want[d]);
         }
-        for (size_t f = 0; f < size_t(frames_); ++f) {
-            if (int(f) >= ends_[f] - 1 - TAIL * 2 || kinds_[f] != WALK) continue;
-            const float* x = &feats_[f * DIMS];
+        for (size_t f = 0; f < size_t(data_.frames_); ++f) {
+            if (int(f) >= data_.ends_[f] - 1 - TAIL * 2 || data_.kinds_[f] != WALK) continue;
+            const float* x = &data_.feats_[f * DIMS];
             float c = 0;
             for (size_t d = 0; d < TRAJECTORY; ++d) c += (x[d] - want[d]) * (x[d] - want[d]);
             if (c >= best) continue;
@@ -164,7 +172,7 @@ void Moves::tick(const Path& ahead, float dt, float rate, bool search_now, bool 
             if (c < best) best = c, found = f;
         }
         // The same stretch a few frames off is not worth a change.
-        if (found != here && (ending || ends_[found] != ends_[here] || std::abs(int(found) - int(here)) > 5)) change_to(float(found));
+        if (found != here && (ending || data_.ends_[found] != data_.ends_[here] || std::abs(int(found) - int(here)) > 5)) change_to(float(found));
         since_ = 0;
     }
     for (int b = 0; b < BONES; ++b) {
@@ -184,16 +192,16 @@ void Moves::let_go() {
 
 void Moves::world_of(const std::array<quat, BONES>& local, const vec3& hips, Bones& out) const {
     for (size_t b = 0; b < BONES; ++b) {
-        const int p = parents_[b];
+        const int p = data_.parents_[b];
         out.rot[b] = p < 0 ? local[b] : glm::normalize(out.rot[size_t(p)] * local[b]);
-        out.pos[b] = p < 0 ? hips : out.pos[size_t(p)] + out.rot[size_t(p)] * offsets_[b];
+        out.pos[b] = p < 0 ? hips : out.pos[size_t(p)] + out.rot[size_t(p)] * data_.offsets_[b];
     }
 }
 
 // Bends hip and knee so that the ankle gets to `to`.
 void Moves::bend(Bones& p, int hip, const vec3& to) const {
     const size_t h = size_t(hip), k = h + 1, a = h + 2;
-    const float upper = glm::length(offsets_[k]), lower = glm::length(offsets_[a]);
+    const float upper = glm::length(data_.offsets_[k]), lower = glm::length(data_.offsets_[a]);
     vec3 way = to - p.pos[h];
     const float far = glm::clamp(glm::length(way), std::abs(upper - lower) + 0.02f, (upper + lower) * 0.998f);
     const vec3 dir = glm::normalize(way);
@@ -233,7 +241,7 @@ Bones Moves::step(const Ground& g, float dt) {
         flat += dir * (glm::dot(dir, flat) * (g.stretch - 1));
         const vec3 want(flat.x, a.y + g.high[size_t(s)] + (foot.held ? 0 : std::max(0.0f, a.y - 0.06f) * g.lift), flat.z);
         const dvec3 place = g.at + g.rot * dvec3(want), up = g.rot * dvec3(0, 1, 0);
-        const bool is_down = g.hold && down_[size_t(at_) * 2 + size_t(s)];
+        const bool is_down = g.hold && data_.down_[size_t(at_) * 2 + size_t(s)];
         if (foot.held && (!is_down || glm::length(foot.place - place) > LET_GO)) {
             foot.held = false;
         } else if (!foot.held && is_down && glm::length(foot.slip) < 0.12) {
@@ -254,7 +262,7 @@ Bones Moves::step(const Ground& g, float dt) {
     // Legs that don't reach pull the hips down.
     vec3 hips = tipped * hips_ + g.shift;
     hips.y += std::min(g.high[0], g.high[1]);
-    const float reach = (glm::length(offsets_[CalfL]) + glm::length(offsets_[FootL])) * 0.995f;
+    const float reach = (glm::length(data_.offsets_[CalfL]) + glm::length(data_.offsets_[FootL])) * 0.995f;
     // Standing on a step they may go down a lot; running, the foot comes off the ground instead.
     const float deepest = 0.16f - 0.12f * glm::clamp((speed - 1.5f) / 3, 0.0f, 1.0f);
     float drop = 0;
@@ -282,7 +290,7 @@ Bones Moves::step(const Ground& g, float dt) {
         bend(p, HIP[s], goal[s]);
         p.rot[h + 2] = foot;
         p.rot[h + 3] = toes;
-        p.pos[h + 3] = p.pos[h + 2] + foot * offsets_[h + 3];
+        p.pos[h + 3] = p.pos[h + 2] + foot * data_.offsets_[h + 3];
     }
     return p;
 }

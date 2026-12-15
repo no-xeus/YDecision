@@ -5,8 +5,15 @@ using glm::dvec3;
 
 static const double EYES = 1.7;   // metres above the ground, the lowest it goes
 
+// At a pole the requested reference axis gives no roll information.
+static dvec3 perpendicular(const dvec3& axis) {
+    return glm::normalize(glm::cross(axis, std::abs(axis.y) < 0.9 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)));
+}
+
 void Camera::look_along(const dvec3& forward, const dvec3& up) {
-    const dvec3 b = -glm::normalize(forward), r = glm::normalize(glm::cross(up, b));
+    if (glm::length(forward) < 1e-12) return;
+    const dvec3 b = -glm::normalize(forward), side = glm::cross(up, b);
+    const dvec3 r = glm::length(side) < 1e-12 ? perpendicular(b) : glm::normalize(side);
     rot = glm::normalize(glm::quat_cast(glm::dmat3(r, glm::cross(b, r), b)));
 }
 
@@ -55,7 +62,8 @@ Camera camera_at(const Body& b, const dvec3& dir, double above, const dvec3& tow
     Camera c;
     const dvec3 up = glm::normalize(dir);
     c.pos = b.pos + up * (b.radius + b.height(up) + above);
-    const dvec3 ahead = glm::normalize(towards - up * glm::dot(towards, up));
+    const dvec3 tangent = towards - up * glm::dot(towards, up);
+    const dvec3 ahead = glm::length(tangent) < 1e-12 ? perpendicular(up) : glm::normalize(tangent);
     c.look_along(ahead * std::cos(down) - up * std::sin(down), up);
     return c;
 }

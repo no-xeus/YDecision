@@ -1,3 +1,10 @@
 .godot/
 build/
 compile_commands.json
+models/person.bin
+
+models/__pycache__/
+
+# Local spacecraft studies, never bundled with the game.
+/Spacecraft/References/
+/Codex_Spacecraft.zip

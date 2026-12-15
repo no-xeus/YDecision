@@ -89,10 +89,11 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
     qci.queueCount = 1;
     qci.pQueuePriorities = &one;
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-    f13.dynamicRendering = f13.synchronization2 = VK_TRUE;
+    f13.dynamicRendering = f13.synchronization2 = f13.shaderDemoteToHelperInvocation = VK_TRUE;
     VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13};
     f12.bufferDeviceAddress = f12.scalarBlockLayout = f12.descriptorBindingPartiallyBound = VK_TRUE;
     VkPhysicalDeviceFeatures2 f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f12};
+    f.features.fillModeNonSolid = f.features.textureCompressionBC = f.features.samplerAnisotropy = VK_TRUE;
     f.features.shaderInt64 = f.features.shaderStorageImageExtendedFormats = VK_TRUE;
     const char* swap = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f};
@@ -341,6 +342,12 @@ Image Gpu::make_image(VkFormat fmt, VkExtent2D e, VkImageUsageFlags usage, VkSam
     aci.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
     Image i;
     VK(vmaCreateImage(memory, &ci, &aci, &i.image, &i.memory, nullptr));
+    if (usage & VK_IMAGE_USAGE_SAMPLED_BIT) {
+        VmaAllocationInfo info{};
+        vmaGetAllocationInfo(memory, i.memory, &info);
+        i.sampled = info.size;
+        sampledBytes += info.size;
+    }
     VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0, i.image, VK_IMAGE_VIEW_TYPE_2D, fmt, {}, {aspect, 0, 1, 0, 1}};
     VK(vkCreateImageView(device, &vci, nullptr, &i.view));
     return i;
@@ -359,12 +366,71 @@ Image Gpu::make_table(VkFormat fmt, VkExtent3D e, uint32_t layers, VkImageUsageF
     aci.usage = VMA_MEMORY_USAGE_AUTO;
     Image i;
     VK(vmaCreateImage(memory, &ci, &aci, &i.image, &i.memory, nullptr));
+    if (usage & VK_IMAGE_USAGE_SAMPLED_BIT) {
+        VmaAllocationInfo info{};
+        vmaGetAllocationInfo(memory, i.memory, &info);
+        i.sampled = info.size;
+        sampledBytes += info.size;
+    }
     VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0, i.image, view, fmt, {}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, layers}};
     VK(vkCreateImageView(device, &vci, nullptr, &i.view));
     return i;
 }
 
+Image Gpu::make_picture(VkFormat fmt, uint32_t side, uint32_t levels, std::span<const unsigned char> data) {
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.imageType = VK_IMAGE_TYPE_2D;
+    ci.format = fmt;
+    ci.extent = {side, side, 1};
+    ci.mipLevels = levels;
+    ci.arrayLayers = 1;
+    ci.samples = VK_SAMPLE_COUNT_1_BIT;
+    ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    VmaAllocationCreateInfo aci{};
+    aci.usage = VMA_MEMORY_USAGE_AUTO;
+    Image i;
+    VmaAllocationInfo info{};
+    VK(vmaCreateImage(memory, &ci, &aci, &i.image, &i.memory, &info));
+    i.sampled = info.size;
+    sampledBytes += info.size;
+    VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0, i.image, VK_IMAGE_VIEW_TYPE_2D, fmt, {}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1}};
+    VK(vkCreateImageView(device, &vci, nullptr, &i.view));
+
+    Buffer from = make_buffer(data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+    memcpy(from.mapped, data.data(), data.size());
+    std::vector<VkBufferImageCopy> copies;
+    VkDeviceSize at = 0;
+    for (uint32_t l = 0; l < levels; ++l) {
+        const uint32_t s = std::max(side >> l, 1u), blocks = (s + 3) / 4;
+        copies.push_back({at, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, l, 0, 1}, {}, {s, s, 1}});
+        at += VkDeviceSize(blocks) * blocks * 16;
+    }
+    if (at != data.size()) throw std::runtime_error("a picture has not the size of its levels");
+    VkCommandPool pool;
+    VkCommandBuffer cmd;
+    VkCommandPoolCreateInfo pci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, VK_COMMAND_POOL_CREATE_TRANSIENT_BIT, family};
+    VK(vkCreateCommandPool(device, &pci, nullptr, &pool));
+    VkCommandBufferAllocateInfo cai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+    VK(vkAllocateCommandBuffers(device, &cai, &cmd));
+    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
+    VK(vkBeginCommandBuffer(cmd, &bi));
+    barrier(cmd, i.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    vkCmdCopyBufferToImage(cmd, from.buffer, i.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, uint32_t(copies.size()), copies.data());
+    barrier(cmd, i.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    VK(vkEndCommandBuffer(cmd));
+    VkSubmitInfo s{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    s.commandBufferCount = 1;
+    s.pCommandBuffers = &cmd;
+    VK(vkQueueSubmit(queue, 1, &s, VK_NULL_HANDLE));
+    VK(vkQueueWaitIdle(queue));
+    vkDestroyCommandPool(device, pool, nullptr);
+    drop(from);
+    return i;
+}
+
 void Gpu::drop(Image& i) {
+    sampledBytes -= i.sampled;
     if (i.view) vkDestroyImageView(device, i.view, nullptr);
     if (i.image) vmaDestroyImage(memory, i.image, i.memory);
     i = {};

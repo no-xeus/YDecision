@@ -1,5 +1,6 @@
 // Checks of the ship: air, thrusters, legs, doors, and life aboard while it moves.
 #include "travel.h"
+#include "instruments.h"
 #include <algorithm>
 #include <cstdio>
 #include <functional>
@@ -123,6 +124,50 @@ int main() {
         s.sit();
         run(s, 3);
     };
+    for (bool orbit : {false, true}) {
+        Sim s(world);
+        Camera cam;
+        Spot target;
+        target.at = orbit ? Spot::Orbit : Spot::Air;
+        target.dir = glm::normalize(planet.pos) * (orbit ? 1.0 : -1.0);
+        target.above = orbit ? orbit_height(planet) : 900.0;
+        travel(s, world, cam, target, Way::Ship);
+        s.computer().gear_down = false;
+        run(s, 2.5);
+        const auto h = s.ship();
+        check(s.person().seated && h.gear < .01 && h.assist == !orbit &&
+              std::abs(h.height - target.above) < 100, "flight deck capture starts seated at expected height", h.height);
+    }
+    {
+        using namespace instruments;
+        ShipState h;
+        h.vel = {3, 4, 0};
+        h.height = 123000;
+        auto d = panel(h);
+        check(d[0] == display("SPD M/S", "5") && d[2] == display("AGL KM", "123"), "instrument units and magnitude", 0);
+        check(display("ASST", "ON", 4)[0] == 0x7772 && display("ASST", "ON", 4)[5] == 0x520,
+              "scan lines match shader bit order", 0);
+        h.door = .4;
+        h.gear = .5;
+        check(panel(h)[5] == display("DOOR", "PART", 4) && panel(h)[4] == display("GEAR", "MOVING"),
+              "mechanisms report intermediate positions", 0);
+        Sim s(world);
+        airborne(s, planet, 3000);
+        s.computer().assist = false;
+        s.computer().engines = false;
+        s.stand_up();
+        run(s, .2);
+        d = panel(s.ship());
+        check(!s.person().seated && s.person().aboard && d[1] == display("ASST", "OFF", 4) &&
+              d[3] == display("ENGINE", "OFF"), "live switches away from seat", 0);
+        s.sit();
+        s.computer().assist = true;
+        s.fly({.move = {0, 0, -1}});
+        run(s, 1);
+        d = panel(s.ship());
+        check(s.person().seated && d[1] == display("ASST", "ON", 4) && d[3] == display("ENGINE", "ON") &&
+              s.ship().burn > 0, "return to manual flight updates panel", s.ship().burn);
+    }
     {
         Sim s(world);
         airborne(s, planet, 3000);

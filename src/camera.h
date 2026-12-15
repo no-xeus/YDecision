@@ -16,6 +16,8 @@ struct Camera {
         double roll = 0;      // -1..1
         bool fast = false;
     };
+    // A ray returns a fraction of the boom. Never push the camera past a close hit.
+    static double boom_fraction(double hit) { return hit < 1 ? glm::max(0.0, hit - 0.06) : 1.0; }
     void step(const World& world, const Input& in, double dt);
     void look_along(const glm::dvec3& forward, const glm::dvec3& up);
     glm::dvec3 forward() const { return rot * glm::dvec3(0, 0, -1); }

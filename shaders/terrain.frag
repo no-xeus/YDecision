@@ -51,6 +51,68 @@ vec4 pebbles(vec3 p, int wrap, float there) {
     return best;
 }
 
+// Ground is in the site's tangent plane. The CPU supplies the camera offset in
+// double precision before conversion, so paint and joints stay fixed across patches.
+float stripe(float d, float halfWidth, float aa) {
+    return (1 - smoothstep(halfWidth - aa, halfWidth + aa, abs(d))) * min(1.0, halfWidth / aa);
+}
+
+void approach(inout vec3 albedo, inout vec3 n, vec3 base, float pixel, float mottle, float dust, float grit) {
+    uint type = pc.frame.surface;
+    if (type == 0u) return;
+    vec4 right = pc.frame.site_right, forward = pc.frame.site_forward;
+    vec2 uv = vec2(dot(right.xyz, from_camera) + right.w, dot(forward.xyz, from_camera) + forward.w);
+    vec2 extent = abs(uv - vec2(0, 6));
+    float outer = max(extent.x - 9.0, extent.y - 8.5);
+    float apron = 1 - smoothstep(-.4, 2.3, outer + dust * .55);
+    if (apron <= 0) return;
+    float aa = max(pixel * .8, .001);
+    float x = abs(uv.x);
+    float tracks = stripe(x - 1.12 + dust * .045, .18, aa + .06);
+    if (type == 3u) {
+        // Compacted ochre earth and a pair of shallow wheel tracks at the rail market.
+        float tread = stripe(fract(uv.y * 4 + x * 1.6) - .5, .15, aa * 4);
+        vec3 clay = mix(vec3(.23,.115,.065), vec3(.47,.295,.154), smoothstep(-.82,.9,dust+.23*mottle));
+        albedo = mix(albedo, clay * (1 + .16 * grit - tracks * (.12 + .14 * tread)), apron * .83);
+        n = normalize(mix(n, base, apron * (.28 + .33 * tracks)));
+        return;
+    }
+
+    bool transit = type == 4u, lunar = type == 2u;
+    vec2 size = transit ? vec2(1.2,.6) : lunar ? vec2(1.6,2.4) : vec2(2.4,3.2);
+    vec2 grid = uv / size + vec2(.5,0);
+    if (transit) grid.x += .5 * mod(floor(grid.y), 2);
+    vec2 tile = (fract(grid) - .5) * size;
+    vec2 edge = size * .5 - abs(tile);
+    float gap = min(edge.x,edge.y);
+    float seam = stripe(gap, transit ? .007 : .013, aa);
+    float bevel = stripe(gap - .023, .012, aa);
+    float variation = float(hash(ivec3(floor(grid), int(type))) & 255u) / 255.0 - .5;
+    vec3 pavement = transit ? vec3(.32,.33,.31) : lunar ? vec3(.16,.18,.21) : vec3(.19,.178,.155);
+    if (transit && x > 3.0) pavement *= vec3(.52,.61,.6);
+    float stain = smoothstep(.2, 1.4, dust + .35 * mottle);
+    pavement *= (1 + variation * .19 + grit * .12 + mottle * .05 - .22 * stain - .11 * tracks);
+    float paint = stripe(x - 2.82, .054, aa);
+    if (!transit) {
+        paint = max(paint, stripe(x - 2.64, .019, aa));
+        float dash = stripe(mod(uv.y, 3.2) - 1.6, .66, aa);
+        paint = max(paint, stripe(x, .054, aa) * dash);
+        float hazard = stripe(fract((x + uv.y) * 2) - .5, .24, aa * 2);
+        paint = max(paint, hazard * stripe(x - 5.32, .24, aa));
+    }
+    vec3 mark = transit ? vec3(.09,.31,.29) : lunar ? vec3(.68,.75,.78) : vec3(.75,.40,.065);
+    float wear = smoothstep(-.82,.1,grit + .4 * mottle);
+    pavement = mix(pavement, mark, paint * (.33 + .59 * wear));
+    float stud = stripe(length(edge - vec2(.087)), .023, aa);
+    pavement *= 1 - .67 * seam - .54 * stud + .14 * bevel;
+    float cover = mix(apron, 1 - smoothstep(-.45, .05, outer), .75);
+    float sand = smoothstep(.5, 1.6, dust + .55 * mottle) * .55 + .06;
+    cover *= 1 - sand;
+    albedo = mix(albedo, pavement, cover);
+    vec3 lip = edge.x < edge.y ? sign(tile.x)*right.xyz : sign(tile.y)*forward.xyz;
+    n = normalize(mix(n, base + lip * bevel * .27, cover * .86));
+}
+
 void main() {
     Patch p = pc.patches.p[instance];
     vec3 up = normalize(from_centre);
@@ -61,7 +123,8 @@ void main() {
     // Between the short and the long side of a pixel's footprint: far ground neither smears nor flickers.
     float pixel = sqrt(length(dFdx(from_camera)) * length(dFdy(from_camera)));
     vec3 bump = vec3(0);
-    float mottle = 0;
+    float mottle = 0, sediment = 0, grit = 0, dust = 0;
+    vec3 ridges = vec3(0);
     float cell = 64;
     int wrap = 16;
     for (int i = 0; i < 13; ++i, cell *= 0.5, wrap *= 2) {
@@ -70,8 +133,16 @@ void main() {
         vec4 v = noise(grain / cell, wrap);
         bump += v.yzw * w;
         mottle += v.x * w * 0.35;
+        if (i < 4) sediment += v.x * w * .55;
+        else if (i < 8) dust += v.x * w * .53;
+        else grit += v.x * w * .57;
+        if (i >= 4 && i < 10) ridges += v.yzw * w * clamp(v.x * 5, -1, 1);
     }
-    bump -= up * dot(bump, up) * 0.5;
+    // Sharp-edged fragments break through softer wind-blown deposits.
+    float broken = smoothstep(-.45,.85,dust + .36 * sediment + slope * 2);
+    bump += ridges * broken * 1.15;
+    bump -= n * dot(bump, n);
+    vec3 base = n;
     // Gravel in patches, in two sizes.
     float gravel = smoothstep(-0.25, 0.45, noise(grain / 8, 128).x + 0.4 * noise(grain / 2, 512).x + slope), pebble = 0;
     vec3 lumps = vec3(0);
@@ -92,7 +163,10 @@ void main() {
     vec3 albedo;
     if (p.kind == 0) {
         vec3 dust = mix(vec3(0.36, 0.20, 0.11), vec3(0.50, 0.36, 0.22), smoothstep(-0.5, 0.5, broad));
-        dust = mix(dust, vec3(0.20, 0.13, 0.10), smoothstep(300, -1500, height));
+        dust = mix(dust, vec3(0.20, 0.13, 0.10), 1 - smoothstep(-1500, 300, height));
+        float oxide = smoothstep(-.55,.88,sediment + mottle * .26);
+        dust *= mix(vec3(.86,.95,1.08), vec3(1.08,.82,.64), oxide);
+        dust = mix(dust, vec3(.135,.105,.087), .46 * broken);
         // Layers in the cliffs.
         float layer = noise(vec3(height / 90, globe.xy * 40), 0).x * 0.5 + noise(vec3(height / 23, globe.yz * 60), 0).x * 0.5;
         vec3 stone = mix(vec3(0.17, 0.12, 0.10), vec3(0.33, 0.22, 0.16), layer * 0.5 + 0.5);
@@ -102,9 +176,11 @@ void main() {
         albedo = mix(albedo, vec3(0.72, 0.76, 0.80), ice);
     } else {
         albedo = mix(vec3(0.11, 0.11, 0.115), vec3(0.24, 0.235, 0.225), smoothstep(-0.6, 0.6, broad + height * 2e-4));
+        albedo *= mix(vec3(.76,.80,.89), vec3(1.12,1.095,1.05), smoothstep(-.9,.85,sediment));
         albedo = mix(albedo, vec3(0.27, 0.265, 0.26), rock * 0.6);
     }
-    albedo *= (1 + 0.22 * mottle) * mix(1.04, 0.90, gravel) * mix(1, 0.82, pebble);
+    albedo *= clamp(1 + .15 * mottle + .125 * grit, .48, 1.65) * mix(1.04, .91, gravel) * mix(1, .77, pebble);
+    approach(albedo, n, base, pixel, mottle, dust, grit);
 
     float light = max(dot(n, p.sun), 0);
     // The globe's own shadow, so bumps on the night side stay dark.

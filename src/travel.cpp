@@ -66,6 +66,14 @@ std::vector<Place> places(const World& w) {
     out.back().cam.pos = m.pos + glm::normalize(msun + glm::cross(msun, north) * 0.9) * 8.0e5;
     out.back().cam.look_along(m.pos - out.back().cam.pos, north);
     out.push_back({"moon, standing, planet in the sky", camera_at(m, level(m, msite, 2000), 1.7, facing, -0.12), true});
+    // Separate level sites on the same planet, close enough to fly between.
+    const dvec3 home = glm::normalize(out[3].cam.pos - p.pos);
+    const dvec3 across = glm::normalize(glm::cross(out[3].cam.forward(), home));
+    for (double distance : {-1800.0, 1800.0}) {
+        const dvec3 dir = level(p, glm::normalize(home + across * (distance / p.radius)), 400);
+        out.push_back({distance < 0 ? "rail settlement" : "transit district",
+                       camera_at(p, dir, 1.7, out[3].cam.forward(), 0.13), true});
+    }
     return out;
 }
 

@@ -1,0 +1,37 @@
+# Working tree audit · 2026-12-14
+
+Scope includes pre-existing unstaged and untracked work. The initial inventory counted 14,025 lines across src, shaders, model scripts and tests. I scanned declarations or text across these directories and examined selected implementations, tests, CMake, Git attributes, ignore rules, credits and sections of README and CHARACTER_PLAN. No TODO or FIXME markers surfaced in the source search. The remaining work is largely in those two documents. See [the system register](DesignCompliance.md) for individual dependencies, changes and risks.
+
+This is a system review with selective code inspection. It does not certify every line, art combination, ignored build script, dependency, historical branch or binary payload. I inspected mesh and motion headers, motion parents, skeleton data, authoring code and the existing build/wardrobe/67.png front view. I read the extracted text across all 12 pages of Full_Character_Design.pdf, including its distinction between direction and examples. I did not review all embedded illustrations or unpack the reference ZIP. The supplied Pinterest link was inaccessible. Existing screenshots predate this work.
+
+## Technical baseline
+
+The existing build and all six tests passed before edits in 10.44 s of CTest time. The project already spans orbital flight, walkable ship space, surface physics, procedural terrain, a modular clothed body, residents and a saved delivery. Compiling and exercising CPU paths cannot certify visual quality. Four exterior prototypes and one delivery provide the best integration path. There is no evidence for replacing the engine, precision model or character rig.
+
+- Duplicated terrain functions in world.cpp and relief.comp require parity checks. Travel and residents still rely on body and site ordering despite the README's simple planet extension example. Godot cache files have no role in this target. The obsolete suit.mesh reference in moves.h was corrected.
+- Asset build requires LFS content. Blender, MPFB with its system assets and NumPy are authoring dependencies. The large ignored person.bin intermediate is separate from the embedded body. Keep CREDITS.md with releases. No dependency added.
+- The baseline orbit arm forced at least 0.435 m even on nearer hits. Both outside cameras now respect the hit fraction with clearance. Vertical and empty look targets have deterministic handling. CRLF names now load on Unix. Shared visibility and palette changes are detailed in CharacterCustomization.md and Federation_IPFF.md.
+
+## Verification and performance
+
+Offline CMake configuration using cached sources, build including shader compilation, and final CTest passed 6/6 in 10.26 s. world covers sampling, streaming and camera, sim locomotion and dynamics, ship flight, grip manipulation, figure motion and appearance, site geometry and dispatch. The first post-change run logged 1.54 and 2.65 ms per CPU patch, 1,560 patches drawn and 2,152 retained in the streaming test. Forward and running Figure::follow samples including pose copies averaged 0.03 ms each in the first surface case. These are isolated test observations on this host. No inferred frame rate or speedup.
+
+Terrain has 4,096 slots with an approximately 660 MB estimate in terrain.h. A full embedded body is 92,939,608 bytes including all options. Suit shares geometry and grows pose storage, but traverses parts per actor per pass. Active residents animate every update within 65 m of home. No crowd animation tiers or general entity pool were identified. Test fast descent for worker backlog, patch stalls and physics contact. Measure CPU/GPU timings, allocation high water, texture and shadow memory, draw counts and distant actor cost before choosing pooling, LOD or batching changes.
+
+The wardrobe finish ran on build/base-body.mesh into a temporary file. Comparison against models/body.mesh found identical header, part table, rig, indices and all vertex bytes except RGB offsets 28–30. Only official swatches appeared in changed RGB values. Full Blender regeneration was not run. The headless wardrobe command reported no Vulkan 1.3 graphics card. Live control, clipping, exposure, grade, GPU timings and descent remain unverified. Run README capture commands on supported hardware.
+
+## Spacecraft follow-up
+
+See [Spacecraft.md](Spacecraft.md) for the ship audit, reference index, instrument changes and evidence by regression case. The creator confirms additional gameplay beyond the systems located on the engine branch.
+
+## Character verification, 2026-12-15
+
+The fitted build passed all six CTest cases. With GPU access outside the sandbox, `build/yd --shots build/character-verification --size 800x800 --validate` completed 118 captures including 40 wardrobe views without reported validation errors. The RADV driver warned about conformance. This covers scripted rendering. Interactive editing and every combination of custom builds and clothes remain unverified. See [fit measurements](Clothing.md).
+
+## Scanned benchmark head, 2026-12-15
+
+Added src/portrait.*, shaders face/eye/hair with head.glsl, lit.glsl and probe.glsl (split out of studio.glsl), Gpu::make_picture,
+bindings 16–24, PortraitData in the push constants (240 bytes), `Look::scanned`, `Pose::scanned/mood/gaze`, the `--rig` option and
+new studio views. Device features newly required: textureCompressionBC, samplerAnisotropy, fillModeNonSolid, shaderDemoteToHelperInvocation.
+CTest 6/6; `--studio --validate` and `--shots --size 800x800 --validate` without complaints. Risks: 81 MB more in the executable and
+~100 MB VRAM always; a device without BC compression no longer starts. Details, costs and limits in [Portrait.md](Portrait.md).

@@ -13,6 +13,7 @@ void vk_check(VkResult r, const char* what);
 #define VK(call) vk_check(call, #call)
 
 struct Image {
+    VkDeviceSize sampled = 0;
     VkImage image = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
     VmaAllocation memory = nullptr;
@@ -37,6 +38,8 @@ public:
 
     Image make_image(VkFormat format, VkExtent2D size, VkImageUsageFlags usage, VkSampleCountFlagBits samples, VkImageAspectFlags aspect);
     Image make_table(VkFormat format, VkExtent3D size, uint32_t layers, VkImageUsageFlags usage, VkImageViewType view);   // for shaders to read and write
+    // A picture whose levels lie one after another in `data`, squeezed in blocks of 16 bytes for 4x4 points.
+    Image make_picture(VkFormat format, uint32_t size, uint32_t levels, std::span<const unsigned char> data);
     void drop(Image& i);
     Buffer make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool from_cpu);
     void drop(Buffer& b);
@@ -55,6 +58,7 @@ public:
     VkDevice device = VK_NULL_HANDLE;
     VkQueue queue = VK_NULL_HANDLE;
     uint32_t family = 0;
+    VkDeviceSize sampledBytes = 0;
     VmaAllocator memory = nullptr;
     VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
     VkExtent2D size{};

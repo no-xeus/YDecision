@@ -20,12 +20,17 @@ vec2 past_things(vec3 at, vec3 n, vec3 sun, float pixel, int self) {
         Thing t = pc.things.t[i];
         vec3 c = t.pos - at;
         float along = dot(c, sun), d2 = dot(c, c), r2 = t.reach * t.reach;
-        // What is close hides part of the sky.
-        if (d2 < r2 * 16) open.y *= 1 - 0.8 * clamp(dot(n, c) / sqrt(d2) * 0.5 + 0.5, 0, 1) * min(r2 * 0.5 / d2, 1);
+        // A thin beam covers much less sky than its bounding sphere.
+        bool box = t.kind == 0 || t.kind == 3 || t.kind == 4;
+        if (d2 < r2 * 16) {
+            float area = box ? dot(t.half_size, t.half_size.yzx) : r2;
+            float facing = clamp(dot(n, c) * inversesqrt(max(d2, 1e-6)) * .5 + .5, 0, 1);
+            open.y *= 1 - .72 * facing * area / (area + 1.65 * d2 + 1e-6);
+        }
         if (t.kind == 2 || along < -t.reach || d2 - along * along > r2) continue;   // the person has a shadow map, see ship.glsl
         // The sun is a disc, so the edge of a shadow widens with distance.
         float edge = max(along, 0) * 0.0093 + pixel * 1.5 + 1e-4, lit = 1;
-        if (t.kind == 0) {
+        if (box) {
             vec3 o = turn_back(t.rot, -c), d = turn_back(t.rot, sun);
             d = mix(d, vec3(1e-6), lessThan(abs(d), vec3(1e-6)));
             vec3 a = (-t.half_size - o) / d, b = (t.half_size - o) / d, lo = min(a, b), hi = max(a, b);
@@ -37,6 +42,7 @@ vec2 past_things(vec3 at, vec3 n, vec3 sun, float pixel, int self) {
         }
         open.x *= lit;
     }
+    open.y = max(open.y, .16); // indirect bounce in built-up areas
     return open;
 }
 

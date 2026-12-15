@@ -39,7 +39,7 @@ static dquat ours(J::QuatArg q) { return {q.GetW(), q.GetX(), q.GetY(), q.GetZ()
 
 // PERSON is the body that thrown things hit. It must not touch the ship, which it would push with endless strength; the
 // person's own steps already take care of that.
-static constexpr J::ObjectLayer GROUND = 0, MOVING = 1, PERSON = 2, SHIP = 3;
+static constexpr J::ObjectLayer GROUND = 0, MOVING = 1, PERSON = 2, SHIP = 3, RESIDENT = 4;
 static constexpr double FAR = 2000;        // the origin follows when the person is further than this from it
 static constexpr double AWAY = 60e3;       // what is further than this from the person waits, unmoving, until they come back
 static constexpr double PERSON_MASS = 80;
@@ -55,6 +55,7 @@ struct BroadFilter final : J::ObjectVsBroadPhaseLayerFilter {
 struct PairFilter final : J::ObjectLayerPairFilter {
     bool ShouldCollide(J::ObjectLayer a, J::ObjectLayer b) const override {
         if (a > b) std::swap(a, b);
+        if (b == RESIDENT) return a == MOVING;
         return b != GROUND && !(a == PERSON && b == SHIP) && !(a == SHIP && b == SHIP) && !(a == GROUND && b == PERSON);
     }
 };
@@ -123,6 +124,11 @@ struct Sim::Impl {
     BroadFilter broad;
     PairFilter pairs;
     J::PhysicsSystem physics, room;      // the world, and the inside of the ship
+    struct Fixture {
+        J::BodyID body;
+        dvec3 centre;
+    };
+    std::vector<Fixture> buildings, pedestrians;
     dvec3 origin, drift{0};              // places and speeds in `physics` count from these
     uint64_t now = 0;            // steps since the start
     double left = 0;             // time not yet stepped
@@ -288,6 +294,9 @@ struct Sim::Impl {
             i.old_pos += by;
         }
         origin = fresh;
+        for (const auto* group : {&buildings, &pedestrians})
+            for (const Fixture& f : *group)
+                bi.SetPosition(f.body, place(f.centre - origin), J::EActivation::DontActivate);
         for (auto& [id, t] : tiles)
             if (!t.coming.valid()) bi.SetPosition(t.body, place(t.centre - origin), J::EActivation::DontActivate);
         if (ship) {
@@ -1178,6 +1187,45 @@ uint32_t Sim::add(const ThingSpec& s) {
     return i.id;
 }
 
+void Sim::surroundings(const std::vector<Thing>& structures, const std::vector<Person>& residents) {
+    auto& in = *in_;
+    auto& bi = in.physics.GetBodyInterface();
+    auto remove = [&](auto& group) {
+        for (auto& f : group) {
+            bi.RemoveBody(f.body);
+            bi.DestroyBody(f.body);
+        }
+        group.clear();
+    };
+    auto add = [&](auto& group, const J::Shape* shape, dvec3 centre, dquat rot, bool moving) {
+        J::BodyCreationSettings c(shape, place(centre - in.origin), jolt(rot),
+                                  moving ? J::EMotionType::Kinematic : J::EMotionType::Static, moving ? RESIDENT : GROUND);
+        auto id = bi.CreateAndAddBody(c, J::EActivation::DontActivate);
+        if (id.IsInvalid()) throw std::runtime_error("site exceeds physics capacity");
+        group.push_back({id, centre});
+    };
+    // Each site has immutable geometry, identified by the first box's world position.
+    if (structures.size() != in.buildings.size() || (!structures.empty() && structures.front().pos != in.buildings.front().centre)) {
+        remove(in.buildings);
+        for (const auto& t : structures) {
+            J::Vec3 half(t.half.x, t.half.y, t.half.z);
+            add(in.buildings, new J::BoxShape(half, 0.003f), t.pos, t.rot, false);
+        }
+    }
+    if (residents.size() != in.pedestrians.size()) remove(in.pedestrians);
+    for (size_t i = 0; i < residents.size(); ++i) {
+        const auto& p = residents[i];
+        const dvec3 centre = p.feet + p.up * 0.9;
+        const dquat rot(dvec3(0, 1, 0), p.up);
+        if (i == in.pedestrians.size()) add(in.pedestrians, new J::CapsuleShape(0.61f, 0.265f), centre, rot, true);
+        else {
+            auto& f = in.pedestrians[i];
+            bi.SetPositionAndRotationWhenChanged(f.body, place(centre - in.origin), jolt(rot), J::EActivation::DontActivate);
+            f.centre = centre;
+        }
+    }
+}
+
 void Sim::clear() {
     for (const auto& i : in_->items) in_->drop(i);
     in_->items.clear();
@@ -1301,14 +1349,20 @@ double Sim::ray(const dvec3& from, const dvec3& to) const {
     return in.space(in.aboard).GetNarrowPhaseQuery().CastRay(J::RRayCast(place(a), jolt(b - a)), hit, {}, Impl::NotPerson()) ? double(hit.mFraction) : 1;
 }
 
+// Only with the place in the world is it known what air is there.
+static Person breathes(const World& world, Person p) {
+    p.air = world.air(p.eyes);
+    return p;
+}
+
 Person Sim::person_now() const {
     Person p = in_->is;
     if (in_->seated) take_seat(p, in_->seat_look);
-    if (in_->aboard) return outside(p, ship_now());
+    if (in_->aboard) return breathes(in_->world, outside(p, ship_now()));
     p.vel += in_->drift;
     p.feet += in_->origin;
     p.eyes += in_->origin;
-    return p;
+    return breathes(in_->world, p);
 }
 
 Person Sim::person() const {
@@ -1317,12 +1371,12 @@ Person Sim::person() const {
     p.feet = glm::mix(in_->was.feet, in_->is.feet, t);
     p.eyes = p.feet + p.up * EYES + in_->shift;
     if (in_->seated) take_seat(p, in_->seat_look);
-    if (in_->aboard) return outside(p, ship());
+    if (in_->aboard) return breathes(in_->world, outside(p, ship()));
     const dvec3 base = in_->base();
     p.vel += in_->drift;
     p.feet += base;
     p.eyes += base;
-    return p;
+    return breathes(in_->world, p);
 }
 
 // ---- the ship
@@ -1387,6 +1441,8 @@ ShipState Sim::ship_now() const {
     for (size_t i = 0; i < h.computer.fire.size(); ++i)
         if (h.computer.jets[i].most > 2e5) s.burn = std::max(s.burn, h.computer.fire[i] * h.computer.jets[i].works);
     s.gear = h.gear;
+    s.engines = h.computer.engines;
+    s.assist = h.computer.assist;
     s.ramp_wanted = h.ramp_open;
     s.door_wanted = h.door_open;
     for (const auto& l : h.legs) s.legs += l.touches;

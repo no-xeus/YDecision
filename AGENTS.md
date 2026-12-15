@@ -1,0 +1,12 @@
+# Working on YD
+
+Read Documentation/Decisions.md, Architecture.md and DevelopmentRoadmap.md in Documentation/ before changing systems. Use Documentation/DesignCompliance.md for source paths and risks. README.md covers controls and asset commands.
+
+- Preserve the working tree, LFS originals, artist inputs, motion credits and existing saves. Stage experimental bakes separately.
+- Keep world positions in double precision and simulation independent of Vulkan. Test CPU and shader terrain together.
+- Share Look and Figure across residents and both player views. Keep appearance independent of capabilities and history. Preserve slot order, names, coverage bits and bone indices.
+- Develop the first playable world before adding maps. Leave names, institutional lore and body identity open. Record proposals separately from decisions.
+- Build with CMake and run CTest. Report Vulkan, art and performance checks separately. Update the audit and decision register when behavior changes.
+- For spacecraft read Spacecraft/CODEX.md and Documentation/Spacecraft.md. Preserve travel away from the helm, deck movement, sleep, repairs and passenger interactions. Distinguish creator-confirmed behavior from checkout evidence. Keep instruments truthful, both camera views consistent and reference artwork local.
+
+Keep character refinements in models/fit.py separate from the authored body.mesh. Recheck shared player and resident looks, both cameras, shadows and [pose diagnostics](Documentation/Clothing.md) after fit changes.

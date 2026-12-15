@@ -22,6 +22,7 @@ constexpr float FORWARD = 0.013f;   // and for each m/s, into the way one runs
 constexpr float LIFT = 0.35f;       // how much higher the feet come up at top speed
 constexpr float QUICKEST = 1.3f;    // steps at most this much faster than recorded
 constexpr float LONGEST = 1.45f;    // and this much longer
+constexpr double THIN = 0.5;        // kg/m3: air nobody can breathe
 constexpr double BEHIND = 0.10;     // metres the body stands behind the eyes
 constexpr float EYE_AHEAD = 0.13f, EYE_ABOVE = 0.13f;   // of the neck
 
@@ -49,11 +50,11 @@ void swing(const Moves& m, Bones& p, int bone, const quat& by) {
 const BodyFile& body_file() {
     static const BodyFile file = [] {
         const std::span<const unsigned char> f{body_mesh, body_mesh_end};
-        uint32_t head[8] = {};   // a mark, then how many parts, links, vertices, indices
+        uint32_t head[8] = {};   // a mark, then how many parts, links, vertices, indices, complexions
         if (f.size() > sizeof head) memcpy(head, f.data(), sizeof head);
-        constexpr size_t VERTEX = 28;
-        const size_t need = sizeof head + head[1] * 32 + BONES * 28 + 24 + head[2] * 32 + size_t(head[3]) * VERTEX + size_t(head[4]) * 4;
-        if (head[0] != 0x59444F42 || f.size() != need) throw std::runtime_error("models/body.mesh does not fit this program");
+        constexpr size_t VERTEX = 32;
+        const size_t need = sizeof head + head[1] * 40 + head[5] * 32 + BONES * 28 + 24 + head[2] * 32 + size_t(head[3]) * VERTEX + size_t(head[4]) * 4;
+        if (head[0] != 0x59444F43 || head[6] != 1 || f.size() != need) throw std::runtime_error("models/body.mesh does not fit this program");
         BodyFile b;
         const unsigned char* p = f.data() + sizeof head;
         auto take = [&](void* to, size_t bytes) {
@@ -61,13 +62,32 @@ const BodyFile& body_file() {
             p += bytes;
         };
         for (uint32_t i = 0; i < head[1]; ++i) {
-            uint32_t n[3];
+            uint32_t n[5];
             char name[20];
             take(n, sizeof n);
             take(name, sizeof name);
             name[19] = 0;
             if (n[2] >= SLOTS) throw std::runtime_error("models/body.mesh has a part for an unknown place");
-            b.parts.push_back({n[0], n[1], Slot(n[2]), name});
+            auto& kinds = b.kinds[n[2]];
+            if (kinds.empty() || kinds.back() != name) kinds.push_back(name);   // parts of one kind follow each other
+            // Contiguous detail meshes with the same coverage can share one draw.
+            if (!b.parts.empty()) {
+                auto& last = b.parts.back();
+                if (last.slot == Slot(n[2]) && last.kind == int(kinds.size()) - 1 && last.hidden == n[3] &&
+                    last.bit == int(n[4]) && last.first + last.count == n[0]) {
+                    last.count += n[1];
+                    continue;
+                }
+            }
+            b.parts.push_back({n[0], n[1], Slot(n[2]), n[3], int(n[4]), int(kinds.size()) - 1});
+        }
+        for (uint32_t i = 0; i < head[5]; ++i) {
+            char name[20];
+            vec3 tone;
+            take(name, sizeof name);
+            take(&tone, sizeof tone);
+            name[19] = 0;
+            b.tones.push_back({name, tone});
         }
         for (size_t i = 0; i < BONES; ++i) {
             float q[7];
@@ -86,11 +106,11 @@ const BodyFile& body_file() {
     }();
     return file;
 }
-std::vector<int> BodyFile::fitting(Slot s) const {
-    std::vector<int> out;
-    for (size_t i = 0; i < parts.size(); ++i)
-        if (parts[i].slot == s) out.push_back(int(i));
-    return out;
+uint32_t BodyFile::hides(const std::array<int, SLOTS>& wears) const {
+    uint32_t bits = 0;
+    for (const Part& p : parts)
+        if (p.bit >= 0 && wears[p.slot] == p.kind) bits |= 1u << p.bit;
+    return bits;
 }
 
 Figure::Figure() : rest_(body_file().rest), rest_at_(body_file().rest_at) {
@@ -140,9 +160,28 @@ void Figure::reach(Bones& p, int side, const Hand& h, float share) const {
     }
 }
 
+// Blinks every few seconds, and eyes that never rest on one spot for long.
+static void lively(Pose& p, double t) {
+    auto chance = [](double n) { const double s = std::sin(n * 127.1 + 3.7) * 43758.5453; return s - std::floor(s); };
+    const double beat = 3.6, n = std::floor(t / beat), since = t - n * beat - chance(n) * 2.6;
+    const float down = float(glm::smoothstep(0.0, 0.07, since) * (1 - glm::smoothstep(0.10, 0.25, since)));
+    p.mood = glm::vec4(down, down, 0, 0);
+    const double hop = 1.3, k = std::floor(t / hop), into = glm::smoothstep(0.0, 0.04, t - k * hop);
+    auto spot = [&](double i) { return glm::dvec2((chance(i + 11) - .5) * .13, (chance(i + 57) - .5) * .07); };
+    p.gaze = glm::vec2(glm::mix(spot(k - 1), spot(k), into));
+}
+
 const Pose& Figure::follow(const Sim& sim, const Person& me, const std::array<Hand, 2>& hands, bool own, double dt) {
+    return animate(&sim, nullptr, me, hands, own, dt);
+}
+
+const Pose& Figure::on_surface(const Body& ground, const Person& me, double dt) {
+    return animate(nullptr, &ground, me, {}, false, dt);
+}
+
+const Pose& Figure::animate(const Sim* sim, const Body* ground, const Person& me, const std::array<Hand, 2>& hands, bool own, double dt) {
     dt = glm::clamp(dt, 1e-4, 0.05);
-    const ShipState ship = me.aboard ? sim.ship() : ShipState{};
+    const ShipState ship = me.aboard && sim ? sim->ship() : ShipState{};
     const dquat into = glm::conjugate(ship.rot);   // the frame: the ship when aboard, otherwise the world
     const dvec3 up = glm::normalize(into * me.up), eyes = into * (me.eyes - ship.pos), feet = into * (me.feet - ship.pos);
     const dvec3 look = glm::normalize(flat(into * (me.rot * dvec3(0, 0, -1)), up)), wish = into * me.wish;
@@ -262,6 +301,14 @@ const Pose& Figure::follow(const Sim& sim, const Person& me, const std::array<Ha
     swing(moves_, p, Neck, half);
     swing(moves_, p, Head, glm::slerp(quat(1, 0, 0, 0), glm::normalize(head * glm::conjugate(p.rot[Head])), 0.9f));
 
+    // Distribute standing height over the spine. Leave the feet planted and solve
+    // arm reach afterwards. The seat fixes the eye and pelvis positions.
+    if (!me.seated && this->look.stature != 0) {
+        const vec3 extra = glm::normalize(p.pos[Neck] - p.pos[Pelvis]) * this->look.stature;
+        for (int b = Spine1; b <= HandR; ++b)
+            p.pos[b] += extra * std::min(float(b) / 4.0f, 1.0f);
+    }
+
     // ---- the neck stays below the eyes
     const vec3 eye(back * (eyes - g.at)), side_look = glm::angleAxis(aside, vec3(0, 1, 0)) * vec3(0, 0, 1);
     vec3 miss = eye - side_look * (EYE_AHEAD + 0.06f * std::max(low, 0.0f)) - vec3(0, EYE_ABOVE, 0) - p.pos[Neck];
@@ -282,6 +329,16 @@ const Pose& Figure::follow(const Sim& sim, const Person& me, const std::array<Ha
         }
         use_[i] += ((hands[i].use ? 1.0f : 0.0f) - use_[i]) * toward(12, dt);
         if (me.seated) use_[i] = hands[i].use;
+        // Keep relaxed arms clear of the waist. Leave more space around
+        // pouches even in a run. Reaching and seated poses own the arms fully.
+        const bool bulky = this->look.wears[Harness] >= 0 || this->look.name(Top) == "parka";
+        const Build build = this->look.build;
+        const bool broad = build == Build::Broad || build == Build::Stocky || build == Build::Heavy;
+        const float run = glm::smoothstep(1.0f, 4.5f, float(speed));
+        const float clearance = glm::mix(bulky ? .17f : broad ? .13f : .092f, bulky ? .105f : .045f, run);
+        const float free = (1 - use_[i]) * (1 - mix_);
+        if (free > .001f)
+            swing(moves_, p, s ? UpperArmR : UpperArmL, glm::angleAxis((s ? -1 : 1) * clearance * free, vec3(0, 0, 1)));
         if (use_[i] > 0.01f && last_[i].use) reach(p, s, last_[i], use_[i]);
     }
 
@@ -295,8 +352,11 @@ const Pose& Figure::follow(const Sim& sim, const Person& me, const std::array<Ha
             vec3 ball = p.pos[s ? BallR : BallL];
             ball.y = 0;
             const dvec3 at = root + turned * dvec3(ball);
-            const double hit = sim.ray(at + world_up * 0.5, at - world_up * 0.45);
-            if (hit < 1) high = float(0.5 - 0.95 * hit);
+            if (ground) high = float(glm::clamp(-ground->altitude(at), -0.45, 0.5));
+            else {
+                const double hit = sim->ray(at + world_up * 0.5, at - world_up * 0.45);
+                if (hit < 1) high = float(0.5 - 0.95 * hit);
+            }
         }
         high_[s] += (high - high_[s]) * toward(24, dt);
     }
@@ -306,8 +366,15 @@ const Pose& Figure::follow(const Sim& sim, const Person& me, const std::array<Ha
     pose_.bones = p;
     pose_.shown = true;
     pose_.own = own;
-    pose_.wears = wears;
-    if (me.seated) pose_.wears[Pack] = -1;   // it hangs behind the seat
+    pose_.wears = this->look.now(me.aboard || me.air > THIN, me.seated);
+    pose_.build = this->look.build;
+    pose_.dyes = this->look.dyes;
+    pose_.features = this->look.features;
+    pose_.finishing = this->look.finishing;
+    pose_.tone = this->look.tone;
+    pose_.scanned = this->look.scanned;
+    awake_ += dt;
+    lively(pose_, awake_);
     // From the resting body to this one; then what is stretched between two bones.
     const auto& links = body_file().links;
     pose_.moved.resize(BONES + links.size() * 3);
