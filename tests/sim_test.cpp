@@ -1,5 +1,7 @@
 // Checks of gravity, things and walking, without a graphics card.
 #include "sim.h"
+#include "travel.h"
+#include "terrain.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -60,6 +62,23 @@ int main() {
               "trial radius ground contact at 120 Hz", b.altitude(feet));
         check(trial.nearest(feet).kind == Kind::Planet && std::abs(glm::length(trial.gravity(feet)) - b.pull) < .1,
               "trial surface gravity", glm::length(trial.gravity(feet)));
+        Camera camera;
+        Spot destination{Spot::Orbit,0,site,orbit_height(b),axis};
+        travel(s,trial,camera,destination,Way::Ship);
+        const auto start = s.ship_now().pos;
+        const double radius = glm::length(start-b.pos);
+        run(s,8);
+        const auto end = s.ship_now().pos;
+        const double drift = std::abs(glm::length(end-b.pos)-radius);
+        check(glm::length(end-start)>40000 && drift < 5 && !s.stats.rescued, "trial orbit and rebasing",drift);
+        destination.at = Spot::Ground;
+        travel(s,trial,camera,destination,Way::Foot);
+        run(s,2);
+        check(s.person_now().on_ground && glm::length(s.person_now().feet-feet)<.5, "trial return on foot",
+              glm::length(s.person_now().feet-feet));
+        auto level = terrain::max_level(b);
+        auto patch = terrain::build(b,terrain::under(0,site,level));
+        check(glm::length(patch.centre-(feet-b.pos))<60,"trial finest patch at landing",level);
     }
     const World world;
     {

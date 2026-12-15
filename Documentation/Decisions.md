@@ -25,14 +25,8 @@
 |PROPOSED|Own identities from FaceKit modes on the same textures, scanned or licensed assets for further characters, garments built as garments|Needs decisions on identity, likeness and budget before replacing generated residents.|
 
 |CONFIRMED|First planet: 30–35k km circumference, 20-hour rotation, extreme seasons, terraforming, finite resources, recoverable extinction and six-month post-conflict recovery|See WorldEngine.md for requirements and unresolved parameters.|
-|PROPOSED|Flora renderer integration on feature branch|Source integration only; requires clean build, CTest, Vulkan validation and visual/density measurements before acceptance.|
-
-|IMPLEMENTED|P0 · Flora validation and ecology shots|See CodebaseAudit.md for validation limits.|
-
-|IMPLEMENTED|P1 · Opt-in radius profile and CPU astronomical clock|See CodebaseAudit.md for validation limits.|
-
-|IMPLEMENTED|P2 · Sparse regional soil archive|See CodebaseAudit.md for validation limits.|
-
-|IMPLEMENTED|P3 · Shared biome tables, soil response and local vegetation edits|See CodebaseAudit.md for validation limits.|
-
-|IMPLEMENTED|P1 validation · Opt-in solar lighting and Vulkan parity|See CodebaseAudit.md for validation limits.|
+|IMPLEMENTED|P0 · GPU Flora, indirect capacity checks and fixed ecology views|See CodebaseAudit.md for measured limits.|
+|IMPLEMENTED|P1 · Opt-in radius and body-local solar lighting trials|Legacy catalogue and lighting remain default. No migration.|
+|IMPLEMENTED|P2 · Sparse regional soil archive and bounded hourly updates|Separate ecology.txt with planetary microseconds and acceleration.|
+|IMPLEMENTED|P3 · Moisture-sensitive woody communities and persistent vegetation edits|Trial controls on foot. Terrain stride and biome IDs unchanged.|
+|PROPOSED|Y-axis lighting preset, nutrient and pollution response scales, one-rotation recruitment trial|Experimental parameters only. No calendar or structural recovery rule implied.|

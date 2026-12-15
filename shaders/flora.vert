@@ -47,7 +47,7 @@ void main() {
     float size = p.size * (1 - fade);   // grows out of the ground at the edge of where plants are made
 
     if (draw <= 1u) {
-        // Blades: near ten of three segments, far four of one, wider.
+        // Blades: near sixteen of three segments, far six of one, wider.
         uint segs = draw == 0u ? 3u : 1u, per = segs * 6u, blade = v / per, seg = (v % per) / 6u;
         vec3 r = rand3(p.seed + blade * 7919u);
         float a = r.x * 6.2832, d = sqrt(r.y) * .38;
@@ -69,7 +69,7 @@ void main() {
             lean += normalize(o + ax * 1e-3) * k * 1.6;
             h *= 1 - .55 * k;
         }
-        float wide = (draw == 0u ? .011 : .03) * (1 - t) * (.8 + .5 * r.x);
+        float wide = (draw == 0u ? .016 : .036) * (1 - t) * (.8 + .5 * r.x);
         local = root + up * h * t + lean * h * t * t + sway(up, t, r.x * 40, 1) * h
               + facing * (c.x - .5) * wide;
         vec3 along = normalize(up + lean * 2 * t + vec3(1e-4));
@@ -91,7 +91,7 @@ void main() {
             local = up * size * trunk * t + out_ * r + sway(up, t * trunk, spin * 5, .4) * size;
             n = out_;
             colour = species == 1u ? vec3(.10, .065, .045) : species == 2u ? vec3(.13, .10, .075) : vec3(.11, .09, .07);
-            ext = vec3(c.x, t * 4, .5 + .5 * t);
+            ext = vec3((float(around) + c.x) / 6, t * 4, .5 + .5 * t);
             m = 1u;
         } else {
             uint k = (v - 144u) / 6u;

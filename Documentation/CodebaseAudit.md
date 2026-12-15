@@ -59,3 +59,11 @@ src/ecology.*, flora.*, renderer.*, main.cpp, shaders/community.h. CTest 7/7. Ei
 ## P1 validation · Opt-in solar lighting and Vulkan parity
 
 Scene star feeds sky, relief cache, terrain, suit and hull shadows. CTest 7/7. world_gpu_test checks 20480 samples with shared height.glsl, hashes and biome materials. Worst legacy planet 0.118 m, moon 0.014 m and trial 0.337 m, below provisional 0.2/1 m limits. Nine Radeon views, zero validation errors, midnight foreground nearly black. Earlier 720p descent GPU median 5.96 ms p99 8.13 ms, 107/1320 frames pending refinement.
+
+## Ecology validation checkpoint · P0–P3
+
+CMake RelWithDebInfo, CTest 7/7. Trial orbit drifted 0.307 m radially in 8 seconds, returned to the landing site and resolved terrain level 18. Offshore map selection checks dry land. Local ship calls retain their search radius. The standalone GPU test passed 20,480 samples including woody suitability and four overloaded draw partitions with 5,120 requests for 1,024 available slots each. No duplicate grants or indirect overruns.
+
+Radeon RX 9070 XT, RADV, 1280×720, synchronization validation, zero validation errors. The driver reports a non-conformant implementation. Nine views, 217–248 Flora patches, 1402 MiB used of 15265–15274 MiB. Across scenes, final 16-frame means were 1.279–3.005 ms ground, 0.165–0.454 ms vegetation compute and 0.019–1.947 ms vegetation draw. A separate forest sample hit 2.736 ms compute. The descent run measured median/p99 GPU 5.95/8.11 ms and CPU 1.22/3.89 ms. 107/1320 frames awaited finer terrain, at most 16 patches.
+
+Grass clumps are fuller, near conifer shoots less regular and clearing and half-grown states visibly distinct. Midnight terrain is nearly black. Remaining risks include visible foliage cards, patch-scale soil sampling, uploads proportional to all edits, and untested interactive save/reload. No conclusion on production density, calendar or migration.

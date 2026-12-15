@@ -1,4 +1,5 @@
 #include "travel.h"
+#include <algorithm>
 #include "rivers.h"
 #include "../shaders/flora_hash.h"
 // Checks of the world without a graphics card.
@@ -36,6 +37,9 @@ int main() {
     check(valid && std::abs(ocean / 2e5 - .59) < .02, "valid weights and ocean fraction", ocean / 2e5);
     for (int i = 0; i < 14; ++i) check(count[i] > 0, biome_name(Biome(i)), count[i]);
     const auto& net = *earth.rivers;
+    auto ocean_dir = net.centre(int(std::min_element(net.ground.begin(), net.ground.end())-net.ground.begin()));
+    auto dry_land = level(earth,ocean_dir,2000);
+    check(earth.height(ocean_dir)<earth.sea && earth.height(dry_land)>earth.sea, "offshore map pick finds land", earth.height(dry_land));
     bool drains = !net.segments().empty();
     for (size_t i = 0; i < net.down.size(); ++i) if (net.river[i]) {
         size_t k = i;

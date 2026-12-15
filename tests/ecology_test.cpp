@@ -40,6 +40,10 @@ int main() {
         std::istringstream in(bad);
         check(!resumed.load(in) && snapshot(resumed)==data);
     }
+    for (auto bad : {"YDREG 2 1000000 0 1 0 1 0 262144 0 0 0", "YDREG 3 1000000 0 1 0 0"}) {
+        std::istringstream in(bad);
+        check(!resumed.load(in) && snapshot(resumed)==data);
+    }
     for (int i=0; i<14; ++i) {
         const auto c = Ecology::community(terrain::pack_surface({Biome(i),Biome(i),0},.6));
         check(std::abs(glm::dot(c.soft+c.hard,glm::vec4(1))-1)<1e-5);
@@ -49,6 +53,9 @@ int main() {
     const auto edge = Ecology::community(terrain::pack_surface({Biome::Forest,Biome::Grassland,.5},.6));
     check(std::abs(edge.trees-.45)<1e-5 && edge.grass > .6);
     check(Ecology::productivity({0,0,0,10,0})>1 && Ecology::productivity({0,0,0,10,200})<1);
+    auto dry = Ecology::community(terrain::pack_surface({Biome::Forest,Biome::Forest,0},0));
+    auto wet = Ecology::community(terrain::pack_surface({Biome::Forest,Biome::Forest,0},1));
+    check(wet.woody.x > dry.woody.x && wet.woody.y > dry.woody.y && wet.woody.z == 0);
     auto tree = a.cell({1,0,0},false), grass = a.cell({1,0,0},true);
     a.disturb(tree);
     a.disturb(grass);

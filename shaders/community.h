@@ -32,3 +32,18 @@ BIOME_ARRAY(float, BIOME_SHRUBS)
     0, .05, 0, .12, .05, .04, .07, .16, .006, .035, .03, 0, .1, 0 BIOME_END
 #undef BIOME_ARRAY
 #undef BIOME_END
+
+// Relative suitability of broadleaf, conifer, flat-crowned and low woody
+// plants. Modulate each potential community by substrate moisture before
+// mixing so that a treeless neighbour cannot donate trees to an ecotone.
+#ifdef __cplusplus
+inline
+#endif
+vec4 woody_community(int biome, float wet) {
+    vec4 species = biome == 4 ? vec4(.1,.9,0,0) :
+                   biome == 5 ? vec4(.78,.22,0,0) :
+                   biome == 7 ? vec4(0,0,.8,.2) :
+                   biome == 3 ? vec4(0,1,0,0) : vec4(1,0,0,0);
+    vec4 tolerance = vec4(.55,.75,1,1) + vec4(.45,.25,-.25,-.1) * wet;
+    return (species * BIOME_TREES[biome] + vec4(0,0,0,BIOME_SHRUBS[biome])) * tolerance;
+}

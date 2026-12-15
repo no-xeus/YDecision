@@ -12,9 +12,20 @@ Start on `feature/world-ecology-design`, PR #1. Baseline engine commit `01e3540`
 - Do not claim a build, test, screenshot or performance measurement that was not actually executed. If a hardware or dependency blocker exists, record exact command/error and continue only independent safe work. Stop before changes that require an unvalidated dependency or incompatible save migration.
 - Keep a brief checkpoint in this file or the audit when ending a milestone: commit, changed files, tests/results, remaining blockers, exact next action. Commit coherent changes separately; leave engine and PR merge untouched unless authorized.
 
-## Immediate task: P0 validation, not a new architecture
+## Current checkpoint · feature branch
 
-Flora integration is committed but **uncompiled and unrendered by the chat agent**. Start by reviewing the actual diff from 7d3abe3 to e371706, plus any newer changes. Build existing configuration, fix errors and run all six CTest suites. Verify real Vulkan validation, not merely CPU tests.
+f398e81 validated Flora, 0ba3f5c added the trial profile and clock, fbc9755 added regional fields, 9dc3da6 connected edits, and d821dbc added solar lighting and Vulkan parity. The subsequent community and validation commit adds moisture-driven competition, trial soil controls, archive v3, dry map picks, orbit and saturation tests. See CodebaseAudit.md for timings and visual limits. CTest 7/7, GPU 20,480 samples passed and nine captures checked.
+
+    cmake --build build -j8
+    ctest --test-dir build --output-on-failure
+    cmake --build build --target world_gpu_test
+    build/world_gpu_test
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --shots build/review --only ecology --size 1280x720 --validate
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --descent build/flight --size 1280x720 --validate
+
+Next use an isolated SDL preference directory and exercise the on-foot Ecology trials panel. Cut and trample, leave the region, restart, verify the same cells and reclaim. Stress large edit counts before extending automatic disturbance. Keep the trial radius opt-in and measure enlarged drainage and site placement before migration.
+
+## Original validation checklist (historical)
 
 Focus checks:
 - CMake embeds flora.comp/vert/frag and compiles flora.cpp; GLSL and C++ scalar layouts match (FrameData, FloraPatch, FloraBlock, Plant, packed terrain surface).

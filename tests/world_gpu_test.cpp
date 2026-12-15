@@ -17,16 +17,22 @@ struct Sample {
     uint32_t seed;
     glm::vec4 soft, hard;
     glm::vec2 extra;
+    glm::vec4 woody;
+    uint32_t ticket;
 };
-static_assert(sizeof(Sample)==68);
+static_assert(sizeof(Sample)==88);
 
 int main() {
     Gpu gpu(nullptr,{64,64},false,true);
     World world;
     constexpr uint32_t count = 20480;
-    auto buffer = gpu.make_buffer(sizeof(Sample)*count,
+    auto buffer = gpu.make_buffer(64+sizeof(Sample)*count,
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,true);
-    auto* samples = static_cast<Sample*>(buffer.mapped);
+    auto* draws = static_cast<VkDrawIndirectCommand*>(buffer.mapped);
+    constexpr unsigned free_slots = 1024;
+    for (unsigned k=0; k<4; ++k)
+        draws[k] = {FLORA_CORNERS[k],FLORA_CAP[k]-free_slots,0,FLORA_BASE[k]};
+    auto* samples = reinterpret_cast<Sample*>(draws+4);
     std::vector<double> reference(count);
     for (uint32_t i=0; i<count; ++i) {
         const double y = 2*(i+.5)/count-1, r = sqrt(1-y*y), t = 2.39996323*i;
@@ -60,16 +66,25 @@ int main() {
     VK(vkDeviceWaitIdle(gpu.device));
     double worst[5]{}, sum[5]{};
     unsigned errors = 0;
+    unsigned claims[4][free_slots]{};
+    for (unsigned k=0; k<4; ++k)
+        if (draws[k].instanceCount != FLORA_CAP[k] || draws[k].firstInstance != FLORA_BASE[k] ||
+            draws[k].vertexCount != FLORA_CORNERS[k] || draws[k].firstVertex != 0) ++errors;
     for (uint32_t i=0; i<count; ++i) {
         const auto& s = samples[i];
+        auto limit = FLORA_CAP[i%4];
+        if (s.ticket < limit-free_slots) ++errors;
+        else if (s.ticket < limit) ++claims[i%4][s.ticket-(limit-free_slots)];
         auto c = Ecology::community(s.surface);
         double error = std::abs(reference[i]-s.height);
         worst[i%5] = std::max(worst[i%5],error);
         sum[i%5] += error;
         if (!(error < (i%5==4 ? 1.0 : .2) && s.seed == flora_hash(i%6,i,7*i,i%2) &&
-              glm::length(c.soft-s.soft)<1e-5 && glm::length(c.hard-s.hard)<1e-5 &&
+              glm::length(c.woody-s.woody)<1e-5 && glm::length(c.soft-s.soft)<1e-5 && glm::length(c.hard-s.hard)<1e-5 &&
               std::abs(c.trees-s.extra.y)<1e-5 && std::abs(s.extra.x-double(i%16)/15)<1e-5)) ++errors;
     }
+    for (auto& partition : claims)
+        for (auto writes : partition) if (writes != 1) ++errors;
     for (int j=0; j<5; ++j) printf("group %d mean %.6f max %.6f m\n",j,sum[j]*5/count,worst[j]);
     printf("%u errors across %u samples on %s\n",errors,count,gpu.name.c_str());
     vkDestroyPipeline(gpu.device,pipeline,nullptr);

@@ -20,6 +20,7 @@ public:
     struct Community {
         glm::vec4 soft, hard;
         double grass, trees, shrubs;
+        glm::vec4 woody;
     };
     static Community community(uint32_t surface);
     static double productivity(Soil s);

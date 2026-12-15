@@ -6,6 +6,7 @@
 #include "common.glsl"
 #include "biome.glsl"
 #include "flora_hash.h"
+#include "reserve.glsl"
 layout(local_size_x = 64) in;
 
 const int N = 64;                              // squares along a patch, as src/terrain.h
@@ -39,11 +40,8 @@ bool seen(vec3 at, float r) {
 
 void put(uint kind, Plant p) {
     FloraBlock f = pc.frame.flora;
-    // One reservation per candidate. Overflow never writes a plant, and every
-    // overshoot is clamped before the compute-to-indirect barrier.
-    uint i = atomicAdd(f.draws[kind].y, 1u);
+    uint i = reserve_plant(FloraCounters(f), kind);
     if (i < FLORA_CAP[kind]) f.plants.p[FLORA_BASE[kind] + i] = p;
-    else atomicMin(f.draws[kind].y, FLORA_CAP[kind]);
 }
 
 // Exact lexicographic CPU cell order. A hash collision cannot remove a neighbour.
@@ -117,7 +115,7 @@ void main() {
             if (away > GRASS_FAR) continue;
             float cover_ = (ws.x + ws.y * .3 + wh.y * .35) * smoothstep(.55, .8, flat_);
             cover_ *= .55 + .45 * clumps(face, float(gx) / 9, float(gy) / 9);
-            if (r1 > cover_ * 1.15 * fp.productivity) continue;
+            if (r1 >= cover_ * 1.15 * fp.productivity) continue;
             Plant p;
             p.pos = at;
             float dry = clamp(1 - extra.x * 1.3 + (biome == 7u ? .45 : 0), 0, 1);   // savanna stands tall and pale
@@ -130,22 +128,18 @@ void main() {
             put(away < GRASS_NEAR ? 0u : 1u, p);
         } else {
             if (away > TREES_FAR) continue;
-            float trees = extra.y * (.35 + .9 * clumps(face, float(gx) / 11, float(gy) / 11));
-            float shrubs = BIOME_SHRUBS[min(biome, 13u)] * (.5 + clumps(face, float(gx) / 5, float(gy) / 5));
-            float steep = 1 - smoothstep(.78, .93, flat_);
-            trees *= (1 - steep) * fp.productivity;
-            shrubs *= (1 - .7 * steep) * fp.productivity;
-            uint kind;   // 0 broadleaf, 1 conifer, 2 flat-topped, 3 shrub
-            float tall;
-            if (r1 < trees) {
-                float r3 = float(flora_next(h2) & 1023u) / 1023;
-                kind = biome == 4u || biome == 10u ? (r3 < .9 ? 1u : 0u) : biome == 7u ? (r3 < .8 ? 2u : 3u) : biome == 5u ? (r3 < .78 ? 0u : 1u) : 0u;
-                tall = kind == 1u ? 11 + 15 * r2 : kind == 2u ? 4.5 + 4 * r2 : 8 + 13 * r2;
-                tall *= .7 + .4 * extra.x;
-            } else if (r1 < trees + shrubs) {
-                kind = 3u;
-                tall = .5 + 1.6 * r2 * (.5 + extra.x);
-            } else continue;
+            vec4 weight = mix(woody_community(int(ba),extra.x), woody_community(int(bb),extra.x), blend);
+            float slope = smoothstep(.78,.93,flat_);
+            weight.xyz *= slope * (.35 + .9 * clumps(face,float(gx)/11,float(gy)/11));
+            weight.w *= (.3 + .7*slope) * (.5 + clumps(face,float(gx)/5,float(gy)/5));
+            float total_woody = dot(weight,vec4(1));
+            if (r1 >= total_woody * fp.productivity) continue;
+            // Exactly one winner per woody cell, even on fertile ground.
+            float pick = float(flora_next(h2) & 65535u) / 65536 * total_woody;
+            uint kind = pick < weight.x ? 0u : pick < weight.x+weight.y ? 1u :
+                        pick < weight.x+weight.y+weight.z ? 2u : 3u;
+            float tall = kind == 1u ? 11 + 15*r2 : kind == 2u ? 4.5 + 4*r2 : 8 + 13*r2;
+            tall = kind == 3u ? .5 + 1.6*r2*(.5+extra.x) : tall*(.7+.4*extra.x);
             Plant p;
             p.pos = at - up * .15;   // the trunk goes into the ground a little
             p.size = tall * maturity;
