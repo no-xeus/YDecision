@@ -35,11 +35,60 @@ public:
   Water water(glm::dvec3 direction, double seconds) const;
   void pollute(glm::dvec3 direction, double kg);
   glm::dvec3 inventory() const; // m³, mg, marine mg
+  // Stable weather-grid indices. Animals and vegetation in tonnes of
+  // biomass, ore in tonnes, groundwater in m³. Only ore is nonrenewable.
+  enum class Resource {
+    Grazer,
+    Predator,
+    Fish,
+    Vegetation,
+    Ore,
+    Freshwater,
+    Count
+  };
+  struct Stock {
+    double amount = 0, capacity = 0;
+    double produced = 0, consumed = 0, extracted = 0, arrived = 0, departed = 0;
+    uint64_t extinctions = 0;
+  };
+  struct History {
+    double total = 0;
+    uint64_t extinctions = 0, restorations = 0, lastExtinction = 0,
+             lastRestoration = 0;
+    size_t refuge = 0;
+  };
+  size_t regions() const { return grid.size(); }
+  size_t region(glm::dvec3 d) const;
+  glm::dvec3 direction(size_t i) const { return grid.at(i).d; }
+  Stock stock(size_t i, Resource r) const;
+  const History &history(Resource species) const {
+    return histories.at(size_t(species));
+  }
+  double extract(size_t i, Resource r, double demand);
+  bool restore(size_t i, Resource species);
+  // Persistent target for P6 land management, 0 degraded .. 1 intact.
+  double quality(size_t i) const { return habitats.at(i).quality; }
+  void manage(size_t i, double quality);
+
   void save(std::ostream &) const;
-  bool load(std::istream &);
+  bool load(std::istream &, bool legacy = false);
   static double stage(double discharge);
 
 private:
+  friend class Ecology;
+  struct Habitat {
+    std::array<Stock, size_t(Resource::Count)> stocks{};
+    double cover = 0, depth = 0, quality = 1;
+  };
+  std::vector<Habitat> habitats;
+  std::array<History, 3> histories{};
+  void seedFauna();
+  void updateFauna();
+  void capacities(size_t i);
+  void census();
+  void saveFauna(std::ostream &) const;
+  bool loadFauna(std::istream &);
+  static double marineHabitat(double oxygen, double depth, double toxin);
   void integrate(int64_t at);
   static constexpr int N = 6, L = N * 2 + 1;
   struct Region {
@@ -47,7 +96,12 @@ private:
     double area, temp, moist;
     bool sea;
     int outlet;
-    std::vector<int> near;
+    struct Edge {
+      int to;
+      glm::dvec3 unit;
+      double areaRatio;
+    };
+    std::vector<Edge> near;
   };
   void refresh();
   CloudMap coverage{};

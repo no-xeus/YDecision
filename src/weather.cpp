@@ -45,15 +45,18 @@ Weather::Weather(const Body &b) : body(b) {
         cells.push_back(s);
       }
   const auto &r = *b.rivers;
-  for (auto &g : grid) {
+  for (auto &g : grid)
     g.area *= 2 * tau * b.radius * b.radius / sum;
+  for (auto &g : grid) {
     auto p = glm::round(cube(g.d));
     for (int j = 0; j < 3; j++)
       for (int k : {-1, 1}) {
         auto q = p;
         q[j] += k;
-        if (glm::length(glm::round(cube(q)) - q) < .1)
-          g.near.push_back(id(q));
+        if (glm::length(glm::round(cube(q)) - q) < .1) {
+          int j = id(q);
+          g.near.push_back({j, glm::normalize(grid[j].d - g.d), g.area / grid[j].area});
+        }
       }
     int c = r.cell(g.d);
     while (r.down[c] >= 0)
@@ -89,8 +92,12 @@ Weather::Weather(const Body &b) : body(b) {
   // Spin up the initial fields without advancing the player's clock.
   for (int h = -19; h <= 0; ++h)
     integrate(h);
+  seedFauna();
 }
-void Weather::step() { integrate(++hour); }
+void Weather::step() {
+  integrate(++hour);
+  if (hour % 20 == 0) updateFauna();
+}
 void Weather::integrate(int64_t at) {
   auto next = cells;
   double season = sin(tau * at / (20 * profile.year_days));
@@ -117,21 +124,22 @@ void Weather::integrate(int64_t at) {
     double t = g.temp + s.anomaly;
     s.pressure = 1013 - 7 * front - .45 * s.anomaly;
     dvec3 gradient(0);
-    for (int j : g.near)
-      gradient += (a.pressure - cells[j].pressure) * (grid[j].d - g.d);
+    for (auto &edge : g.near)
+      gradient += (a.pressure - cells[edge.to].pressure) * (grid[edge.to].d - g.d);
     s.wind = .72 * a.wind +
              .28 * tangent(gradient * 4. + glm::cross(dvec3(0, 1, 0), g.d) *
                                                (5. + 3 * front),
                            g.d);
-    for (int j : g.near) {
-      double speed = glm::dot(s.wind, glm::normalize(grid[j].d - g.d));
+    for (auto &edge : g.near) {
+      int j = edge.to;
+      double speed = glm::dot(s.wind, edge.unit);
       double f = .004 + min(.18, max(0., speed) * 3600 / sqrt(g.area));
-      double ratio = g.area / grid[j].area;
+      double ratio = edge.areaRatio;
       s.vapour -= a.vapour * f;
       next[j].vapour += a.vapour * f * ratio;
       if (g.sea && grid[j].sea) {
         auto current = s.wind * .025 + glm::cross(dvec3(0, 1, 0), g.d) * .23;
-        double drift = glm::dot(current, glm::normalize(grid[j].d - g.d));
+        double drift = glm::dot(current, edge.unit);
         double m =
             a.toxin * (.0001 + min(.18, max(0., drift) * 3600 / sqrt(g.area)));
         s.toxin -= m;
@@ -164,6 +172,11 @@ void Weather::integrate(int64_t at) {
     s.soil += infiltration - evap - recharge;
     double base = a.aquifer * .015;
     s.aquifer += recharge - base;
+    if (at > 0) {
+      auto &flow = habitats[i].stocks[size_t(Resource::Freshwater)];
+      flow.produced += recharge * g.area * .001;
+      flow.consumed += base * g.area * .001;
+    }
     double runoff = input - infiltration + base;
     double out = a.channel * .18;
     s.channel += runoff - out;
@@ -247,7 +260,7 @@ Weather::Water Weather::water(dvec3 d, double seconds) const {
           marine ? 35 * unit((sea - h) / 4) : 0,
           temp,
           oxygen,
-          marine ? unit(oxygen / 8) * unit((top - h) / 5) / (1 + s.toxin * .02)
+          marine ? marineHabitat(oxygen, top - h, s.toxin)
                  : 0,
           tangent(v, d)};
 }
@@ -279,8 +292,9 @@ void Weather::save(std::ostream &out) const {
 #define PUT << ' ' << s.
     out FIELDS(PUT) << '\n';
   }
+  saveFauna(out);
 }
-bool Weather::load(std::istream &in) {
+bool Weather::load(std::istream &in, bool legacy) {
   if (!(in >> hour >> profile.seed >> profile.year_days >> profile.tilt >>
         profile.tide_m) ||
       profile.year_days < 1 || std::abs(profile.tilt) > 1 ||
@@ -299,5 +313,6 @@ bool Weather::load(std::istream &in) {
       return false;
   }
   refresh();
-  return true;
+  if (legacy) seedFauna();
+  return legacy || loadFauna(in);
 }
