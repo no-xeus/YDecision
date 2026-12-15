@@ -30,3 +30,5 @@
 |IMPLEMENTED|P2 · Sparse regional soil archive and bounded hourly updates|Separate ecology.txt with planetary microseconds and acceleration.|
 |IMPLEMENTED|P3 · Moisture-sensitive woody communities and persistent vegetation edits|Trial controls on foot. Terrain stride and biome IDs unchanged.|
 |PROPOSED|Y-axis lighting preset, nutrient and pollution response scales, one-rotation recruitment trial|Experimental parameters only. No calendar or structural recovery rule implied.|
+|IMPLEMENTED|P4 · Weather runs on the planetary clock. Ecology archive v4 includes regional water and mobile pollutants. Weather::water owns the body-local depth and current query.|866 shared nodes, bounded hourly updates and fixed drainage. Keep earlier soil supplements separate from mobile loads. See CodebaseAudit.md for validation and limits.|
+|PROPOSED|Seed 73, 160 rotations per year, 0.46 rad seasonal tilt, 0.65 m tide amplitude, stage and oxygen response curves|Trial inputs only. No calendar, geography or migration decision.|

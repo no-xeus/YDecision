@@ -12,7 +12,20 @@ Start on `feature/world-ecology-design`, PR #1. Baseline engine commit `01e3540`
 - Do not claim a build, test, screenshot or performance measurement that was not actually executed. If a hardware or dependency blocker exists, record exact command/error and continue only independent safe work. Stop before changes that require an unvalidated dependency or incompatible save migration.
 - Keep a brief checkpoint in this file or the audit when ending a milestone: commit, changed files, tests/results, remaining blockers, exact next action. Commit coherent changes separately; leave engine and PR merge untouched unless authorized.
 
-## Current checkpoint · feature branch
+## Current checkpoint · P4 feature branch
+
+e14091b and b780b37 implement clock-driven weather, catchment routing, v4 persistence and skiff tests in src/weather.*, src/ecology.* and tests/weather_test.cpp. 75b88aa connects src/main.cpp, terrain, sky, renderer, GPU timing and shaders. No engine merge. CTest 8/8 and 20,480 Radeon terrain samples passed. Inspected eight weather captures with zero final Vulkan complaints. Water cost 0.069–0.323 ms at 1280×720. See CodebaseAudit.md for measurements, trial parameters and visual limits.
+
+    cmake --build build -j8
+    ctest --test-dir build --output-on-failure
+    cmake --build build --target world_gpu_test
+    build/world_gpu_test
+    build/weather_test
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --shots build/p4 --only weather --size 1280x720 --validate
+
+The on-foot Ecology trials panel advances an hour or injects a mobile pollutant load. Use isolated preferences for experiments. The maritime slice is a CPU fixture. River stage follows the bed and ocean intersection is approximate. No blocker for P5 habitat inputs. Next use Weather::water at stable body-local directions to test habitat capacity before introducing resource withdrawals. Retain moving river and shore LOD comparisons as a rendering follow-up.
+
+## Previous checkpoint · P0–P3
 
 f398e81 validated Flora, 0ba3f5c added the trial profile and clock, fbc9755 added regional fields, 9dc3da6 connected edits, and d821dbc added solar lighting and Vulkan parity. 3ce2a85 adds moisture-driven competition, trial soil controls, archive v3, dry map picks, orbit and saturation tests. See CodebaseAudit.md for timings and visual limits. CTest 7/7, GPU 20,480 samples passed and nine captures checked.
 
@@ -25,7 +38,7 @@ f398e81 validated Flora, 0ba3f5c added the trial profile and clock, fbc9755 adde
 
 For follow-up validation, use an isolated SDL preference directory and exercise the on-foot Ecology trials panel. Cut and trample, leave the region, restart, verify the same cells and reclaim. Stress large edit counts before extending automatic disturbance. Keep the trial radius opt-in and measure enlarged drainage and site placement before migration.
 
-## Immediate task: P4 — weather, hydrology and oceans
+## P4 scope — weather, hydrology and oceans
 
 Implement in dependency order, using existing P1–P3 interfaces and scheduler. Inspect only relevant code and its direct callers.
 
