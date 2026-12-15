@@ -12,7 +12,17 @@ Start on `feature/world-ecology-design`, PR #1. Baseline engine commit `01e3540`
 - Do not claim a build, test, screenshot or performance measurement that was not actually executed. If a hardware or dependency blocker exists, record exact command/error and continue only independent safe work. Stop before changes that require an unvalidated dependency or incompatible save migration.
 - Keep a brief checkpoint in this file or the audit when ending a milestone: commit, changed files, tests/results, remaining blockers, exact next action. Commit coherent changes separately; leave engine and PR merge untouched unless authorized.
 
-## Current checkpoint · P4 feature branch
+## Current checkpoint · P5 feature branch
+
+efe66f1 adds src/fauna.cpp, Weather interfaces and shared edge cache, Ecology v5, tests/fauna_test.cpp and CMake registration. CTest 9/9, Radeon terrain parity 20,480/20,480 and eight validated weather views. Weather 52.52 µs/hour, GPU 4.78–6.53 ms, water 0.068–0.326 ms. See CodebaseAudit.md for archive growth, GPU peak differences and limits. Reuse the P4 build commands below plus build/fauna_test.
+
+**Next · P6.** Start with a deterministic settlement demand fixture on the first world. Resolve a body-local direction with Weather::region. Read stock before allocating conflicting demands in stable faction order. Credit only the amount returned by extract. Test shortages, demographic response and replay before connecting missions. Schedule transactions at fixed planetary hours after catching up the existing Ecology backlog.
+
+- Weather owns 866 regions. Animal and plant amounts are trial tonnes of biomass, ore is tonnes and freshwater is actual aquifer m³. Capacity means the latest carrying capacity for living stocks and initial reserve for ore. Groundwater has no modeled ceiling. Gross production and consumption include recharge and baseflow for water, growth and biological losses for living stocks. Migration uses arrivals and departures. External founders also count as arrivals.
+- Use quality and manage for explicit habitat work in [0,1]. Severe regional cutting lowers quality. Keep economic costs and permissions in P6. Check history for total biomass, event counts, latest planetary hours and refuge. Call restore only after global loss and habitat recovery. A successful event releases 2% of local capacity. Natural spread uses neighboring suitable regions each rotation.
+- Trial trophic populations and mean marine depth are regional approximations. Individual Flora edits remain separate. No economic prices, species lore or settlement behavior established. Preserve legacy imports and avoid treating the larger archive as a per-frame snapshot.
+
+## Historical checkpoint · P4 feature branch
 
 e14091b and b780b37 implement clock-driven weather, catchment routing, v4 persistence and skiff tests in src/weather.*, src/ecology.* and tests/weather_test.cpp. 75b88aa connects src/main.cpp, terrain, sky, renderer, GPU timing and shaders. No engine merge. CTest 8/8 and 20,480 Radeon terrain samples passed. Inspected eight weather captures with zero final Vulkan complaints. Water cost 0.069–0.323 ms at 1280×720. See CodebaseAudit.md for measurements, trial parameters and visual limits.
 
