@@ -14,7 +14,7 @@ Start on `feature/world-ecology-design`, PR #1. Baseline engine commit `01e3540`
 
 ## Current checkpoint · feature branch
 
-f398e81 validated Flora, 0ba3f5c added the trial profile and clock, fbc9755 added regional fields, 9dc3da6 connected edits, and d821dbc added solar lighting and Vulkan parity. The subsequent community and validation commit adds moisture-driven competition, trial soil controls, archive v3, dry map picks, orbit and saturation tests. See CodebaseAudit.md for timings and visual limits. CTest 7/7, GPU 20,480 samples passed and nine captures checked.
+f398e81 validated Flora, 0ba3f5c added the trial profile and clock, fbc9755 added regional fields, 9dc3da6 connected edits, and d821dbc added solar lighting and Vulkan parity. 3ce2a85 adds moisture-driven competition, trial soil controls, archive v3, dry map picks, orbit and saturation tests. See CodebaseAudit.md for timings and visual limits. CTest 7/7, GPU 20,480 samples passed and nine captures checked.
 
     cmake --build build -j8
     ctest --test-dir build --output-on-failure
@@ -23,27 +23,24 @@ f398e81 validated Flora, 0ba3f5c added the trial profile and clock, fbc9755 adde
     VK_LAYER_VALIDATE_SYNC=1 build/yd --shots build/review --only ecology --size 1280x720 --validate
     VK_LAYER_VALIDATE_SYNC=1 build/yd --descent build/flight --size 1280x720 --validate
 
-Next use an isolated SDL preference directory and exercise the on-foot Ecology trials panel. Cut and trample, leave the region, restart, verify the same cells and reclaim. Stress large edit counts before extending automatic disturbance. Keep the trial radius opt-in and measure enlarged drainage and site placement before migration.
+For follow-up validation, use an isolated SDL preference directory and exercise the on-foot Ecology trials panel. Cut and trample, leave the region, restart, verify the same cells and reclaim. Stress large edit counts before extending automatic disturbance. Keep the trial radius opt-in and measure enlarged drainage and site placement before migration.
 
-## Original validation checklist (historical)
+## Immediate task: P4 — weather, hydrology and oceans
 
-Focus checks:
-- CMake embeds flora.comp/vert/frag and compiles flora.cpp; GLSL and C++ scalar layouts match (FrameData, FloraPatch, FloraBlock, Plant, packed terrain surface).
-- Validate nonzero indirect firstInstance feature support, capacity saturation, transfer/compute/vertex/indirect synchronization, frame-slot lifetime, descriptor and push-constant use.
-- Fixed candidate levels 18 (trees), 21 (grass) are tuned for the existing 1000 km radius. Check terrain max_level and patch dispatch eligibility; never assume density or stable identities survive a radius change.
-- Check grass pusher vertical distance (avoid bending foliage far above/below player), wind stability, plant/terrain morph alignment, debug overlays, moon/space/studio exclusion, site/road/crop/building exclusion where applicable, visible seams and LOD popping.
-- Existing 4 m/s tangential wind is a placeholder; no weather simulation yet. No tree collision or persistent destruction yet.
-- Use existing screenshot/benchmark options from main.cpp/README. Add review locations for forest edge, plain, dunes, snowline, coast and river after existing spots; restrict level() to land above sea level. Do not invent CLI flags.
-- Extend world_test with deterministic ocean fraction, all 14 biome presence/weights, river terminal validity and shared flora hash checks, land review locations; distinguish CPU checks from actual GPU parity. Preserve existing grip/origin regression coverage.
-- Record ground/flora compute/flora draw times, patch count, memory usage/budget, resolution, GPU, validation errors and observed forest/grassland quality. Capture screenshots on Radeon. Tune density only against evidence.
+Implement in dependency order, using existing P1–P3 interfaces and scheduler. Inspect only relevant code and its direct callers.
 
-## After P0: execute P1–P3 in dependency order
+1. **Regional weather:** evolve temperature anomaly, humidity, pressure proxy, cloud coverage, wind vector, precipitation rate and storm intensity from baseline climate, seasonal/solar forcing, regional transport and pollution. Use a bounded fixed simulation step independent of frame rate; use spherical neighbor topology and conservative transport for tracked mass. Maintain prolonged overcast, rare direct sun, strong seasonal extremes, but permit regional diversity and calm intervals. Do not equate pollution directly with storm probability without a defined mechanism.
+2. **Weather rendering:** feed actual weather to existing sky/cloud and Flora systems; replace placeholder wind. Add rain/snow, surface wetness, puddles/mud where appropriate, fog, lightning/storm lighting and snow accumulation/melt. Rendering consumes snapshots; no gameplay state is owned by Vulkan. Avoid terrain vertex growth and expensive global per-frame updates.
+3. **Hydrology:** use existing drainage topology and regional water state. Track rainfall/snowmelt, infiltration, evapotranspiration, groundwater, runoff, river discharge, downstream transport and dry channels with explicit units and time steps. Conserve water and pollutant mass except declared sinks/sources. Provide river surface elevation/flow and a shared collision/query interface; avoid visual-only rivers or inconsistent CPU/GPU carved terrain. Floodplains and banks respond to discharge, soil and season. Do not regenerate global drainage every frame.
+4. **Ocean:** implement sea surface, coastal transitions, waves driven by weather, currents and configurable tides, water depth, underwater lighting/visibility and salinity/temperature/oxygen fields where justified. Ocean and rivers must support consistent surface/depth queries for swimming, vessels and later physics; include a minimal navigable maritime vertical slice using existing controls or a clearly documented test fixture. Do not pretend full shipping or fishing gameplay exists. Expose marine habitat, fishing capacity inputs and pollution transport for P5; stable locations for future wrecks and ports.
+5. **Integration:** weather updates soil/vegetation and water; rivers move pollution into seas; coastal/ocean state feeds weather through evaporation and thermal forcing. Use explicit ownership, deterministic seed/time, regional aggregation, interpolation, sparse local detail, versioned persistence and existing world clock. Preserve all 14 biome IDs, 40-byte terrain vertex contract unless measured justification, body-local coordinates, origin rebasing and existing saves.
 
-P1: introduce explicit planet profile and testable CPU world clock (20-hour rotation, configurable acceleration). Exact circumference remains 30–35k km; 32,500 km is a provisional test profile. Preserve legacy profile/saves until migration is validated. Audit radius-sensitive terrain/noise/drainage, vegetation lattice, site/travel coordinates, atmosphere, shadow caching, floating origin, Jolt gravity and camera. Rotation/lighting must be consistent with reference frames; don't rotate mesh alone. Keep orbital period, tilt, star, calendar, gravity and atmosphere configurable; do not silently lock unknowns.
+### P4 acceptance
 
-P2: regional environmental fields using stable body-local spherical keys, explicit units, bounded deterministic scheduling, versioned persistence, sparse local edits. Keep terrain vertex at 40 bytes unless measured need justifies change. No Vulkan dependency in simulation. Establish CPU tests before renderer integration.
-
-P3: implement all existing biome behaviors (Ocean, Shore, Ice, Tundra, Boreal, Forest, Grassland, Savanna, Sand, Stony, Alpine, Snow, Riverbank, River); preserve enum/packing; continuous suitability, ecological communities, soil fertility/toxicity, vegetation recruitment, reclamation and persistent removals. Work from existing flora rather than a replacement renderer. Later P4–P7 in WorldEngine.md are dependent work, not part of P0.
+- CPU tests: repeatable weather for same seed/time, frame-rate and streaming independence, hemisphere/season behavior, spherical seams, rainfall/runoff mass balance, dry/flowing river transitions, pollutant conservation, sea/river surface continuity, save/load, and bounded long-running simulation.
+- Rendering/physics: inspect storm, calm overcast, rare sunlight, snowline, flooded riverbank, coast, open ocean and underwater views; verify no clipping/seams, vegetation wind agreement, and safe traversal/float/depth queries. Test Radeon Vulkan validation and measure CPU/GPU timing, VRAM, streaming and water draw costs. Use existing screenshot commands or document any new options.
+- Run all existing CTest suites plus new focused tests. Record actual results, not assumptions. If GPU access is unavailable, label visual/physics checks outstanding. Do not mark P4 complete on compile alone.
+- Commit coherent slices; update audit, decisions and compliance only with verified outcomes. Do not merge engine. P5 (fauna/resources) follows P4; avoid implementing P5–P7 prematurely.
 
 ## Acceptance and reporting
 
