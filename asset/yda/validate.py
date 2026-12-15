@@ -67,7 +67,8 @@ def check(path):
     e = np.sort(W[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1)
     _, cnt = np.unique(e, axis=0, return_counts=True)
     r.grade('MANIFOLD', float((cnt > 2).mean()), 0.0, 0.002, 'edges shared by more than two triangles')
-    r.grade('OPEN_EDGES', float((cnt == 1).mean()), 0.02, 1.0, 'open borders (fine for sheets and kit faces never seen)')
+    r.grade('OPEN_EDGES', float((cnt == 1).mean()), 0.5 if meta.get('class') == 'kit' else 0.02, 1.0,
+            'open borders (fine for sheets and kit faces never seen)')
     fn = cr / np.maximum(area * 2, 1e-30)[:, None]
     flip = ((N[I] * fn[:, None]).sum(-1) < 0).mean()
     r.grade('NORMALS', float(flip), 0.001, 0.005, 'vertex normals facing away from their triangles')

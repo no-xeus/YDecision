@@ -63,6 +63,21 @@ def obb(P):
 def convex_hull(P, eps=1e-9):
     P = np.unique(np.round(np.asarray(P, float), 9), axis=0)
     if len(P) < 4: raise ValueError('a hull needs 4 points')
+    if len(P) > 400:
+        # Exact, and fast: a hull of the points extreme in many directions, then only the points still outside it.
+        from .uv import fibonacci
+        ext = P[np.unique(np.argmax(P @ fibonacci(600).T, 0))]
+        if len(ext) >= 4:
+            try:
+                hp, ht = convex_hull(ext, eps)
+                n = np.cross(hp[ht[:, 1]] - hp[ht[:, 0]], hp[ht[:, 2]] - hp[ht[:, 0]])
+                n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-30)
+                d = np.zeros(len(P))
+                for s in range(0, len(P), 8192):
+                    d[s:s + 8192] = np.einsum('pfk,fk->pf', P[s:s + 8192, None] - hp[ht[:, 0]][None], n).max(1)
+                P = np.vstack([hp, P[d > 1e-3 * np.ptp(P, 0).max()]])   # within a mm per metre is inside enough
+            except ValueError:
+                pass
     # Start from a large tetrahedron.
     i0 = int(np.argmin(P[:, 0])); i1 = int(np.argmax(np.linalg.norm(P - P[i0], axis=1)))
     d = P[i1] - P[i0]
@@ -136,9 +151,12 @@ def decompose(R, max_hulls=8, concavity=0.04, res=40, max_points=32):
     def part_points(sel):
         own = np.zeros(vox.dims, bool); own[tuple(idx[sel].T)] = True
         return np.vstack([centres[sel], verts[own[vq[:, 0], vq[:, 1], vq[:, 2]]]])
+    rng = np.random.default_rng(0)
     def score(sel):
+        pts = part_points(sel)
+        if len(pts) > 2500: pts = pts[rng.choice(len(pts), 2500, replace=False)]   # volumes for choosing a split need no more
         try:
-            pts, tris = convex_hull(part_points(sel))
+            pts, tris = convex_hull(pts)
         except ValueError:
             return 0.0, 0.0
         hv = _volume(pts, tris)

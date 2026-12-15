@@ -5,6 +5,7 @@ decimate(m, target_faces, max_error=inf) -> Mesh
   face's smoothing angle are kept: a point on one such line only slides along it, and corners where lines meet stay put.
   Collapses that flip a triangle in space or in UV, or break manifold topology, are refused.
 chain(m, ratios=(1, .5, .25, .1), screen_px=1.0, fov_deg=60, screen_h=1080) -> [dict(mesh, faces, error_m, distance_m)]
+  ratios are fractions of the source's triangles; a first ratio under 1 reduces LOD 0 too.
   error_m: 99th percentile distance of LOD0 points to this LOD. distance_m: from this camera distance on, the error
   projects to under screen_px pixels; switch to this LOD there.
 surface_distance(points, P, T) -> distance of each point to the nearest triangle
@@ -187,10 +188,11 @@ def switch_distance(error_m, screen_px=1.0, fov_deg=60.0, screen_h=1080):
 def chain(m, ratios=(1, 0.5, 0.25, 0.1), screen_px=1.0, fov_deg=60.0, screen_h=1080):
     out, cur = [], m
     for i, r in enumerate(ratios):
-        if i:
+        if r < 1:   # LOD 0 may itself be a reduction of a dense source (a sculpt or scan)
             cur = decimate(cur, max(int(len(m.T) * r), 12))
-        err = 0.0 if i == 0 else _error(m, cur)
-        out.append(dict(mesh=cur, faces=len(cur.T), error_m=err, distance_m=float(switch_distance(err, screen_px, fov_deg, screen_h))))
+        err = 0.0 if cur is m else _error(m, cur)
+        d = 0.0 if i == 0 else float(switch_distance(err, screen_px, fov_deg, screen_h))
+        out.append(dict(mesh=cur, faces=len(cur.T), error_m=err, distance_m=d))
     for i in range(1, len(out)):   # never earlier than the previous level
         out[i]['distance_m'] = max(out[i]['distance_m'], out[i - 1]['distance_m'] * 1.25, 1.0 if i == 1 else 0)
     return out

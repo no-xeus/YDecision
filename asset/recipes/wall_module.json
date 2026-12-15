@@ -1,0 +1,46 @@
+{
+  "id": "wall_module",
+  "class": "kit",
+  "description": "A 4 m workshop wall module: cast concrete base, corrugated galvanised sheet on painted steel posts, capped. Built on one trim sheet so a whole yard of them shares 2048 px of texture; snaps on a 0.5 m grid.",
+  "provenance": {"source": "procedural", "author": "yd-asset benchmark", "licence": "project"},
+  "materials": {
+    "concrete": {"preset": "concrete", "variation": 0.1, "scale": 0.4, "layers": [
+      {"type": "tint", "to": {"albedo": [0.2, 0.195, 0.18], "rough": 0.92, "metal": 0}, "scale": 0.5, "amount": 0.7},
+      {"type": "tint", "to": "dirt", "scale": 0.25, "amount": 0.35, "seed": 3},
+      {"type": "edge_wear", "to": {"albedo": [0.42, 0.41, 0.38], "rough": 0.95, "metal": 0}, "width": 1.0, "scale": 0.03},
+      {"type": "height", "kind": "cells", "scale": 0.012, "amp": 0.0015},
+      {"type": "height", "kind": "fbm", "scale": 0.08, "amp": 0.001, "seed": 5}
+    ]},
+    "sheet": {"preset": "galvanized", "variation": 0.08, "layers": [
+      {"type": "tint", "to": {"albedo": [0.48, 0.49, 0.5], "rough": 0.6, "metal": 1}, "scale": 0.3, "amount": 0.8},
+      {"type": "rust", "to": "rust", "coverage": 0.18, "scale": 0.15},
+      {"type": "rust", "to": "rust_dark", "coverage": 0.06, "scale": 0.05, "seed": 8},
+      {"type": "scratches", "to": "bare_steel", "density": 6, "length": 0.3, "seed": 2},
+      {"type": "height", "kind": "fbm", "scale": 0.03, "amp": 0.0003}
+    ]},
+    "steel": {"preset": "painted_steel_orange", "layers": [
+      {"type": "edge_wear", "to": "bare_steel", "width": 1.5, "scale": 0.02},
+      {"type": "scratches", "to": "bare_steel", "density": 8, "length": 0.1, "seed": 4},
+      {"type": "rust", "to": "rust", "coverage": 0.1, "scale": 0.05, "seed": 6},
+      {"type": "tint", "to": "dirt", "scale": 0.2, "amount": 0.4}
+    ]}
+  },
+  "texture": {"mode": "trim", "size": 2048, "density": 512,
+              "strips": {"concrete": [0.0, 0.42], "sheet": [0.42, 0.9], "steel": [0.9, 1.0]}},
+  "parts": [
+    {"name": "base", "shape": "box", "size": [4.0, 1.2, 0.25], "div": 4, "material": "concrete", "at": [0, 0.6, 0]},
+    {"name": "kerb", "shape": "rounded_box", "size": [4.0, 0.1, 0.32], "radius": 0.02, "material": "concrete", "at": [0, 0.05, 0]},
+    {"name": "rail", "shape": "rounded_box", "size": [4.0, 0.05, 0.06], "radius": 0.006, "material": "steel", "at": [0, 1.225, 0]},
+    {"name": "sheet_front", "shape": "corrugated", "width": 3.9, "height": 1.72, "pitch": 0.076, "depth": 0.018,
+     "material": "sheet", "at": [0, 1.25, 0.012]},
+    {"name": "sheet_back", "shape": "corrugated", "width": 3.9, "height": 1.72, "pitch": 0.076, "depth": 0.018,
+     "material": "sheet", "rot": [0, 180, 0], "at": [0, 1.25, 0.011]},
+    {"name": "post", "shape": "rounded_box", "size": [0.1, 1.8, 0.1], "radius": 0.008, "material": "steel",
+     "at": [-1.95, 2.1, 0], "array": {"count": 3, "step": [1.95, 0, 0]}},
+    {"name": "cap", "shape": "rounded_box", "size": [4.0, 0.06, 0.14], "radius": 0.01, "material": "steel", "at": [0, 3.0, 0]}
+  ],
+  "lod": {"ratios": [1, 0.5, 0.25, 0.1]},
+  "collision": {"mode": "parts"},
+  "sockets": [{"name": "left", "at": [-2.0, 0, 0], "dir": [-1, 0, 0]}, {"name": "right", "at": [2.0, 0, 0], "dir": [1, 0, 0]}],
+  "grid": 0.5
+}

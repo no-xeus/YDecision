@@ -2,7 +2,7 @@
 
   planar_uv(m, axis=None)       one flat projection (axis: 'x'/'y'/'z' or a vector; default the mean normal)
   box_uv(m)                     each face takes the closest of six axis projections
-  cluster_uv(m, k=14)           like box_uv with k even directions: less stretch on rocks and organic shapes
+  cluster_uv(m, k=14, relax=12) like box_uv with k even directions, chosen on a relaxed copy: rocks and organic shapes
   cylinder_uv(m, axis='y')      unrolled about an axis through the mesh centre; flat lids get their own projection
   reproject_flat(m, axis=1)     faces lying across an axis get a planar projection (lids of turned shapes)
   charts(m) -> m with chart ids from UV continuity across shared edges
@@ -43,19 +43,26 @@ def planar_uv(m, axis=None):
     return _project(m, [axis], np.zeros(len(m.T), int))
 
 
-def _dirs_project(m, dirs, rounds=4):
+def _dirs_project(m, dirs, rounds=12, relax=0):
     n, _ = face_normals(m.P, m.T)
     D = np.asarray(dirs, float)
     fit = n @ D.T
+    if relax:
+        # Rough surfaces (rock, bark) choose their projection from a smoothed copy: a few big charts, not hundreds,
+        # except where a face would fold over (faces away from the chosen direction).
+        from .geom import relax as _relax
+        ns, _ = face_normals(_relax(m, relax, 0.6).P, m.T)
+        fs = ns @ D.T
+        fit = np.where(fit > 0.15, fs, fit - 2)
     which = np.argmax(fit, 1)
     # Majority vote among edge neighbours straightens zigzag chart borders and absorbs islands,
-    # as long as the face still faces its new direction well (no more than ~55 degrees off).
+    # as long as the face still faces its new direction well enough (no more than ~63 degrees off).
     _, _, fa, fb, _, _ = edge_faces(m.T)
     for _ in range(rounds):
         votes = np.zeros((len(m.T), len(D)))
         np.add.at(votes, (fa, which[fb]), 1); np.add.at(votes, (fb, which[fa]), 1)
         votes[np.arange(len(m.T)), which] += 0.5
-        votes[fit < 0.57] = -1
+        votes[fit < 0.45] = -1
         new = np.argmax(votes, 1)
         if (new == which).all(): break
         which = new
@@ -73,7 +80,7 @@ def fibonacci(k):
     return np.stack([r * np.cos(a), y, r * np.sin(a)], 1)
 
 
-def cluster_uv(m, k=14): return _dirs_project(m, fibonacci(k))
+def cluster_uv(m, k=14, relax=12): return _dirs_project(m, fibonacci(k), relax=relax)
 
 
 def reproject_flat(m, axis=1, cos=0.9):
