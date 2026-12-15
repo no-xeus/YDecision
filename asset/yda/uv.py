@@ -43,9 +43,23 @@ def planar_uv(m, axis=None):
     return _project(m, [axis], np.zeros(len(m.T), int))
 
 
-def _dirs_project(m, dirs):
+def _dirs_project(m, dirs, rounds=4):
     n, _ = face_normals(m.P, m.T)
-    return _project(m, dirs, np.argmax(n @ np.asarray(dirs, float).T, 1))
+    D = np.asarray(dirs, float)
+    fit = n @ D.T
+    which = np.argmax(fit, 1)
+    # Majority vote among edge neighbours straightens zigzag chart borders and absorbs islands,
+    # as long as the face still faces its new direction well (no more than ~55 degrees off).
+    _, _, fa, fb, _, _ = edge_faces(m.T)
+    for _ in range(rounds):
+        votes = np.zeros((len(m.T), len(D)))
+        np.add.at(votes, (fa, which[fb]), 1); np.add.at(votes, (fb, which[fa]), 1)
+        votes[np.arange(len(m.T)), which] += 0.5
+        votes[fit < 0.57] = -1
+        new = np.argmax(votes, 1)
+        if (new == which).all(): break
+        which = new
+    return _project(m, dirs, which)
 
 
 def box_uv(m): return _dirs_project(m, [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)])
