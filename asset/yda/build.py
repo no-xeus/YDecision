@@ -33,7 +33,8 @@ def part_mesh(p, mat_index, high=False, blender=None):
         m = OPS[name](m, **op)
     if p.get('blender'):
         if blender is None: raise RuntimeError('part %s needs Blender (booleans/bevels); install Blender or drop "blender"' % p.get('name'))
-        m = blender.process(m, p['blender'])
+        cutters = [part_mesh(c, mat_index, high) for c in p['blender'].get('cut', [])]
+        m = blender.process(m, p['blender'], cutters)
     s = p.get('scale', 1)
     m = M.transform(m, M.matrix(scale=s))
     mode = p.get('uv', 'auto')
@@ -191,6 +192,8 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
             high_maps = blender.bake(R_list[0], hm, size, log=log); used_high = True
     elif r['bake']['highpoly'] == 'blender':
         raise RuntimeError('bake.highpoly is "blender" but Blender is not available')
+    skipped = [p.get('name', p['shape']) for p in r['parts'] if p.get('detail') == 'high'] if not used_high else []
+    if skipped: log('  no high-poly bake: %d detail parts (%s) are not in this build' % (len(skipped), ', '.join(skipped[:4])))
     tex = _atlas_textures(r, R_list[0], size, density, high_maps, log) if r['texture']['mode'] == 'atlas' else _trim_textures(r, size, density, log)
     lap('bake')
     enc = {}
@@ -229,7 +232,9 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
         lods=[dict(faces=l['faces'], vertices=len(R['P']), error_m=l['error_m'], distance_m=l['distance_m']) for l, R in zip(levels, R_list)],
         cull_distance_m=float(lod.switch_distance(2 * radius, screen_px=4.0)),
         collision=dict(mode=r['collision']['mode'], shapes=len(shapes), ignored_area=round(ignored, 4)),
-        bake=dict(ao=r['bake']['ao'], highpoly=used_high), class_budget=spec.CLASSES[r['class']])
+        bake=dict(ao=r['bake']['ao'], highpoly=used_high, skipped_detail_parts=len(skipped),
+                  coverage=None if high_maps is None else round(high_maps['coverage'], 4)),
+        class_budget=spec.CLASSES[r['class']])
     path = os.path.join(out_dir, r['id'] + '.yda')
     nbytes = export.write(path, meta, lods, enc, shapes)
     lap('write')

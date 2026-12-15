@@ -3,7 +3,7 @@
 Report: {"asset", "status": pass|warn|fail, "counts", "checks": [{"code", "status", "value", "limit", "msg"}]}.
 Codes (Documentation/AssetAuthoring.md explains each and what to change):
   ID FORMAT STREAM_GROUPS NAN DEGENERATE MANIFOLD OPEN_EDGES NORMALS TANGENTS UV_RANGE UV_OVERLAP TEXEL_DENSITY
-  LOD0_BUDGET LOD_CHAIN TEXTURES ALBEDO_RANGE METAL_ALBEDO ROUGHNESS NORMAL_MAP COLLISION COLLISION_FIT SCALE PIVOT
+  LOD0_BUDGET LOD_CHAIN TEXTURES ALBEDO_RANGE METAL_ALBEDO ROUGHNESS NORMAL_MAP COLLISION COLLISION_FIT SCALE PIVOT HIGHPOLY
 """
 import numpy as np
 from . import export, texture, spec
@@ -147,6 +147,11 @@ def check(path):
         lo, hi = np.asarray(meta['bounds']['min']), np.asarray(meta['bounds']['max'])
         off = max(abs(lo[1]), abs(lo[0] + hi[0]) / 2, abs(lo[2] + hi[2]) / 2)
         r.grade('PIVOT', off, 1e-3, 0.01, 'bottom_center pivot not on the ground at the middle')
+    bk = meta.get('bake', {})
+    if bk.get('skipped_detail_parts'):
+        r.add('HIGHPOLY', False, bk['skipped_detail_parts'], msg='detail parts not baked: build with Blender for the final asset', warn=True)
+    elif bk.get('highpoly'):
+        r.grade('HIGHPOLY', bk.get('coverage', 1.0), 0.97, 0.9, 'high-poly rays missed part of the low-poly surface (cage too small?)', higher_is_worse=False)
     statuses = [c['status'] for c in r.checks]
     status = 'fail' if 'fail' in statuses else 'warn' if 'warn' in statuses else 'pass'
     return dict(asset=meta.get('id'), status=status, counts={s: statuses.count(s) for s in ('pass', 'warn', 'fail')},
