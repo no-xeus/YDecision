@@ -82,8 +82,8 @@ private:
     Image color_, resolved_, depth_, seen_depth_;
     uint32_t generation_ = UINT32_MAX;
     VkFormat post_format_ = VK_FORMAT_UNDEFINED;
-    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, sky_frag_, stone_vert_, stone_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_;
+    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, water_frag_, sky_frag_, stone_vert_, stone_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_;
     VkShaderModule flora_vert_, flora_frag_;
     VkPipeline flora_pipe_;
-    VkPipeline terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, ship_pipe_, shade_pipe_, glass_pipe_, suit_pipe_, suit_shade_pipe_, stone_pipe_, clouds_pipe_, post_pipe_ = VK_NULL_HANDLE;
+    VkPipeline terrain_pipe_, thing_pipe_, clear_pipe_, water_pipe_, sky_pipe_, ship_pipe_, shade_pipe_, glass_pipe_, suit_pipe_, suit_shade_pipe_, stone_pipe_, clouds_pipe_, post_pipe_ = VK_NULL_HANDLE;
 };

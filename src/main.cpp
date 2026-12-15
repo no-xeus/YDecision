@@ -1,3 +1,4 @@
+#include "rivers.h"
 #include "figure.h"
 #include "menu.h"
 #include "renderer.h"
@@ -734,13 +735,82 @@ static void shots(const Options& o, const World& world) {
         night.star = apparent_star(world.bodies.front(), WorldClock{WorldClock::rotation_us/2});
         all.push_back({"ecology midnight comparison",night});
     }
+    std::vector<Ecology> trials;
+    if (!o.studio && o.only == "weather") {
+        const Body& b = world.bodies.front();
+        Ecology state(b.radius);
+        state.weather.emplace(b);
+        trials.reserve(8);
+        const char* labels[] = {"storm","calm overcast","sunlight","snowline","flooded bank","coast","open ocean","underwater"};
+        for (int k=0;k<8;k++) {
+            Camera c = spots[k==3?11:k==4?13:k==5?12:8].cam;
+            auto d = glm::normalize(c.pos-b.pos);
+            if (k==6) {
+                for (int i=0;i<1000;i++) {
+                    d = glm::normalize(dvec3(-1,.45,std::sin(.03*i)));
+                    if (b.height(d)<-100) break;
+                }
+                c = camera_at(b,d,4-b.height(d),{0,1,0},.17);
+            }
+            if (k<3) {
+                d=glm::normalize(spots[9].cam.pos-b.pos);
+                c=camera_at(b,d,14,{0,1,0},.2);
+            }
+            if (k==4) {
+                state = trials.front();
+                // Half a metre outside the nominal bank, also checked by weather_test.
+                d=glm::normalize(dvec3(-.441464646465,.712806132119,-.544992095296));
+                dvec3 east=glm::normalize(glm::cross(d,dvec3(0,1,0))), north=glm::cross(east,d);
+                auto bank=[&](dvec3 v){return b.rivers->distance(glm::normalize(d+v/b.radius));};
+                auto towards=east*(bank(-east)-bank(east))+north*(bank(-north)-bank(north));
+                c=camera_at(b,d,19,towards,.57);
+            }
+            if (k==5) {
+                auto land=d, sea=d;
+                for(int i=1;i<2000&&b.height(sea)>-20;++i)
+                    sea=glm::normalize(d+dvec3(0,.0001*i,0));
+                for(int i=0;i<32;++i) {
+                    auto mid=glm::normalize(land+sea);
+                    if (b.height(mid)>0) land=mid; else sea=mid;
+                }
+                d=land;
+                c=camera_at(b,d,20,sea-land,.42);
+            }
+            if (k==7) {
+                d=glm::normalize(all.back().scene.cam.pos-b.pos);
+                auto land=glm::normalize(spots[9].cam.pos-b.pos);
+                for (int i=0;i<32;++i) {
+                    auto mid=glm::normalize(land+d);
+                    if (b.height(mid)>-10) land=mid; else d=mid;
+                }
+                c=camera_at(b,d,-3-b.height(d),land-d,.13);
+            }
+            trials.push_back(state);
+            double best=-1e9;
+            for (int i=0;i<360;i++) {
+                state.advance(3600000000,4);
+                auto s=state.weather->sample(d);
+                double score[]={s.storm+s.rain,-glm::length(s.wind)-10*std::abs(s.cloud-.85)-s.rain,-s.cloud,
+                                s.snow+s.rain,s.discharge,-s.rain,-s.cloud,-s.cloud};
+                if (score[k]>best) { best=score[k]; trials.back()=state; }
+            }
+            auto s=trials.back().weather->sample(d);
+            if (k==4) printf("bank %.12f %.12f %.12f offset %.3f\n", d.x,d.y,d.z,b.rivers->distance(d));
+            printf("weather %s h=%llu cloud=%.2f rain=%.3f snow=%.2f wind=%.2f Q=%.2f depth=%.2f\n",labels[k],
+                   (unsigned long long)trials.back().weather->hour,s.cloud,s.rain,s.snow,glm::length(s.wind),s.discharge,
+                   trials.back().weather->water(d,trials.back().clock.elapsed_us*1e-6).depth);
+            Scene view{c};
+            view.ecology=&trials.back();
+            all.push_back({std::string("weather ")+labels[k],view});
+        }
+    }
     for (const Shot& p : all) {
         r.exposure = p.scene.studio.isolated() ? o.power : 1;
         ++n;
         if (p.name.find(o.only) == std::string::npos) continue;
         const auto t0 = Clock::now();
         int settled = 0;
-        double pass[3]{}, peak_compute = 0;
+        double pass[Gpu::PASSES]{}, peak_compute = 0;
         while (settled < 24) {
             r.draw(p.scene, [](VkCommandBuffer) {});
             settled = r.stats.missing ? 0 : settled + 1;
@@ -749,7 +819,7 @@ static void shots(const Options& o, const World& world) {
                 peak_compute = 0;
             }
             if (settled > 8) {
-                for (int j = 0; j < 3; ++j) pass[j] += gpu.pass_ms[j] / 16;
+                for (int j = 0; j < Gpu::PASSES; ++j) pass[j] += gpu.pass_ms[j] / 16;
                 peak_compute = std::max(peak_compute,gpu.pass_ms[1]);
             }
             if (Clock::now() - t0 > std::chrono::seconds(30)) throw std::runtime_error(("ground never completes: " + p.name));
@@ -787,8 +857,8 @@ static void shots(const Options& o, const World& world) {
         const std::string path = o.shots + "/" + std::to_string(n) + ".png";
         save_png(path, gpu.size, rgba);
         const auto [used, budget] = gpu.budget();
-        printf("%s %ux%u mean16 ground=%.3f flora_compute=%.3f flora_draw=%.3f compute_peak=%.3f ms flora_patches=%zu memory=%.0f/%.0f MiB\n",
-               gpu.name.c_str(), gpu.size.width, gpu.size.height, pass[0], pass[1], pass[2], peak_compute,
+        printf("%s %ux%u mean16 ground=%.3f flora_compute=%.3f flora_draw=%.3f water=%.3f compute_peak=%.3f ms flora_patches=%zu memory=%.0f/%.0f MiB\n",
+               gpu.name.c_str(), gpu.size.width, gpu.size.height, pass[0], pass[1], pass[2], pass[3], peak_compute,
                r.stats.flora_patches, used / 1048576., budget / 1048576.);
         printf("%s  %-34s %4zu patches, complete after %4.0f ms, %.2f ms on the card\n", path.c_str(), p.name.c_str(), r.stats.patches, ms, gpu.gpu_ms);
     }
@@ -1258,6 +1328,13 @@ static void play(const Options& o, const World& world) {
                 ImGui::Text("Soil productivity %.2f", Ecology::productivity(ecology.sample(local)));
                 const auto k = Ecology::nearest(local);
                 auto soil = ecology.supplement(dvec3(k[0], k[1], k[2]));
+                if (ImGui::Button("Advance one planetary hour")) {
+                    ecology.advance(0,128);
+                    if (ecology.clock.elapsed_us <= UINT64_MAX-3600000000ULL) {
+                        ecology.clock.elapsed_us+=3600000000ULL;
+                        ecology.advance(0,128);
+                    }
+                }
                 auto climate = ecology.weather->sample(local);
                 ImGui::Text("Cloud %.0f%%  Precip %.2f mm/h  Wind %.1f m/s", climate.cloud*100, climate.rain, glm::length(climate.wind));
                 if (ImGui::Button("Release 1 tonne into watershed")) { ecology.weather->pollute(local,1000); save_ecology(); }

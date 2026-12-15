@@ -2,6 +2,7 @@
 // What is worked out on the card beside the triangles: light in the air, shadows of mountains, clouds, and the eye that gets
 // used to bright and dark. Owns the tables and pictures this needs, and the layout all shaders share.
 #include "camera.h"
+#include "weather.h"
 #include "gpu.h"
 #include "stones.h"
 #include <array>
@@ -33,6 +34,8 @@ public:
 
     bool at_once = false;                // the eye needs no time to get used to the light
     uint32_t overlay = 0;                // debug views of the ground, see Frame.overlay in shaders/common.glsl
+    const Weather::CloudMap* coverage = nullptr;
+    glm::vec4 weather{0}, ocean{0}, waves{0};
     glm::vec4 wind{0};                   // from the camera's world axes, m/s; w gusts
     std::array<glm::vec4, 8> pushers{};  // from the camera; w radius
     VkDeviceAddress flora = 0;           // plants of this frame, see flora.h; 0: none

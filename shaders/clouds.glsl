@@ -5,7 +5,23 @@ float blur = 0;   // 1 where a pixel is so wide that only the average of clouds 
 void set_blur(float away) { blur = smoothstep(900, 5000, away * pc.up.w * 2 / pc.back.w); }
 
 // Where there are clouds at all, seen from far: 0 clear, 1 covered. p from the middle of the body.
+float regional_clouds(vec3 p) {
+    vec3 m = abs(p);
+    int axis = m.x >= max(m.y,m.z) ? 0 : m.y >= m.z ? 1 : 2;
+    vec3 q = clamp(6*p/m[axis]+6,0,12);
+    ivec3 cell = min(ivec3(q),ivec3(11));
+    cell[axis] = p[axis]>0 ? 12 : 0;
+    ivec3 stride = ivec3(169,13,1);
+    int i = cell.x*169+cell.y*13+cell.z;
+    int a = (axis+1)%3, b = (axis+2)%3;
+    int u = stride[a], v = stride[b];
+    vec3 f = q-vec3(cell);
+    return mix(mix(pc.frame.coverage[i],pc.frame.coverage[i+u],f[a]),
+               mix(pc.frame.coverage[i+v],pc.frame.coverage[i+u+v],f[a]),f[b]);
+}
 float cover(AirData a, vec3 p) {
+    if (pc.frame.ocean.x>0) a.cloudy = regional_clouds(p);
+    p -= pc.frame.wind.xyz*pc.frame.waves.y;
     // Wide bands, drawn out and curled by the wind.
     p += 260e3 * (textureLod(puff_tex, p / 2600e3 + vec3(0.1, 0.5, 0.8), 0).aaa * vec3(2, -1, 1.5) - vec3(1, -0.5, 0.75));
     float far = textureLod(puff_tex, p * vec3(1, 1.8, 1) / 1900e3, 0).a * 0.6 + textureLod(puff_tex, p / 330e3 + 0.31, 0).a * 0.4;

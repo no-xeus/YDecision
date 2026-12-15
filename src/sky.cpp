@@ -64,6 +64,8 @@ struct FrameData {
     glm::vec4 pushers[8];
     VkDeviceAddress flora;
     uint32_t has_flora;
+    glm::vec4 weather, ocean, waves;
+    Weather::CloudMap coverage;
 };
 static_assert(offsetof(FrameData, flora) == 1176);
 static_assert(offsetof(FrameData, grade) == 972 && offsetof(FrameData, surface) == 1020);
@@ -273,6 +275,8 @@ VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposur
     d.grade = grade;
     d.surface = site ? uint32_t(site->surface) : 0;
     d.overlay = overlay;
+    if (coverage) d.coverage = *coverage;
+    d.weather = weather; d.ocean = ocean; d.waves = waves;
     d.wind = wind;
     for (size_t i = 0; i < pushers.size(); ++i) d.pushers[i] = pushers[i];
     d.flora = flora;

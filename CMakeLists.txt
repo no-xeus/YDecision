@@ -50,7 +50,7 @@ target_link_libraries(thirdparty PUBLIC Vulkan::Headers SDL3::SDL3 glm::glm ${CM
 # Shaders become C arrays inside the program.
 find_program(GLSLC glslc REQUIRED)
 set(SPV)
-foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag face.vert face.frag eye.vert eye.frag hair.vert hair.frag flora.comp flora.vert flora.frag)
+foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert water.frag sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag face.vert face.frag eye.vert eye.frag hair.vert hair.frag flora.comp flora.vert flora.frag)
   set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
   set(extra_shader_deps)
   if(s STREQUAL "flora.comp")

@@ -88,6 +88,7 @@ void main() {
         // The two triangles of a square, as src/terrain.cpp makes them: a b d, a d c.
         vec3 local = q.x >= q.y ? a + (b - a) * q.x + (d - b) * q.y : a + (cc - a) * q.y + (d - cc) * q.x;
         vec3 at = fp.offset + local;
+        if (pc.frame.ocean.x > 0 && length(fp.centre + local) < pc.frame.ocean.x + .3) continue;
         if (pc.frame.surface != 0u) {
             vec4 x = pc.frame.site_right, z = pc.frame.site_forward;
             vec2 site = vec2(dot(at, x.xyz) + x.w, dot(at, z.xyz) + z.w);

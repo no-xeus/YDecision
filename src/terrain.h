@@ -41,6 +41,7 @@ static_assert(sizeof(Vertex) == 40);
 uint32_t pack_surface(const Biomes& b, double moisture);
 
 struct Mesh {
+    bool channel = false;
     Key key;
     std::vector<Vertex> verts;
     glm::dvec3 centre;     // from the body's centre; vertices count from here
@@ -58,6 +59,7 @@ struct Draw {
     uint32_t slot;
     Key key;
     glm::dvec3 centre;
+    bool channel;
 };
 
 struct View {
@@ -84,6 +86,7 @@ private:
         glm::dvec3 centre;
         double reach;
         uint64_t used;
+        bool channel;
     };
     struct Wish {
         double order;   // smaller first

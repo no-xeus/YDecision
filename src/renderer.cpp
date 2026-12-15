@@ -68,6 +68,9 @@ static const uint32_t STONE_FRAG[] =
 static const uint32_t CLOUDS_FRAG[] =
 #include "clouds.frag.inc"
     ;
+static const uint32_t WATER_FRAG[] =
+#include "water.frag.inc"
+    ;
 static const uint32_t SKY_FRAG[] =
 #include "sky.frag.inc"
     ;
@@ -85,8 +88,9 @@ struct Patch {
     uint32_t kind;
     vec3 sun;
     float radius;
+    vec4 hydro;
 };
-static_assert(sizeof(Patch) == 64);
+static_assert(sizeof(Patch) == 80);
 struct ThingData {
     vec3 pos;
     uint32_t kind;
@@ -135,6 +139,7 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     terrain_vert_ = gpu.shader(TERRAIN_VERT);
     terrain_frag_ = gpu.shader(TERRAIN_FRAG);
     full_vert_ = gpu.shader(FULL_VERT);
+    water_frag_ = gpu.shader(WATER_FRAG);
     sky_frag_ = gpu.shader(SKY_FRAG);
     ship_vert_ = gpu.shader(SHIP_VERT);
     ship_frag_ = gpu.shader(SHIP_FRAG);
@@ -162,14 +167,15 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
              dark(face_vert_, 2), dark(hair_vert_, 2), dark(suit_vert_, 2), lit(face_vert_, face_frag_, true)};
     stone_pipe_ = pipeline(stone_vert_, stone_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
     clear_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, Over::Dim);
+    water_pipe_ = pipeline(full_vert_, water_frag_, HDR, true, VK_COMPARE_OP_GREATER, true, Over::None, 0, true);
     sky_pipe_ = pipeline(full_vert_, sky_frag_, HDR, true, VK_COMPARE_OP_GREATER_OR_EQUAL, false);
     clouds_pipe_ = pipeline(full_vert_, clouds_frag_, HDR, true, VK_COMPARE_OP_ALWAYS, false, Over::Keep);
 }
 
 Renderer::~Renderer() {
     vkDeviceWaitIdle(gpu_.device);
-    for (VkPipeline p : {flora_pipe_, terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire}) vkDestroyPipeline(gpu_.device, p, nullptr);
-    for (VkShaderModule m : {flora_vert_, flora_frag_, terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_, full_vert_, stone_vert_, stone_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
+    for (VkPipeline p : {flora_pipe_, terrain_pipe_, thing_pipe_, clear_pipe_, water_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkShaderModule m : {flora_vert_, flora_frag_, terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_, full_vert_, stone_vert_, stone_frag_, water_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
     for (Image* i : {&color_, &resolved_, &depth_, &seen_depth_}) gpu_.drop(*i);
     for (Buffer& b : staging_) gpu_.drop(b);
     for (Buffer& b : patches_) gpu_.drop(b);
@@ -350,6 +356,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     stats.resident = streamer_.resident();
     std::vector<Flora::Patch> plants;
     plants.reserve(std::min(draws.size(), size_t(Flora::MOST)));
+    const Weather* weather = scene.ecology && scene.ecology->weather ? &*scene.ecology->weather : nullptr;
     Patch* out = static_cast<Patch*>(patches_[f].mapped);
     for (size_t i = 0; i < draws.size(); ++i) {
         const terrain::Draw& d = draws[i];
@@ -364,6 +371,12 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         p.kind = b.kind == Kind::Moon;
         p.sun = vec3(glm::normalize(scene.star-b.pos));
         p.radius = float(b.radius);
+        p.hydro = vec4(0);
+        if (weather && !p.kind) {
+            auto state = weather->sample(d.centre);
+            p.hydro = vec4(Weather::stage(state.discharge), std::min(1.,state.soil*.009+state.rain*.4),
+                           std::min(1.,state.snow*.1), state.toxin);
+        }
         out[i] = p;
         const uint32_t shift = uint32_t(std::max(0., std::round(std::log2(b.radius / PlanetProfile::legacy_radius))));
         if (!scene.studio.isolated() && overlay == 0 && b.kind == Kind::Planet &&
@@ -411,9 +424,22 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     sky_.overlay = overlay;
     sky_.flora = flora_.prepare(plants, scene.ecology);
     stats.flora_patches = flora_.patches();
-    // Temporary constant tangential wind until regional weather is available.
-    const dvec3 axis = std::abs(ground_up.y) < .95 ? dvec3(0, 1, 0) : dvec3(1, 0, 0);
-    sky_.wind = vec4(vec3(glm::normalize(glm::cross(axis, ground_up)) * 4.0), .35f);
+    sky_.coverage = weather ? &weather->clouds() : nullptr;
+    sky_.wind = sky_.weather = sky_.ocean = sky_.waves = vec4(0);
+    if (weather && near_body.kind == Kind::Planet) {
+        auto s = weather->sample(ground_up);
+        double time = double(scene.ecology->clock.elapsed_us)*1e-6;
+        double height = glm::length(cam.pos-near_body.pos)-near_body.radius;
+        double tide = near_body.sea + weather->profile.tide_m*std::sin(6.283185307179586*time/36000);
+        auto water = weather->water(ground_up,time);
+        sky_.wind = vec4(vec3(s.wind),s.storm);
+        sky_.weather = vec4(s.cloud,s.rain,near_body.climate(ground_up).temperature+s.anomaly,s.humidity);
+        sky_.ocean = vec4(near_body.radius+tide,height-tide,std::min(.85,.035*glm::length(s.wind)),
+                          std::remainder(glm::dot(ground_up*near_body.radius,dvec3(.31,.17,.23))-1.4*time,6.283185307179586));
+        double flash = s.storm*std::exp(-20*std::fmod(time,17.3));
+        sky_.waves = vec4(std::max(0.,water.surface-height),std::fmod(time,3600.),flash,
+                          1-glm::smoothstep(6000.,10000.,height));
+    }
     sky_.pushers.fill(vec4(0));
     if (scene.person && scene.person->on_ground && !scene.person->aboard)
         sky_.pushers[0] = vec4(vec3(scene.person->feet - cam.pos), .65f);
@@ -493,6 +519,15 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         for (uint32_t i = 0; i < draws.size(); ++i)
             vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i);
         gpu_.mark(cmd, 0, true);
+        gpu_.mark(cmd, 3, false);
+        if (sky_.ocean.x > 0) {
+            for (uint32_t i = 0; i < draws.size(); ++i)
+                if (draws[i].channel && out[i].hydro.x > .001f)
+                    vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i + terrain::SLOTS);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, water_pipe_);
+            vkCmdDraw(cmd, 3, 1, 0, 0);
+        }
+        gpu_.mark(cmd, 3, true);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, stone_pipe_);
         stones_.draw(cmd);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sky_pipe_);

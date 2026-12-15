@@ -30,7 +30,7 @@ struct Body {
     double pull;        // gravity at the radius, m/s2
     Air air;
     double low, high;   // bounds of height(), safe for hiding what is below the horizon
-    double sea = 0;     // where the sea's surface will be, above the radius. Only a level for now: no water is drawn
+    double sea = 0;     // where the sea's surface will be, above the radius. Weather adds tides and waves
     std::shared_ptr<const Rivers> rivers;   // planets only
 
     // Ground above the radius, in metres. The only source of terrain: pictures, camera and later physics all ask it.

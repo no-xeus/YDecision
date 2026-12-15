@@ -66,8 +66,8 @@ public:
     int frame = 0;                     // 0..FRAMES-1
     uint32_t generation = 0;           // grows whenever the size or the pictures change
     double gpu_ms = 0;                 // time the card spent on a recent frame
-    // Times of parts of a frame: a pass is marked when it starts and when it is done. 0 ground, 1 making plants, 2 plants.
-    static constexpr int PASSES = 3;
+    // Times of parts of a frame: a pass is marked when it starts and when it is done. 0 ground, 1 making plants, 2 plants, 3 water.
+    static constexpr int PASSES = 4;
     double pass_ms[PASSES] = {};
     void mark(VkCommandBuffer cmd, int pass, bool done);
     std::pair<VkDeviceSize, VkDeviceSize> budget() const;   // device memory in use, and what the driver offers; 0 unknown

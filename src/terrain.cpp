@@ -77,6 +77,8 @@ Mesh build(const Body& b, Key key) {
     constexpr int G = N / 4 + 1;
     static thread_local std::array<planet::Base, G * G> slow;
     static thread_local std::array<uint32_t, (N + 1) * (N + 1)> cover;
+    static thread_local std::array<uint32_t, (N + 1) * (N + 1)> banks;
+    Mesh m;
     const bool planet = b.kind == Kind::Planet;
     if (planet) {
         for (int j = 0; j < G; ++j)
@@ -94,11 +96,15 @@ Mesh build(const Body& b, Key key) {
                                         mixed(&planet::Base::belt), mixed(&planet::Base::dry)};
                 const dvec3 d = glm::normalize(pos[at(i, j)]);
                 const Climate c = planet::finish(base, high[at(i, j)] - b.sea, b.rivers ? b.rivers->distance(d) : 1e9);
+                // Four low bits per octahedral component retain 12 bits per axis.
+                // Bank offset in 25 cm steps, saturated outside the flood zone.
+                auto bank = uint32_t(glm::clamp(std::round(c.river*4)+64,0.,255.));
+                banks[size_t(j*(N+1)+i)] = (bank&15) | ((bank>>4)<<16);
+                m.channel |= bank < 128;
                 cover[size_t(j * (N + 1) + i)] = pack_surface(planet::classify(c, base.dry), c.moisture);
             }
     }
 
-    Mesh m;
     m.key = key;
     m.centre = pos[at(N / 2, N / 2)];
     m.verts.resize(VERTS);
@@ -113,6 +119,11 @@ Mesh build(const Body& b, Key key) {
             o.morph = vec3(parent - p);
             o.normal = pack_normal(vec3(normal(i, j, 1)));
             o.parent_normal = pack_normal(vec3(glm::normalize(normal(i - a, j - c, 2) + normal(i + a, j + c, 2))));
+            if (planet) {
+                auto bits = banks[size_t(j*(N+1)+i)];
+                o.normal = (o.normal & 0xfff0fff0u) | bits;
+                o.parent_normal = (o.parent_normal & 0xfff0fff0u) | bits;
+            }
             // The parent has no vertex in the middle of an edge: it takes that of one end.
             o.surface = planet ? cover[size_t(j * (N + 1) + i)] | cover[size_t((j - c) * (N + 1) + i - a)] << 16 : 0;
         }
@@ -220,7 +231,7 @@ std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
         if (nodes_.contains(m.key.id()) || !free_some()) continue;
         const uint32_t slot = free_.back();
         free_.pop_back();
-        nodes_[m.key.id()] = {m.key, slot, m.centre, m.reach, frame_};
+        nodes_[m.key.id()] = {m.key, slot, m.centre, m.reach, frame_, m.channel};
         out.emplace_back(slot, std::move(m));
     }
     return out;
@@ -274,7 +285,7 @@ void Streamer::visit(Node& n, const View& view, const dvec3& local, std::vector<
             }
         }
     }
-    if (seen) out.push_back({n.slot, n.key, n.centre});
+    if (seen) out.push_back({n.slot, n.key, n.centre, n.channel});
 }
 
 std::vector<Draw> Streamer::select(const View& view) {
