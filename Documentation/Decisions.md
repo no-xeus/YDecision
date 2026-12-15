@@ -30,3 +30,5 @@
 |IMPLEMENTED|P0 · Flora validation and ecology shots|See CodebaseAudit.md for validation limits.|
 
 |IMPLEMENTED|P1 · Opt-in radius profile and CPU astronomical clock|See CodebaseAudit.md for validation limits.|
+
+|IMPLEMENTED|P2 · Sparse regional soil archive|See CodebaseAudit.md for validation limits.|

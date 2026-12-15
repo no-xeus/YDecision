@@ -47,3 +47,7 @@ src/{gpu,travel,main}.cpp, shaders/flora.*, tests/world_test.cpp. CTest 6/6, oce
 ## P1 · Opt-in radius profile and CPU astronomical clock
 
 src/world.*, travel.cpp, renderer.cpp, flora.comp and sim_test. CTest 6/6 including 32,500 km trial contact and gravity. Six legacy Radeon views, zero validation errors, 1402 MiB. Legacy static lighting retained pending coordinated shadow, sky and orbital frames. Trial geometry changes noise geography and drainage resolution. No save migration.
+
+## P2 · Sparse regional soil archive
+
+src/ecology.*, tests/ecology_test.cpp. Cube edge interpolation, hourly water balance, independent nutrients and toxins, bounded work and transactional versioned stream load. CTest 7/7. Sample 12291 steps 0.68 ms, 4097 nodes saved in 2.45 ms. CPU only. No terrain stride change.
