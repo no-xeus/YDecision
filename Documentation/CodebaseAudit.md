@@ -51,3 +51,7 @@ src/world.*, travel.cpp, renderer.cpp, flora.comp and sim_test. CTest 6/6 includ
 ## P2 · Sparse regional soil archive
 
 src/ecology.*, tests/ecology_test.cpp. Cube edge interpolation, hourly water balance, independent nutrients and toxins, bounded work and transactional versioned stream load. CTest 7/7. Sample 12291 steps 0.68 ms, 4097 nodes saved in 2.45 ms. CPU only. No terrain stride change.
+
+## P3 · Shared biome tables, soil response and local vegetation edits
+
+src/ecology.*, flora.*, renderer.*, main.cpp, shaders/community.h. CTest 7/7. Eight RX 9070 XT 720p views inspected with no validation errors. Cleared and half-grown canopy visible at identical coordinates, compute 0.305 and 0.304 ms. Trial recovery duration and nutrient response are provisional. Ecology trials edit exact cells on foot, archive separately in ecology.txt. Large edit uploads, species competition and live UI still need evaluation.

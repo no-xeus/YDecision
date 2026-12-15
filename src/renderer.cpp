@@ -371,7 +371,8 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
             d.key.level + 7 >= FLORA_TREE_LEVEL + shift &&
             glm::length(d.centre - (cam.pos - b.pos)) <= Flora::RANGE + 2 * to / terrain::DETAIL) {
             plants.push_back({p.offset, p.morph_from, p.centre, p.morph_to,
-                              d.slot * terrain::VERTS, uint32_t(d.key.face) | (uint32_t(d.key.level) << 8) | (shift << 16), d.key.x, d.key.y});
+                              d.slot * terrain::VERTS, uint32_t(d.key.face) | (uint32_t(d.key.level) << 8) | (shift << 16), d.key.x, d.key.y,
+                              scene.ecology ? float(Ecology::productivity(scene.ecology->sample(d.centre))) : 1.f});
         }
     }
 
@@ -408,7 +409,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const double rise = glm::dot(ground_up, -cam.pos / sun);
     push.ground = vec4(vec3(ground_up), glm::smoothstep(edge - 0.02, edge + 0.03, rise));
     sky_.overlay = overlay;
-    sky_.flora = flora_.prepare(plants);
+    sky_.flora = flora_.prepare(plants, scene.ecology);
     stats.flora_patches = flora_.patches();
     // Temporary constant tangential wind until regional weather is available.
     const dvec3 axis = std::abs(ground_up.y) < .95 ? dvec3(0, 1, 0) : dvec3(1, 0, 0);

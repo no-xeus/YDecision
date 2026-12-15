@@ -1,3 +1,4 @@
+#include "terrain.h"
 #include "ecology.h"
 #include <chrono>
 #include <sstream>
@@ -39,4 +40,24 @@ int main() {
         std::istringstream in(bad);
         check(!resumed.load(in) && snapshot(resumed)==data);
     }
+    for (int i=0; i<14; ++i) {
+        const auto c = Ecology::community(terrain::pack_surface({Biome(i),Biome(i),0},.6));
+        check(std::abs(glm::dot(c.soft+c.hard,glm::vec4(1))-1)<1e-5);
+        check(c.grass >= 0 && c.trees >= 0 && c.shrubs >= 0);
+        if (i==0 || i==2 || i==11 || i==13) check(!c.grass && !c.trees && !c.shrubs);
+    }
+    const auto edge = Ecology::community(terrain::pack_surface({Biome::Forest,Biome::Grassland,.5},.6));
+    check(std::abs(edge.trees-.45)<1e-5 && edge.grass > .6);
+    check(Ecology::productivity({0,0,0,10,0})>1 && Ecology::productivity({0,0,0,10,200})<1);
+    auto tree = a.cell({1,0,0},false), grass = a.cell({1,0,0},true);
+    a.disturb(tree);
+    a.disturb(grass);
+    a.reclaim(grass,1000);
+    a.advance(50,1);
+    std::istringstream edited(snapshot(a));
+    check(resumed.load(edited));
+    auto edits = resumed.edits();
+    check(edits.size()==2 && edits[0].cell==tree && edits[0].growth==0 && edits[1].growth==.5);
+    resumed.advance(50,0);
+    check(resumed.edits().size()==1 && resumed.edits()[0].cell==tree);
 }

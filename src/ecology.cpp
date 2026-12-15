@@ -85,13 +85,16 @@ size_t Ecology::advance(uint64_t real_us, size_t budget) {
 void Ecology::save(std::ostream& out) const {
     std::ostringstream data;
     data.imbue(std::locale::classic());
-    data << std::setprecision(17) << "YDREG 1 " << radius_ << ' ' << clock.elapsed_us << ' '
+    data << std::setprecision(17) << "YDREG 2 " << radius_ << ' ' << clock.elapsed_us << ' '
          << clock.acceleration << ' ' << nodes_.size() << '\n';
     for (auto& [k,n] : nodes_) {
         auto& s = n.soil;
         data << k[0] << ' ' << k[1] << ' ' << k[2] << ' ' << n.hour << ' ' << s.water_mm << ' '
              << s.rain_mm_h << ' ' << s.evaporation_mm_h << ' ' << s.nutrient_g_m2 << ' ' << s.toxin_mg_m2 << '\n';
     }
+    data << changes_.size() << '\n';
+    for (auto& [k,c] : changes_)
+        data << k[0] << ' ' << k[1] << ' ' << k[2] << ' ' << c.start << ' ' << c.duration << '\n';
     out << data.str();
 }
 
@@ -102,7 +105,7 @@ bool Ecology::load(std::istream& in) {
     double radius;
     size_t count;
     if (!(in >> tag >> version >> radius >> next.clock.elapsed_us >> next.clock.acceleration >> count)
-        || tag != "YDREG" || version != 1 || radius != radius_ || count > 6*256*256+2) return false;
+        || tag != "YDREG" || (version != 1 && version != 2) || radius != radius_ || count > 6*256*256+2) return false;
     for (size_t i = 0; i < count; ++i) {
         Key k;
         Node n;
@@ -112,8 +115,66 @@ bool Ecology::load(std::istream& in) {
             || !valid(k,s) || n.hour > next.clock.elapsed_us/hour_us || !next.nodes_.emplace(k,n).second) return false;
         next.pending_.insert({n.hour,k});
     }
+    if (version == 2) {
+        if (!(in >> count)) return false;
+        for (size_t i = 0; i < count; ++i) {
+            Cell k;
+            Change c;
+            if (!(in >> k[0] >> k[1] >> k[2] >> c.start >> c.duration)
+                || k[0] >= 12 || c.start > next.clock.elapsed_us
+                || !next.changes_.emplace(k,c).second) return false;
+        }
+    }
     in >> std::ws;
     if (!in.eof()) return false;
     *this = std::move(next);
     return true;
+}
+
+#include "terrain.h"
+#include "../shaders/flora_hash.h"
+namespace {
+using glm::vec4;
+#include "../shaders/community.h"
+}
+
+Ecology::Community Ecology::community(uint32_t s) {
+    static_assert(int(Biome::Count) == 14);
+    unsigned a = std::min(s & 15u,13u), b = std::min((s >> 4) & 15u,13u);
+    float t = float(s >> 8 & 15u)/30;
+    auto soft = glm::mix(BIOME_SOFT[a],BIOME_SOFT[b],t);
+    auto hard = glm::mix(BIOME_HARD[a],BIOME_HARD[b],t);
+    return {soft,hard,soft.x + .3*soft.y + .35*hard.y,
+            glm::mix(BIOME_TREES[a],BIOME_TREES[b],t),glm::mix(BIOME_SHRUBS[a],BIOME_SHRUBS[b],t)};
+}
+
+double Ecology::productivity(Soil s) {
+    // Supplements to baseline rainfall and fertility. Pollution remains independent.
+    return (1 + .4*s.water_mm/(20+s.water_mm) + .6*s.nutrient_g_m2/(10+s.nutrient_g_m2))
+           / (1 + s.toxin_mg_m2/50);
+}
+
+Ecology::Cell Ecology::cell(glm::dvec3 d, bool grass) const {
+    const int shift = std::max(0, int(std::round(std::log2(radius_/PlanetProfile::legacy_radius))));
+    const auto k = terrain::under(0,d,int(grass ? FLORA_GRASS_LEVEL : FLORA_TREE_LEVEL)+shift);
+    return {2u*k.face+grass,k.x,k.y};
+}
+
+void Ecology::disturb(Cell c) {
+    changes_[c] = {clock.elapsed_us,0};
+}
+
+void Ecology::reclaim(Cell c, uint64_t duration_us) {
+    if (!duration_us) throw std::invalid_argument("missing recruitment duration");
+    if (auto i = changes_.find(c); i != changes_.end()) i->second = {clock.elapsed_us,duration_us};
+}
+
+std::vector<Ecology::Edit> Ecology::edits() const {
+    std::vector<Edit> result;
+    for (auto& [k,c] : changes_) {
+        const double age = double(clock.elapsed_us-c.start);
+        if (!c.duration || age < c.duration)
+            result.push_back({k, c.duration ? float(glm::smoothstep(0.,double(c.duration),age)) : 0.f});
+    }
+    return result;
 }

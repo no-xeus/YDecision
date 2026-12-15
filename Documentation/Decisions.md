@@ -32,3 +32,5 @@
 |IMPLEMENTED|P1 · Opt-in radius profile and CPU astronomical clock|See CodebaseAudit.md for validation limits.|
 
 |IMPLEMENTED|P2 · Sparse regional soil archive|See CodebaseAudit.md for validation limits.|
+
+|IMPLEMENTED|P3 · Shared biome tables, soil response and local vegetation edits|See CodebaseAudit.md for validation limits.|

@@ -46,6 +46,21 @@ void put(uint kind, Plant p) {
     else atomicMin(f.draws[kind].y, FLORA_CAP[kind]);
 }
 
+// Exact lexicographic CPU cell order. A hash collision cannot remove a neighbour.
+float growth(FloraBlock f, uvec3 key) {
+    uint lo = 0, hi = f.edits;
+    while (lo < hi) {
+        uint mid = lo + (hi-lo)/2u;
+        FloraEdit edit = f.changes.e[mid];
+        uvec3 k = edit.cell;
+        if (all(equal(k,key))) return edit.growth;
+        if (k.x < key.x || (k.x == key.x && (k.y < key.y || (k.y == key.y && k.z < key.z))))
+            lo = mid + 1u;
+        else hi = mid;
+    }
+    return 1;
+}
+
 void main() {
     FloraBlock f = pc.frame.flora;
     if (gl_WorkGroupID.x >= f.count) return;
@@ -61,6 +76,8 @@ void main() {
     for (uint c = gl_LocalInvocationID.x; c < side * side; c += 64u) {
         uint cx = c % side, cy = c / side;
         uint gx = (fp.x << shift) + cx, gy = (fp.y << shift) + cy;
+        float maturity = growth(f, uvec3(2u*face + (grass ? 1u : 0u),gx,gy));
+        if (maturity <= 0) continue;
         uint h = flora_hash(face, gx, gy, grass ? 1u : 0u), h2 = flora_next(h);
         // Somewhere in the cell, then on the patch's squares.
         vec2 g = (vec2(cx, cy) + vec2(h & 0xffffu, h >> 16) / 65536.0) / float(side) * N;
@@ -100,11 +117,11 @@ void main() {
             if (away > GRASS_FAR) continue;
             float cover_ = (ws.x + ws.y * .3 + wh.y * .35) * smoothstep(.55, .8, flat_);
             cover_ *= .55 + .45 * clumps(face, float(gx) / 9, float(gy) / 9);
-            if (r1 > cover_ * 1.15) continue;
+            if (r1 > cover_ * 1.15 * fp.productivity) continue;
             Plant p;
             p.pos = at;
             float dry = clamp(1 - extra.x * 1.3 + (biome == 7u ? .45 : 0), 0, 1);   // savanna stands tall and pale
-            p.size = (0.32 + 0.45 * extra.x + (biome == 7u ? .45 : 0) - 0.2 * ws.y) * (0.75 + 0.5 * r2);
+            p.size = maturity * (0.32 + 0.45 * extra.x + (biome == 7u ? .45 : 0) - 0.2 * ws.y) * (0.75 + 0.5 * r2);
             p.up = normalize(mix(up, n, .35));
             p.seed = h2;
             float fade = smoothstep(GRASS_FAR - 14, GRASS_FAR, away);
@@ -114,11 +131,10 @@ void main() {
         } else {
             if (away > TREES_FAR) continue;
             float trees = extra.y * (.35 + .9 * clumps(face, float(gx) / 11, float(gy) / 11));
-            const float SHRUBS[14] = float[14](0, .05, 0, .12, .05, .04, .07, .16, .006, .035, .03, 0, .1, 0);
-            float shrubs = SHRUBS[min(biome, 13u)] * (.5 + clumps(face, float(gx) / 5, float(gy) / 5));
+            float shrubs = BIOME_SHRUBS[min(biome, 13u)] * (.5 + clumps(face, float(gx) / 5, float(gy) / 5));
             float steep = 1 - smoothstep(.78, .93, flat_);
-            trees *= 1 - steep;
-            shrubs *= 1 - .7 * steep;
+            trees *= (1 - steep) * fp.productivity;
+            shrubs *= (1 - .7 * steep) * fp.productivity;
             uint kind;   // 0 broadleaf, 1 conifer, 2 flat-topped, 3 shrub
             float tall;
             if (r1 < trees) {
@@ -132,7 +148,7 @@ void main() {
             } else continue;
             Plant p;
             p.pos = at - up * .15;   // the trunk goes into the ground a little
-            p.size = tall;
+            p.size = tall * maturity;
             p.up = up;
             p.seed = h2;
             float fade = smoothstep(TREES_FAR - 220, TREES_FAR, away);

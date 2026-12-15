@@ -708,6 +708,23 @@ static void shots(const Options& o, const World& world) {
     }
     if (!o.studio) for (size_t i = 8; i < spots.size(); ++i)
         all.push_back({spots[i].name, {spots[i].cam, {}, nullptr}});
+    Ecology cleared(world.bodies.front().radius), recruiting = cleared;
+    if (!o.studio && spots.size() >= 14) {
+        const auto& cam = spots[8].cam;
+        const auto local = cam.pos - world.bodies.front().pos;
+        const auto up = glm::normalize(local), right = glm::normalize(glm::cross(cam.forward(),up));
+        for (int x = -24; x <= 24; ++x)
+            for (int y = -8; y <= 40; ++y)
+                cleared.disturb(cleared.cell(local + right*double(x) + cam.forward()*double(y),false));
+        recruiting = cleared;
+        for (auto e : cleared.edits()) recruiting.reclaim(e.cell,WorldClock::rotation_us);
+        recruiting.advance(WorldClock::rotation_us/2,1);
+        for (auto* state : {&cleared,&recruiting}) {
+            Scene view{cam};
+            view.ecology = state;
+            all.push_back({state == &cleared ? "ecology clearing" : "ecology recruitment",view});
+        }
+    }
     for (const Shot& p : all) {
         r.exposure = p.scene.studio.isolated() ? o.power : 1;
         ++n;
@@ -953,6 +970,24 @@ static void play(const Options& o, const World& world) {
     Residents residents(world, spots, folder ? folder : "");
     Menu menu(world, std::string(folder ? folder : "") + "places.txt");
     const std::string person_file = std::string(folder ? folder : "") + "person.txt";
+    Ecology ecology(world.bodies.front().radius);
+    const std::string regional = folder ? std::string(folder) + "ecology.txt" : "";
+    bool writable = !regional.empty();
+    if (writable && std::filesystem::exists(regional)) {
+        std::ifstream input(regional);
+        writable = input && ecology.load(input);
+        if (!writable) fprintf(stderr, "Preserving unreadable archive %s\n", regional.c_str());
+    }
+    auto save_ecology = [&] {
+        if (!writable || ecology.empty()) return;
+        const auto temp = regional + ".tmp";
+        std::ofstream out(temp);
+        ecology.save(out);
+        out.close();
+        std::error_code ec;
+        if (out) std::filesystem::rename(temp,regional,ec);
+        if (!out || ec) fprintf(stderr,"Cannot save %s\n",regional.c_str());
+    };
     SDL_free(folder);
     if (std::ifstream f{person_file}; f) figure.look = Look::read({std::istreambuf_iterator<char>(f), {}}, figure.look);
     Look kept = figure.look, previous = kept;
@@ -1114,7 +1149,9 @@ static void play(const Options& o, const World& world) {
 
         static const bool none[SDL_SCANCODE_COUNT] = {};
         const bool* k = menu.open ? none : SDL_GetKeyboardState(nullptr);
+        const uint64_t before_us = uint64_t(time * 1e6);
         time += dt;
+        ecology.advance(uint64_t(time * 1e6) - before_us, 128);
         kick *= std::exp(-dt * 9);
         auto axis = [&](SDL_Scancode plus, SDL_Scancode minus) { return double(k[plus]) - double(k[minus]); };
         in.move = {axis(SDL_SCANCODE_D, SDL_SCANCODE_A), axis(SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL), axis(SDL_SCANCODE_S, SDL_SCANCODE_W)};
@@ -1193,6 +1230,19 @@ static void play(const Options& o, const World& world) {
             ImGui::Text("ground %.2f ms, flora compute %.2f ms, flora draw %.2f ms (%zu patches)", gpu.pass_ms[0], gpu.pass_ms[1], gpu.pass_ms[2], r.stats.flora_patches);
             const auto [used, budget] = gpu.budget();
             if (budget) ImGui::Text("device memory %.0f / %.0f MiB", double(used) / 1048576, double(budget) / 1048576);
+            if (writable && b.kind == Kind::Planet && sim.present() && me.on_ground && !me.aboard &&
+                ImGui::CollapsingHeader("Ecology trials")) {
+                const auto local = me.feet - b.pos;
+                const auto tree = ecology.cell(local,false), grass = ecology.cell(local,true);
+                ImGui::Text("Soil productivity %.2f", Ecology::productivity(ecology.sample(local)));
+                if (ImGui::Button("Cut tree cell")) { ecology.disturb(tree); save_ecology(); }
+                if (ImGui::Button("Trample grass cell")) { ecology.disturb(grass); save_ecology(); }
+                if (ImGui::Button("Reclaim cells (one trial rotation)")) {
+                    ecology.reclaim(tree,WorldClock::rotation_us);
+                    ecology.reclaim(grass,WorldClock::rotation_us);
+                    save_ecology();
+                }
+            }
             ImGui::SliderFloat("exposure", &r.exposure, 0.1f, 10, "%.1f", ImGuiSliderFlags_Logarithmic);
             if (ImGui::CollapsingHeader("Camera color")) {
                 ImGui::SliderFloat("grade strength", &r.grade.strength, 0, 1, "%.2f");
@@ -1316,8 +1366,9 @@ static void play(const Options& o, const World& world) {
         ImGui::Render();
         auto visible = sim.things();
         if (site) visible.insert(visible.end(), site->parts.begin(), site->parts.end());
-        if (!r.draw({view, std::move(visible), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra, body, actors, site}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
+        if (!r.draw({view, std::move(visible), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra, body, actors, site, {}, ecology.empty() ? nullptr : &ecology}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
+    save_ecology();
     if (figure.look != kept && !figure.look.save(person_file))
         fprintf(stderr, "Cannot save appearance to %s\n", person_file.c_str());
     vkDeviceWaitIdle(gpu.device);

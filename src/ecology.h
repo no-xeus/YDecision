@@ -16,6 +16,24 @@ public:
         bool operator==(const Soil&) const = default;
     };
     explicit Ecology(double radius);
+    // Provisional response scales, independent of the immutable classifier.
+    struct Community {
+        glm::vec4 soft, hard;
+        double grass, trees, shrubs;
+    };
+    static Community community(uint32_t surface);
+    static double productivity(Soil s);
+    // Exact lattice address, never the lossy 32-bit random seed.
+    using Cell = std::array<uint32_t,3>; // face * 2 + layer, x, y
+    struct Edit {
+        Cell cell;
+        float growth;
+    };
+    Cell cell(glm::dvec3 d, bool grass) const;
+    void disturb(Cell cell);
+    void reclaim(Cell cell, uint64_t duration_us);
+    std::vector<Edit> edits() const;
+    bool empty() const { return nodes_.empty() && changes_.empty(); }
     static Key nearest(glm::dvec3 direction);
     Soil sample(glm::dvec3 direction) const;
     void set(Key k, Soil soil);
@@ -27,6 +45,8 @@ public:
 private:
     struct Node { Soil soil; uint64_t hour; };
     double radius_;
+    struct Change { uint64_t start, duration; };
+    std::map<Cell,Change> changes_;
     std::map<Key, Node> nodes_;
     std::set<std::pair<uint64_t,Key>> pending_;
 };

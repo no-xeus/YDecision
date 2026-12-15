@@ -21,6 +21,7 @@ struct Scene {
     std::vector<const Pose*> residents;
     const Site* site = nullptr;
     Studio studio{};
+    const Ecology* ecology = nullptr;
 };
 
 class Renderer {
