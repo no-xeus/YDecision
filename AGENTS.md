@@ -10,3 +10,7 @@ Read Documentation/Decisions.md, Architecture.md and DevelopmentRoadmap.md in Do
 - For spacecraft read Spacecraft/CODEX.md and Documentation/Spacecraft.md. Preserve travel away from the helm, deck movement, sleep, repairs and passenger interactions. Distinguish creator-confirmed behavior from checkout evidence. Keep instruments truthful, both camera views consistent and reference artwork local.
 
 Keep character refinements in models/fit.py separate from the authored body.mesh. Recheck shared player and resident looks, both cameras, shadows and [pose diagnostics](Documentation/Clothing.md) after fit changes.
+
+## World ecology / Codex handoff
+
+For first-world terrain, biome, flora, climate or ecosystem tasks, read [Documentation/CodexWorldHandoff.md](Documentation/CodexWorldHandoff.md) before editing. It contains the immediate work queue, accepted design constraints, validation gates and token-efficient workflow. Do not restart the architecture discussion or repeat completed audits.
