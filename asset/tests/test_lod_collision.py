@@ -64,7 +64,7 @@ class Collision(unittest.TestCase):
         self.assertGreaterEqual(len(hulls), 2)
         tot = sum(collision.volume(h) for h in hulls)
         one = collision.volume(collision.hull(R['P']))
-        self.assertLess(tot, one * 0.6)                          # far tighter than one hull
+        self.assertLess(tot, one * 0.75)                         # tighter than one hull
         self.assertGreater(collision.coverage(hulls, R['P'], 0.03), 0.97)
 
 

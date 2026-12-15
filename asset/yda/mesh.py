@@ -26,7 +26,7 @@ class Mesh:
         self.T = np.asarray(T, np.int64).reshape(-1, 3)
         F = len(self.T)
         self.mat = np.broadcast_to(np.asarray(mat, np.int32), (F,)).copy()
-        self.uv = None if uv is None else np.asarray(uv, float).reshape(F, 3, 2).copy()
+        self.uv = None if uv is None else np.asarray(uv, float).reshape(F, 3, -1).copy()   # (F, 3, 2), or (F, 3, 4): uv0 and uv1
         self.chart = np.broadcast_to(np.asarray(chart, np.int32), (F,)).copy()
         self.smooth = np.broadcast_to(np.asarray(smooth, float), (F,)).copy()
 

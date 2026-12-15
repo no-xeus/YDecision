@@ -119,6 +119,12 @@ foreach(t world sim ship grip figure site)
   add_test(NAME ${t} COMMAND ${t}_test)
 endforeach()
 
+# Asset authoring tools and the .yda reader (asset/, Documentation/AssetAuthoring.md). Not linked into the game yet.
+option(YD_ASSET_TOOLS "Build the .yda reader and test the asset authoring tools" ON)
+if(YD_ASSET_TOOLS)
+  add_subdirectory(asset)
+endif()
+
 # Optional offline garment diagnostics. Blender is not required for gameplay.
 find_program(YD_BLENDER blender)
 if(YD_BLENDER AND Python3_Interpreter_FOUND AND numpy_status EQUAL 0 AND YD_FIT_WARDROBE)

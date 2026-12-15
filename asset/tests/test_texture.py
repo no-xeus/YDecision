@@ -45,7 +45,7 @@ class Texture(unittest.TestCase):
         maps = bake.surface_maps(R, size)
         self.assertGreater(maps['mask'].mean(), 0.4)
         c = bake.curvature(maps, 1 / d)
-        self.assertGreater(c[maps['mask']].max(), 0.3)          # the round edges are convex
+        self.assertGreater(c[maps["mask"]].max(), 0.2)          # the 3 cm round edges are convex
         self.assertLess(np.median(np.abs(c[maps['mask']])), 0.1)  # the sides are flat
         ao = bake.texture_ao(R, maps, size)
         self.assertGreater(np.median(ao[maps['mask']]), 0.8)    # a lone box is mostly open

@@ -2,7 +2,7 @@
 
 surface_maps(R, size) -> dict: fid (S, S) triangle or -1, mask, P world position, N shading normal, T tangent, B bitangent,
                          uv (S, S, 2) texel centres
-curvature(maps, texel_m, blur=2) -> (S, S) about -1 (concave) .. +1 (convex): turn of the normal per metre, scaled
+curvature(maps, texel_m, blur=2, radius=0.01) -> (S, S) -1 (concave) .. +1 (convex): tanh(curvature * radius)
 Voxels(R, res=96): solid voxel model of the mesh (surface plus filled inside)
   .ao(points, normals, reach, rays=32) -> (n,) 1 open .. 0 enclosed
 texture_ao(R, maps, size, reach) -> (S, S) ambient occlusion at a quarter of the resolution, filled and upsampled
@@ -33,7 +33,7 @@ def surface_maps(R, size):
     return dict(fid=fid, mask=mask, P=interp(R['P']), N=N, T=T, B=B, uv=uv)
 
 
-def curvature(maps, texel_m, blur=2):
+def curvature(maps, texel_m, blur=2, radius=0.01):
     P, N, mask = maps['P'], maps['N'], maps['mask']
     acc = np.zeros(mask.shape); cnt = np.zeros(mask.shape)
     for axis in (0, 1):
@@ -45,7 +45,7 @@ def curvature(maps, texel_m, blur=2):
         k = np.where(near, (dN * dP).sum(-1) / np.maximum(dist * dist, 1e-12), 0)
         acc += k; cnt += near
     c = np.where(cnt > 0, acc / np.maximum(cnt, 1), 0)
-    c = np.tanh(c * texel_m * 8)
+    c = np.tanh(c * radius)     # curvature 1/radius gives 0.76: rounded edges of a few cm and less, not broad curves
     c = dilate(c, cnt > 0, 4)
     for _ in range(blur):
         c = (c + np.roll(c, 1, 0) + np.roll(c, -1, 0) + np.roll(c, 1, 1) + np.roll(c, -1, 1)) / 5

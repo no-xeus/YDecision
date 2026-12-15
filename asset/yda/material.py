@@ -8,13 +8,14 @@ and may add `height` (metres, + is out). Every layer takes amount (0..1), seed, 
   grime      dirt in occluded places         to, power, scale
   dust       on surfaces facing up           to, scale, facing (0..1)
   edge_wear  paint worn off convex edges     to, width (higher: wider), scale
-  rust       spots from cavities, with drips to, scale, coverage, drips (metres)
+  rust       spots from cavities, with drips to, scale, coverage (fraction rusted), drips (metres)
   scratches  thin straight lines             to, density, length (metres), width (metres)
   moss       on top, in cracks               to, facing, scale
   stripes    painted bands                   to, direction [x,y,z], width (metres)
   height     relief only                     kind fbm|ridged|cells|grooves, scale, amp (metres), direction (grooves)
 The calibrated presets below keep albedo in the range real materials have: dielectrics 0.02-0.8 linear, metals >= 0.45.
 """
+from statistics import NormalDist
 import numpy as np
 from . import noise
 
@@ -55,8 +56,8 @@ def resolve(spec):
 
 class Ctx:
     """What the synthesis knows at each texel: P, N (world), ao, curv; period tiles noise along x (trim sheets)."""
-    def __init__(self, P, N, ao, curv, period=None):
-        self.P, self.N, self.ao, self.curv, self.period = P, N, ao, curv, period
+    def __init__(self, P, N, ao, curv, period=None, texel=0.002):
+        self.P, self.N, self.ao, self.curv, self.period, self.texel = P, N, ao, curv, period, texel
 
     def noise(self, fn, scale, seed, P=None, **k):
         P = self.P if P is None else P
@@ -86,14 +87,15 @@ def _layer(ctx, L, n):
     elif kind == 'dust':
         m = smooth(1 - float(L.get('facing', 0.4)), 1.0, ctx.N[:, 1]) * smooth(-0.3, 0.4, ctx.noise(noise.fbm, s, seed))
     elif kind == 'edge_wear':
-        w = float(L.get('width', 1.0))
+        w = float(L.get('width', 2.0))
         nz = ctx.noise(noise.fbm, s, seed, octaves=6)
-        m = smooth(0.45, 0.62, ctx.curv * w + nz * 0.35 + 0.25)
+        m = smooth(0.45, 0.62, ctx.curv * w + nz * 0.3 + 0.12)
         h = -m * 0.00015
     elif kind == 'rust':
-        cov = float(L.get('coverage', 0.5))
-        spots = lambda P: smooth(0.55, 0.7, ctx.noise(noise.fbm, s, seed, P=P, octaves=6) * 0.5 + 0.5
-                                 + (1 - ctx.ao) * 0.8 + np.clip(ctx.curv, 0, 1) * 0.3 - (1 - cov) * 0.6)
+        cov = float(np.clip(L.get('coverage', 0.15), 0.001, 0.999))
+        t = 0.157 * NormalDist().inv_cdf(1 - cov)   # fbm (6 octaves) is near normal, sd 0.157: coverage = rusted fraction of open surface
+        spots = lambda P: smooth(t - 0.04, t + 0.04, ctx.noise(noise.fbm, s, seed, P=P, octaves=6)
+                                 + (1 - ctx.ao) * 0.8 + np.clip(ctx.curv, 0, 1) * 0.25)
         m = spots(ctx.P)
         drips = float(L.get('drips', 0.0))
         if drips > 0:
@@ -108,12 +110,15 @@ def _layer(ctx, L, n):
         m = np.zeros(n)
         rng = np.random.default_rng(seed)
         length, width = float(L.get('length', 0.08)), float(L.get('width', 0.0006))
+        fade = min(1.0, width / (1.5 * ctx.texel))     # a line thinner than a texel is drawn wider and fainter, never as speckle
+        width = max(width, 1.5 * ctx.texel)
         for _ in range(int(L.get('density', 6))):
             d = rng.normal(size=3); d /= np.linalg.norm(d)
             along = ctx.P @ d
             q = (ctx.P - np.outer(along, d)) / (width * 40) + np.outer(along / length, d)
             line = 1 - np.abs(noise.perlin(q, seed=int(rng.integers(1 << 30))))
             m = np.maximum(m, smooth(0.975, 0.995, line) * smooth(0.1, 0.5, ctx.noise(noise.fbm, length, seed + 9, octaves=3)))
+        m *= fade
         h = -m * 0.0001
     elif kind == 'moss':
         f = float(L.get('facing', 0.5))

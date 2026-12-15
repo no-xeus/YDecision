@@ -1,0 +1,101 @@
+"""yd-asset command line. Output is short and stable so a person or a language model can act on it.
+
+  yd-asset build RECIPE.json [-o DIR] [--texture-max N] [--png] [--no-preview] [--no-blender] [--json]
+  yd-asset validate FILE.yda [--json]       re-run the checks on a built asset
+  yd-asset info FILE.yda [--json]           header, chunks, groups, LODs and metadata
+  yd-asset preview FILE.yda [-o OUT.png]    contact sheet
+  yd-asset ops [--json]                     shapes, operations, material layers, presets, classes and their parameters
+Exit status: 0 pass or warn, 1 fail, 2 bad input.
+"""
+import argparse, inspect, json, os, sys
+
+
+def _summary(rep):
+    lines = ['%s: %s (%d pass, %d warn, %d fail)' % (rep['asset'], rep['status'].upper(), rep['counts']['pass'], rep['counts']['warn'], rep['counts']['fail'])]
+    if 'file' in rep: lines.append('  %s  %.1f MiB  %.1f s' % (rep['file'], rep['bytes'] / 2 ** 20, rep['total_seconds']))
+    lines.append('  LOD faces %s, texture %d px, density median %.0f px/m (target %d)' % (rep['lods'], rep['texture'], rep['density']['median'], rep['density']['target']))
+    for c in rep['checks']:
+        if c['status'] != 'pass':
+            lines.append('  %-4s %-14s %s (value %s, limit %s)' % (c['status'], c['code'], c.get('msg', ''), c.get('value'), c.get('limit')))
+    return '\n'.join(lines)
+
+
+def _ops():
+    from . import build, material, spec
+    def sig(f):
+        out = {}
+        for n, p in inspect.signature(f).parameters.items():
+            if n == 'm': continue
+            out[n] = None if p.default is inspect.Parameter.empty else p.default
+        return out
+    return dict(
+        shapes={k: sig(f) for k, f in build.SHAPES.items()},
+        ops={k: sig(f) for k, f in build.OPS.items()},
+        uv=['auto', 'box', 'cluster', 'cylinder', 'planar'],
+        layers=list(material.LAYERS), presets={k: v for k, v in material.PRESETS.items()},
+        classes=spec.CLASSES, part_keys=sorted(spec.RESERVED),
+        collision=['parts', 'box', 'hull', 'decompose', 'mesh', 'none'])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog='yd-asset', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    b = sub.add_parser('build'); b.add_argument('recipe'); b.add_argument('-o', '--out', default='build/assets')
+    b.add_argument('--texture-max', type=int); b.add_argument('--png', action='store_true')
+    b.add_argument('--no-preview', action='store_true'); b.add_argument('--no-blender', action='store_true')
+    b.add_argument('--json', action='store_true'); b.add_argument('-q', '--quiet', action='store_true')
+    for name in ('validate', 'info'):
+        s = sub.add_parser(name); s.add_argument('file', nargs='+'); s.add_argument('--json', action='store_true')
+    p = sub.add_parser('preview'); p.add_argument('file'); p.add_argument('-o', '--out')
+    o = sub.add_parser('ops'); o.add_argument('--json', action='store_true')
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == 'build':
+            from . import build, blender
+            recipe = json.load(open(a.recipe))
+            bl = None if a.no_blender else blender.find()
+            log = (lambda *x: None) if a.quiet or a.json else (lambda *x: print(*x, file=sys.stderr))
+            rep = build.build(recipe, a.out, a.texture_max, preview=not a.no_preview, pngs=a.png, blender=bl, log=log)
+            print(json.dumps(rep, indent=1) if a.json else _summary(rep))
+            return 1 if rep['status'] == 'fail' else 0
+        if a.cmd == 'validate':
+            from . import validate
+            reps = [validate.check(f) for f in a.file]
+            print(json.dumps(reps if len(reps) > 1 else reps[0], indent=1) if a.json else '\n'.join(_summary(r) for r in reps))
+            return 1 if any(r['status'] == 'fail' for r in reps) else 0
+        if a.cmd == 'info':
+            from . import export
+            out = []
+            for f in a.file:
+                x = export.read(f)
+                out.append(dict(file=f, bytes=x['size'], header=x['header'], groups=x['meta'].get('groups'),
+                                lods=x['meta']['lods'], texture=x['meta']['texture'], collision=x['meta']['collision'],
+                                chunks=[{k: c[k] for k in ('type', 'group', 'index', 'level', 'size', 'offset')} for c in x['chunks']]))
+            if a.json: print(json.dumps(out if len(out) > 1 else out[0], indent=1))
+            else:
+                for i in out:
+                    print('%s  %d bytes, %d LODs, %d groups' % (i['file'], i['bytes'], i['header']['lods'], i['header']['groups']))
+                    for g, s in enumerate(i['groups']): print('  group %d: %8d bytes at %d' % (g, s['size'], s['offset']))
+                    for k, l in enumerate(i['lods']): print('  LOD%d %6d faces  error %.4f m  from %.1f m' % (k, l['faces'], l['error_m'], l['distance_m']))
+            return 0
+        if a.cmd == 'preview':
+            from . import preview
+            out = a.out or os.path.splitext(a.file)[0] + '.preview.png'
+            print(preview.contact_sheet(a.file, out)); return 0
+        if a.cmd == 'ops':
+            d = _ops()
+            if a.json: print(json.dumps(d, indent=1))
+            else:
+                for k in ('shapes', 'ops'):
+                    print(k + ':')
+                    for n, s in d[k].items(): print('  %-12s %s' % (n, ', '.join('%s=%s' % kv for kv in s.items())))
+                print('uv: ' + ', '.join(d['uv'])); print('layers: ' + ', '.join(d['layers']))
+                print('presets: ' + ', '.join(d['presets'])); print('classes: ' + ', '.join('%s %s' % kv for kv in d['classes'].items()))
+                print('collision: ' + ', '.join(d['collision'])); print('part keys: ' + ', '.join(d['part_keys']))
+            return 0
+    except (ValueError, KeyError, FileNotFoundError, json.JSONDecodeError) as e:
+        print('error: %s' % e, file=sys.stderr); return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

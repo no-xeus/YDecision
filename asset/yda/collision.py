@@ -109,7 +109,15 @@ def hull(P, max_points=48):
         d = np.linalg.norm(pts - pts[keep[0]], axis=1)
         while len(keep) < max_points:
             k = int(np.argmax(d)); keep.append(k); d = np.minimum(d, np.linalg.norm(pts - pts[k], axis=1))
+        full = pts
         pts, tris = convex_hull(pts[keep])
+        # Fewer points cut corners off; grow the hull about its middle until every original point is inside again.
+        c = pts.mean(0)
+        n = np.cross(pts[tris[:, 1]] - pts[tris[:, 0]], pts[tris[:, 2]] - pts[tris[:, 0]])
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+        reach = ((pts[tris[:, 0]] - c) * n).sum(1)
+        s = max(1.0, float((((full - c) @ n.T) / reach[None]).max()))
+        pts = c + (pts - c) * s
     return dict(type='hull', points=pts.tolist(), tris=tris.tolist())
 
 

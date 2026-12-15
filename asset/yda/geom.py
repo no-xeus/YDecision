@@ -4,7 +4,8 @@ Lengths are in metres, angles in degrees, y is up. Shapes sit centred on the ori
   box(size, div=1)                              plain box
   rounded_box(size, radius, seg=4, div=1)       box with exactly round edges and corners: the cheap, clean bevel
   cylinder(radius, height, seg=24, caps=True)   standing on y = 0
-  lathe(profile, seg=24, start=0, sweep=360)    profile: [(radius, y), ...] turned about y; radius 0 closes it
+  lathe(profile, seg=24, start=0, sweep=360, step=None)  profile [(radius, y)] turned about y; radius 0 closes it;
+                                                step: longest profile segment (rows for dents and LODs)
   loft(sections, caps=True, closed=True)        sections: list of equal-length point rings
   sweep(path, profile, closed=True, scale=None, up=(0,1,0))   2D profile [(x, y)] carried along a 3D path
   tube(path, radius, seg=12)                    round sweep, for pipes, handles and cables
@@ -115,8 +116,19 @@ def rounded_box(size, radius=0.0, seg=4, div=1):
 def box(size, div=1): return rounded_box(size, 0.0, div=div)
 
 
-def lathe(profile, seg=24, start=0.0, sweep=360.0, smooth=35.0):
+def resample(points, step):
+    """Insert points so no segment is longer than step."""
+    p = np.asarray(points, float)
+    out = [p[0]]
+    for a, b in zip(p[:-1], p[1:]):
+        k = max(int(np.ceil(np.linalg.norm(b - a) / step)), 1)
+        out += [a + (b - a) * (i / k) for i in range(1, k + 1)]
+    return np.array(out)
+
+
+def lathe(profile, seg=24, start=0.0, sweep=360.0, smooth=35.0, step=None):
     prof = np.asarray(profile, float)
+    if step: prof = resample(prof, step)
     full = abs(sweep - 360.0) < 1e-9
     ang = np.radians(start + np.linspace(0, sweep, seg + (0 if full else 1), endpoint=not full))
     G = np.stack([prof[:, 0:1] * np.cos(ang)[None], np.repeat(prof[:, 1:2], len(ang), 1), -prof[:, 0:1] * np.sin(ang)[None]], -1)

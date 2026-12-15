@@ -1,0 +1,38 @@
+{
+  "id": "drum_fuel",
+  "class": "prop",
+  "description": "A 200-litre steel fuel drum, years in the rain: dented, chipped to bare steel on the hoops and rims, rust weeping from the lid seams.",
+  "provenance": {"source": "procedural", "author": "yd-asset benchmark", "licence": "project"},
+  "materials": {
+    "paint": {"preset": "painted_steel_blue", "variation": 0.1, "layers": [
+      {"type": "tint", "to": {"albedo": [0.04, 0.075, 0.15], "rough": 0.6, "metal": 0}, "scale": 0.4, "amount": 0.6},
+      {"type": "edge_wear", "to": "bare_steel", "width": 1.6, "scale": 0.05, "seed": 2},
+      {"type": "rust", "to": "rust", "coverage": 0.1, "drips": 0.22, "scale": 0.12, "seed": 3},
+      {"type": "scratches", "to": "bare_steel", "density": 8, "length": 0.12, "seed": 4, "amount": 0.8},
+      {"type": "grime", "to": "dirt", "power": 0.8, "scale": 0.2, "amount": 0.9},
+      {"type": "dust", "to": "dust", "facing": 0.35, "scale": 0.15, "amount": 0.4},
+      {"type": "height", "kind": "fbm", "scale": 0.02, "amp": 0.00008}
+    ]},
+    "steel": {"preset": "galvanized", "layers": [
+      {"type": "rust", "to": "rust_dark", "coverage": 0.3, "scale": 0.03},
+      {"type": "grime", "to": "dirt", "amount": 0.8}
+    ]}
+  },
+  "parts": [
+    {"name": "shell", "shape": "lathe", "material": "paint", "seg": 64, "step": 0.03,
+     "profile": [[0, 0.012], [0.27, 0.012], [0.284, 0.0], [0.2925, 0.006], [0.2925, 0.022], [0.287, 0.032],
+                 [0.287, 0.283], [0.2965, 0.292], [0.2965, 0.306], [0.287, 0.315],
+                 [0.287, 0.565], [0.2965, 0.574], [0.2965, 0.588], [0.287, 0.597],
+                 [0.287, 0.848], [0.2925, 0.858], [0.2925, 0.876], [0.284, 0.882], [0.27, 0.868], [0, 0.868]],
+     "ops": [{"op": "dent", "center": [0.29, 0.44, 0.06], "radius": 0.13, "depth": 0.018},
+             {"op": "dent", "center": [-0.21, 0.72, -0.2], "radius": 0.09, "depth": 0.01},
+             {"op": "dent", "center": [0.1, 0.88, 0.25], "radius": 0.08, "depth": 0.008}]},
+    {"name": "bung_large", "shape": "lathe", "material": "steel", "seg": 24,
+     "profile": [[0.036, 0], [0.036, 0.006], [0.03, 0.01], [0.03, 0.016], [0, 0.016]], "at": [0.17, 0.866, 0.0]},
+    {"name": "bung_small", "shape": "lathe", "material": "steel", "seg": 20,
+     "profile": [[0.024, 0], [0.024, 0.005], [0.02, 0.008], [0.02, 0.013], [0, 0.013]], "at": [-0.19, 0.866, 0.06]}
+  ],
+  "lod": {"ratios": [1, 0.5, 0.25, 0.1]},
+  "collision": {"mode": "hull", "max_points": 32},
+  "sockets": [{"name": "top", "at": [0, 0.882, 0], "dir": [0, 1, 0]}]
+}
