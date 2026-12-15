@@ -4,6 +4,7 @@
 #include <cmath>
 #include <istream>
 #include <ostream>
+#include <stdexcept>
 using glm::dvec3;
 using std::max;
 using std::min;
@@ -21,6 +22,8 @@ int Weather::id(dvec3 d) const {
   return index[(p.x * L + p.y) * L + p.z];
 }
 Weather::Weather(const Body &b) : body(b) {
+  if (!b.rivers)
+    throw std::invalid_argument("weather requires planetary drainage");
   double sum = 0;
   for (int x = -N; x <= N; x++)
     for (int y = -N; y <= N; y++)
@@ -67,21 +70,40 @@ Weather::Weather(const Body &b) : body(b) {
         }
     }
   }
+  // Aggregate fine reaches into a directed network. Only cross into
+  // downstream regions with shorter paths, avoiding coarse routing cycles.
+  std::vector<int> length(grid.size());
+  for (size_t i = 0; i < grid.size(); ++i)
+    for (int c = r.cell(grid[i].d); r.down[c] >= 0; c = r.down[c])
+      ++length[i];
+  for (size_t i = 0; i < grid.size(); ++i) {
+    auto &g = grid[i];
+    for (int c = r.cell(g.d); r.down[c] >= 0; c = r.down[c]) {
+      int j = id(r.centre(r.down[c]));
+      if (length[j] < length[i] && (grid[j].sea || length[j] > 0)) {
+        g.outlet = j;
+        break;
+      }
+    }
+  }
+  // Spin up the initial fields without advancing the player's clock.
+  for (int h = -19; h <= 0; ++h)
+    integrate(h);
 }
-void Weather::step() {
-  ++hour;
+void Weather::step() { integrate(++hour); }
+void Weather::integrate(int64_t at) {
   auto next = cells;
-  double season = sin(tau * hour / (20 * profile.year_days));
-  double angle = tau * (hour % 20) / 20;
-  dvec3 sun =
-      glm::normalize(dvec3(cos(angle), tan(profile.tilt * season), sin(angle)));
+  double season = sin(tau * at / (20 * profile.year_days));
+  double angle = tau * (at % 20) / 20;
+  dvec3 sun = glm::normalize(
+      dvec3(-cos(angle), tan(profile.tilt * season), -sin(angle)));
   for (size_t i = 0; i < grid.size(); i++) {
     auto &g = grid[i];
     auto &a = cells[i];
     auto &s = next[i];
     double front =
-        sin(.108 * hour + glm::dot(g.d, dvec3(7, 3, 5)) + profile.seed) +
-        .7 * cos(.049 * hour - 9 * g.d.z + 4 * g.d.y);
+        sin(.108 * at + glm::dot(g.d, dvec3(7, 3, 5)) + profile.seed) +
+        .7 * cos(.049 * at - 9 * g.d.z + 4 * g.d.y);
     double solar = max(0., glm::dot(g.d, sun));
     // Suspended contaminants reduce shortwave heating.
     double heating = solar * (1 - .8 * a.cloud) / (1 + a.toxin * .002);
@@ -108,7 +130,10 @@ void Weather::step() {
       s.vapour -= a.vapour * f;
       next[j].vapour += a.vapour * f * ratio;
       if (g.sea && grid[j].sea) {
-        double m = a.toxin * f * .04;
+        auto current = s.wind * .025 + glm::cross(dvec3(0, 1, 0), g.d) * .23;
+        double drift = glm::dot(current, glm::normalize(grid[j].d - g.d));
+        double m =
+            a.toxin * (.0001 + min(.18, max(0., drift) * 3600 / sqrt(g.area)));
         s.toxin -= m;
         next[j].toxin += m * ratio;
       }
@@ -117,7 +142,7 @@ void Weather::step() {
     s.humidity = unit(a.vapour / capacity);
     s.cloud +=
         .19 *
-        (unit(.28 + s.humidity * .75 + .26 * front + .16 * g.moist) - a.cloud);
+        (unit(.39 + s.humidity * .68 + .23 * front + .16 * g.moist) - a.cloud);
     s.storm = unit((s.cloud - .76) * 4) * unit(front);
     s.rain = min(a.vapour * .2,
                  max(0., a.vapour - .74 * capacity) * (.07 + .38 * s.storm) +
@@ -146,10 +171,16 @@ void Weather::step() {
     double wash = a.toxin * out / (20 + a.channel);
     s.toxin -= wash;
     auto j = g.outlet;
-    next[j].ocean += out * g.area / grid[j].area;
+    (grid[j].sea ? next[j].ocean : next[j].channel) +=
+        out * g.area / grid[j].area;
     next[j].toxin += wash * g.area / grid[j].area;
   }
   cells.swap(next);
+  refresh();
+}
+void Weather::refresh() {
+  for (size_t i = 0; i < index.size(); ++i)
+    coverage[i] = float(cells[index[i]].cloud);
 }
 Weather::State Weather::sample(dvec3 d) const {
   auto p = cube(d), b = glm::floor(p), f = p - b;
@@ -187,7 +218,7 @@ Weather::State Weather::sample(dvec3 d) const {
   s.wind = tangent(s.wind, glm::normalize(d));
   return s;
 }
-double Weather::stage(double q) { return min(5., .16 * sqrt(q)); }
+double Weather::stage(double q) { return min(5., .16 * sqrt(max(0., q - .1))); }
 Weather::Water Weather::water(dvec3 d, double seconds) const {
   d = glm::normalize(d);
   auto s = sample(d);
@@ -260,8 +291,13 @@ bool Weather::load(std::istream &in) {
     if (!(in FIELDS(GET)) ||
         min({s.vapour, s.soil, s.aquifer, s.channel, s.snow, s.ocean, s.toxin,
              s.rain, s.cloud, s.storm, s.discharge}) < 0 ||
-        s.cloud > 1 || s.storm > 1)
+        s.cloud > 1 || s.storm > 1 || s.humidity < 0 || s.humidity > 1 ||
+        max({s.vapour, s.soil, s.aquifer, s.channel, s.snow, s.ocean, s.toxin,
+             s.rain, s.discharge}) > 1e18 ||
+        std::abs(s.anomaly) > 500 || std::abs(s.sst) > 500 ||
+        std::abs(s.pressure) > 5000 || glm::length(s.wind) > 500)
       return false;
   }
+  refresh();
   return true;
 }
