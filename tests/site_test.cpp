@@ -63,6 +63,7 @@ int main() {
         check((!actors.objective() && !loaded.objective()) ||
               (actors.objective() && loaded.objective() && std::string(loaded.objective()) == actors.objective()),
               "dispatch stage survives relaunch");
+        if (n == 6) check(actors.pumpDelivered() && loaded.pumpDelivered(), "pump outcome persists");
         if (n == 6) check(actors.objective() && std::string(actors.objective()).find("receipt") != std::string::npos, "grower signs receipt");
         sim.surroundings({}, {});
         check(sim.ray(middle - direction, middle + direction) == 1, "unload resident colliders");

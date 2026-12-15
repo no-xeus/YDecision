@@ -1068,6 +1068,7 @@ static void play(const Options& o, const World& world) {
         writable = input && ecology.load(input);
         if (!writable) fprintf(stderr, "Preserving unreadable archive %s\n", regional.c_str());
     }
+    ecology.civilisation.found(*ecology.weather,spots[6].cam.pos-world.bodies.front().pos);
     auto save_ecology = [&] {
         if (!writable || ecology.empty()) return;
         const auto temp = regional + ".tmp";
@@ -1078,6 +1079,11 @@ static void play(const Options& o, const World& world) {
         if (out) std::filesystem::rename(temp,regional,ec);
         if (!out || ec) fprintf(stderr,"Cannot save %s\n",regional.c_str());
     };
+    auto sync_dispatch = [&] {
+        if (residents.pumpDelivered() && ecology.civilisation.dispatch(true,ecology.clock.elapsed_us/3600000000ULL))
+            save_ecology();
+    };
+    sync_dispatch();
     SDL_free(folder);
     if (std::ifstream f{person_file}; f) figure.look = Look::read({std::istreambuf_iterator<char>(f), {}}, figure.look);
     Look kept = figure.look, previous = kept;
@@ -1150,6 +1156,7 @@ static void play(const Options& o, const World& world) {
                 if (e.key.scancode == SDL_SCANCODE_V && sim.present()) {
                     if (const auto* who = residents.facing(sim.person())) {
                         reply = who->role + "  /  " + residents.talk(*who);
+                        sync_dispatch();
                         reply_until = time + 6;
                     }
                     break;
@@ -1335,6 +1342,10 @@ static void play(const Options& o, const World& world) {
                         ecology.advance(0,128);
                     }
                 }
+                const auto& rail = ecology.civilisation.at(ecology.civilisation.rail());
+                ImGui::Text("Rail region %.0f housed / %.0f displaced", rail.people, rail.displaced);
+                if (rail.water > 0) ImGui::Text("Capacity %.0f | industry influence %.1f%%",rail.capacity,100*rail.influence);
+                ImGui::Text("Food %.1f t | industry %.1f t | civil works %.1f t",rail.food,rail.industry,rail.works);
                 auto climate = ecology.weather->sample(local);
                 ImGui::Text("Cloud %.0f%%  Precip %.2f mm/h  Wind %.1f m/s", climate.cloud*100, climate.rain, glm::length(climate.wind));
                 if (ImGui::Button("Release 1 tonne into watershed")) { ecology.weather->pollute(local,1000); save_ecology(); }

@@ -76,6 +76,7 @@ public:
 
 private:
   friend class Ecology;
+  friend class Civilisation;
   struct Habitat {
     std::array<Stock, size_t(Resource::Count)> stocks{};
     double cover = 0, depth = 0, quality = 1;

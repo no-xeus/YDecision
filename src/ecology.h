@@ -1,5 +1,5 @@
 #pragma once
-#include "weather.h"
+#include "civilisation.h"
 #include <optional>
 #include <array>
 #include <iosfwd>
@@ -44,6 +44,7 @@ public:
     size_t advance(uint64_t real_us, size_t budget);
     WorldClock clock;
     std::optional<Weather> weather;
+    Civilisation civilisation;
     void save(std::ostream& out) const;
     bool load(std::istream& in);
 private:
