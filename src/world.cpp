@@ -2,6 +2,8 @@
 #include "noise.h"
 #include "rivers.h"
 #include <algorithm>
+#include <numbers>
+#include <stdexcept>
 
 using glm::dvec3;
 
@@ -62,12 +64,33 @@ double Body::altitude(const dvec3& world) const {
     return r - radius - height(r > 0 ? d / r : dvec3(0, 1, 0));
 }
 
-World::World() {
+PlanetProfile PlanetProfile::trial(double circumference_m) {
+    if (!(circumference_m >= 30e6 && circumference_m <= 35e6))
+        throw std::invalid_argument("planet circumference outside design range");
+    return {.radius = circumference_m / (2 * std::numbers::pi)};
+}
+
+void WorldClock::advance(uint64_t real_us) {
+    if (acceleration && real_us > (UINT64_MAX - elapsed_us) / acceleration)
+        throw std::overflow_error("planetary clock overflow");
+    elapsed_us += real_us * acceleration;
+}
+
+dvec3 WorldClock::local_sun(dvec3 star, dvec3 axis) const {
+    if (!(glm::length(star) > 0 && glm::length(axis) > 0))
+        throw std::invalid_argument("missing astronomical direction");
+    const double a = -2 * std::numbers::pi * double(elapsed_us % rotation_us) / rotation_us;
+    axis = glm::normalize(axis);
+    star = glm::normalize(star);
+    return star * cos(a) + glm::cross(axis, star) * sin(a) + axis * glm::dot(axis, star) * (1 - cos(a));
+}
+
+World::World(PlanetProfile profile) {
     // A tenth of real distances and radii smaller still, so the sun keeps the size it has in our sky.
     const dvec3 planet(1.5e10, 0, 0);
     const dvec3 moon = planet + 4.0e7 * glm::normalize(dvec3(-0.55, 0.12, 0.8));
     sun_radius = 7.0e7;
-    bodies = {{"Planet", Kind::Planet, planet, 1.0e6, 9.81, {.density = 1.225, .cloudy = 0.45}, -4600, 9000, 0, nullptr},
+    bodies = {{"Planet", Kind::Planet, planet, profile.radius, profile.gravity, profile.atmosphere, -4600, 9000, 0, nullptr},
               {"Moon", Kind::Moon, moon, 2.5e5, 1.62, {}, -14000, 6000, 0, nullptr}};
     bodies[0].rivers = std::make_shared<Rivers>(bodies[0].radius);
 }

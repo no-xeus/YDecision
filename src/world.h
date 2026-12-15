@@ -41,10 +41,29 @@ struct Body {
     Biomes biomes(const glm::dvec3& dir) const;
 };
 
+// The default catalogue retains the original geography and bookmark coordinates.
+struct PlanetProfile {
+    static constexpr double legacy_radius = 1e6;
+    double radius = legacy_radius;
+    double gravity = 9.81;
+    Air atmosphere{.density = 1.225, .cloudy = .45};
+    static PlanetProfile trial(double circumference_m);
+};
+
+// Absolute planetary microseconds, independent of render cadence. The caller
+// supplies the spin axis and inertial star direction; no assumed tilt or year.
+struct WorldClock {
+    static constexpr uint64_t rotation_us = 72000ULL * 1000000;
+    uint64_t elapsed_us = 0;
+    uint32_t acceleration = 1;
+    void advance(uint64_t real_us);
+    glm::dvec3 local_sun(glm::dvec3 star, glm::dvec3 axis) const;
+};
+
 struct World {
     std::vector<Body> bodies;
     double sun_radius;
-    World();
+    explicit World(PlanetProfile profile = {});
     // Newton's pull of all bodies at a place, m/s2. The sun's is left out: planet and moon do not fall around it here,
     // so with it everything would drift away from them.
     glm::dvec3 gravity(const glm::dvec3& world) const;

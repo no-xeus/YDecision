@@ -54,7 +54,7 @@ std::vector<Place> places(const World& w) {
     const dvec3 day = glm::normalize(sun + side * 0.9 + north * 0.35), late = glm::normalize(sun * 0.75 + side + north * 0.2);
     std::vector<Place> out;
     Camera c;
-    c.pos = p.pos + glm::normalize(sun + side * 0.9 + north * 0.3) * 3.2e6;
+    c.pos = p.pos + glm::normalize(sun + side * 0.9 + north * 0.3) * (3.2 * p.radius);
     c.look_along(p.pos - c.pos, north);
     out.push_back({"planet from space", c, false});
     out.push_back({"planet, 40 km up", before(p, peak(p, day, 0.3), 150e3, 40e3, 0.30), false});
@@ -75,6 +75,7 @@ std::vector<Place> places(const World& w) {
         out.push_back({distance < 0 ? "rail settlement" : "transit district",
                        camera_at(p, dir, 1.7, out[3].cam.forward(), 0.13), true});
     }
+    if (p.radius != PlanetProfile::legacy_radius) return out;
     // Fixed daylight samples on the legacy planet. Keep gameplay indices unchanged.
     auto review = [&](const char* name, dvec3 d) {
         out.push_back({name, camera_at(p, glm::normalize(d), 2.4, north, .17), false});

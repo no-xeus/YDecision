@@ -50,9 +50,9 @@ void main() {
     FloraBlock f = pc.frame.flora;
     if (gl_WorkGroupID.x >= f.count) return;
     FloraPatch fp = f.patches[gl_WorkGroupID.x];
-    uint face = fp.face_level & 255u, level = fp.face_level >> 8;
+    uint face = fp.face_level & 255u, level = (fp.face_level >> 8) & 255u;
     bool grass = gl_WorkGroupID.y == 1u;
-    uint cells = grass ? FLORA_GRASS_LEVEL : FLORA_TREE_LEVEL;
+    uint cells = (grass ? FLORA_GRASS_LEVEL : FLORA_TREE_LEVEL) + (fp.face_level >> 16);
     if (cells < level || cells - level > 7u) return;   // too coarse a patch, while finer ones load
     uint shift = cells - level, side = 1u << shift;
     float wide = 2 * length(pc.vertices.v[fp.first + uint(N)].pos - pc.vertices.v[fp.first].pos);   // two edges' worth

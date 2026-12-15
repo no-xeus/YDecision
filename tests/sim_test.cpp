@@ -42,6 +42,25 @@ static dvec3 flat(const Body& b, dvec3 around) {
 }
 
 int main() {
+    {
+        WorldClock clock{0, 10};
+        clock.advance(WorldClock::rotation_us / 20);
+        const dvec3 star(1,0,0), axis(0,1,0);
+        check(glm::length(clock.local_sun(star, axis) + star) < 1e-12, "half rotation", clock.elapsed_us);
+        clock.advance(WorldClock::rotation_us / 20);
+        check(clock.local_sun(star, axis) == star, "20 hour rotation", clock.elapsed_us);
+        World trial(PlanetProfile::trial(32500e3));
+        const auto& b = trial.bodies.front();
+        auto site = flat(b, {-1,.1,.4});
+        Sim s(trial);
+        s.enter(above(b, site, .5), axis);
+        run(s, 4);
+        const auto feet = s.person_now().feet;
+        check(s.person_now().on_ground && std::abs(b.altitude(feet)) < .1 && !s.stats.rescued,
+              "trial radius ground contact at 120 Hz", b.altitude(feet));
+        check(trial.nearest(feet).kind == Kind::Planet && std::abs(glm::length(trial.gravity(feet)) - b.pull) < .1,
+              "trial surface gravity", glm::length(trial.gravity(feet)));
+    }
     const World world;
     {
         printf("-- Air\n");

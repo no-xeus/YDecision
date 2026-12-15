@@ -43,3 +43,7 @@ Flora source/shader registration, renderer dispatch/draw, temporary wind and gro
 ## P0 · Flora validation and ecology shots
 
 src/{gpu,travel,main}.cpp, shaders/flora.*, tests/world_test.cpp. CTest 6/6, ocean 58.77 percent. Radeon RX 9070 XT RADV 1280×720, six inspected ecology views, synchronization validation zero errors. Settled samples ground 1.30–2.98 ms, compute 0.15–0.48 ms, draw 0.02–1.92 ms, 217–248 Flora patches, 1402/15253–15262 MiB. Counter contention removed and timestamp scopes corrected together. Sparse blades and visible leaf cards remain. Site clearance applies to active sites. Full numerical GPU relief parity and moving LOD checks remain open.
+
+## P1 · Opt-in radius profile and CPU astronomical clock
+
+src/world.*, travel.cpp, renderer.cpp, flora.comp and sim_test. CTest 6/6 including 32,500 km trial contact and gravity. Six legacy Radeon views, zero validation errors, 1402 MiB. Legacy static lighting retained pending coordinated shadow, sky and orbital frames. Trial geometry changes noise geography and drainage resolution. No save migration.

@@ -162,7 +162,7 @@ struct FloraPatch {
     vec3 centre;         // from the middle of the body
     float morph_to;
     uint first;          // its first vertex
-    uint face_level;     // face, level << 8
+    uint face_level;     // face, level << 8, lattice shift << 16
     uint x, y;           // its place in the quadtree
 };
 layout(buffer_reference, scalar) buffer FloraBlock {

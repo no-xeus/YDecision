@@ -365,12 +365,13 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         p.sun = vec3(glm::normalize(-b.pos));
         p.radius = float(b.radius);
         out[i] = p;
+        const uint32_t shift = uint32_t(std::max(0., std::round(std::log2(b.radius / PlanetProfile::legacy_radius))));
         if (!scene.studio.isolated() && overlay == 0 && b.kind == Kind::Planet &&
-            plants.size() < Flora::MOST && d.key.level <= FLORA_GRASS_LEVEL &&
-            d.key.level + 7 >= FLORA_TREE_LEVEL &&
+            plants.size() < Flora::MOST && d.key.level <= FLORA_GRASS_LEVEL + shift &&
+            d.key.level + 7 >= FLORA_TREE_LEVEL + shift &&
             glm::length(d.centre - (cam.pos - b.pos)) <= Flora::RANGE + 2 * to / terrain::DETAIL) {
             plants.push_back({p.offset, p.morph_from, p.centre, p.morph_to,
-                              d.slot * terrain::VERTS, uint32_t(d.key.face) | (uint32_t(d.key.level) << 8), d.key.x, d.key.y});
+                              d.slot * terrain::VERTS, uint32_t(d.key.face) | (uint32_t(d.key.level) << 8) | (shift << 16), d.key.x, d.key.y});
         }
     }
 

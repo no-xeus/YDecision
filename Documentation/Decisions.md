@@ -28,3 +28,5 @@
 |PROPOSED|Flora renderer integration on feature branch|Source integration only; requires clean build, CTest, Vulkan validation and visual/density measurements before acceptance.|
 
 |IMPLEMENTED|P0 · Flora validation and ecology shots|See CodebaseAudit.md for validation limits.|
+
+|IMPLEMENTED|P1 · Opt-in radius profile and CPU astronomical clock|See CodebaseAudit.md for validation limits.|
