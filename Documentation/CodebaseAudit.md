@@ -35,3 +35,7 @@ bindings 16–24, PortraitData in the push constants (240 bytes), `Look::scanned
 new studio views. Device features newly required: textureCompressionBC, samplerAnisotropy, fillModeNonSolid, shaderDemoteToHelperInvocation.
 CTest 6/6; `--studio --validate` and `--shots --size 800x800 --validate` without complaints. Risks: 81 MB more in the executable and
 ~100 MB VRAM always; a device without BC compression no longer starts. Details, costs and limits in [Portrait.md](Portrait.md).
+
+## World ecology feature branch
+
+Flora source/shader registration, renderer dispatch/draw, temporary wind and ground-contact bending, bounded indirect counters and F1 timings are wired in this branch. No build, CTest or Vulkan execution performed here; visual quality, GPU synchronization and performance remain unverified. Planetary scale and dynamic ecology remain proposals in WorldEngine.md.

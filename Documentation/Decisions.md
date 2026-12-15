@@ -23,3 +23,6 @@
 |IMPLEMENTED|Scanned benchmark head beside the generated ones, opt-in per Look (`portrait	scan`)|Old saves and all existing faces unchanged. Real person's likeness under CC BY 3.0: benchmark only. See Portrait.md.|
 |IMPLEMENTED|Compressed textures with mips, strand hair and four studio light rigs|BC7/BC5 and anisotropy now required of the device. Studio rig 0 is the old probe.|
 |PROPOSED|Own identities from FaceKit modes on the same textures, scanned or licensed assets for further characters, garments built as garments|Needs decisions on identity, likeness and budget before replacing generated residents.|
+
+|CONFIRMED|First planet: 30–35k km circumference, 20-hour rotation, extreme seasons, terraforming, finite resources, recoverable extinction and six-month post-conflict recovery|See WorldEngine.md for requirements and unresolved parameters.|
+|PROPOSED|Flora renderer integration on feature branch|Source integration only; requires clean build, CTest, Vulkan validation and visual/density measurements before acceptance.|

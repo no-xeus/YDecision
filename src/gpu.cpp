@@ -95,6 +95,7 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
     VkPhysicalDeviceFeatures2 f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f12};
     f.features.fillModeNonSolid = f.features.textureCompressionBC = f.features.samplerAnisotropy = VK_TRUE;
     f.features.shaderInt64 = f.features.shaderStorageImageExtendedFormats = VK_TRUE;
+    f.features.drawIndirectFirstInstance = VK_TRUE;  // Flora partitions the indirect instance buffer
     std::vector<const char*> wanted;
     if (window) wanted.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     {
@@ -264,10 +265,12 @@ VkCommandBuffer Gpu::begin() {
         uint64_t t[2 + 2 * PASSES];
         if (vkGetQueryPoolResults(device, f.times, 0, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
             gpu_ms = double(t[1] - t[0]) * tick_ns_ * 1e-6;
-        for (int i = 0; i < PASSES; ++i)
+        for (int i = 0; i < PASSES; ++i) {
+            pass_ms[i] = 0;
             if ((f.marked >> (2 * i) & 3) == 3 &&
                 vkGetQueryPoolResults(device, f.times, uint32_t(2 + 2 * i), 2, 16, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
                 pass_ms[i] = double(t[1] - t[0]) * tick_ns_ * 1e-6;
+        }
     }
     f.marked = 0;
     VK(vkResetCommandPool(device, f.pool, 0));

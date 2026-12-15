@@ -14,6 +14,12 @@ static const uint32_t TERRAIN_VERT[] =
 static const uint32_t TERRAIN_FRAG[] =
 #include "terrain.frag.inc"
     ;
+static const uint32_t FLORA_VERT[] =
+#include "flora.vert.inc"
+    ;
+static const uint32_t FLORA_FRAG[] =
+#include "flora.frag.inc"
+    ;
 static const uint32_t THING_VERT[] =
 #include "thing.vert.inc"
     ;
@@ -106,7 +112,7 @@ static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 &
 constexpr size_t THING_CAPACITY = Sim::MOST + 2048;  // site geometry, player, effects and held objects
 constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
 
-Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), stones_(gpu, world), hull_(gpu), suit_(gpu), portrait_(gpu) {
+Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), flora_(gpu, sky_.layout), stones_(gpu, world), hull_(gpu), suit_(gpu), portrait_(gpu) {
     sky_.show_ship(hull_.map.view);
     sky_.show_suit(suit_.map.view);
     sky_.show_portrait(0, portrait_.head_map.view);
@@ -123,6 +129,9 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
         things_[i] = gpu.make_buffer(sizeof(ThingData) * THING_CAPACITY, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
     }
 
+    flora_vert_ = gpu.shader(FLORA_VERT);
+    flora_frag_ = gpu.shader(FLORA_FRAG);
+    flora_pipe_ = pipeline(flora_vert_, flora_frag_, HDR, true, VK_COMPARE_OP_GREATER, true, Over::None, 0, true);
     terrain_vert_ = gpu.shader(TERRAIN_VERT);
     terrain_frag_ = gpu.shader(TERRAIN_FRAG);
     full_vert_ = gpu.shader(FULL_VERT);
@@ -159,8 +168,8 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
 
 Renderer::~Renderer() {
     vkDeviceWaitIdle(gpu_.device);
-    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire}) vkDestroyPipeline(gpu_.device, p, nullptr);
-    for (VkShaderModule m : {terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_, full_vert_, stone_vert_, stone_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
+    for (VkPipeline p : {flora_pipe_, terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkShaderModule m : {flora_vert_, flora_frag_, terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_, full_vert_, stone_vert_, stone_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
     for (Image* i : {&color_, &resolved_, &depth_, &seen_depth_}) gpu_.drop(*i);
     for (Buffer& b : staging_) gpu_.drop(b);
     for (Buffer& b : patches_) gpu_.drop(b);
@@ -306,9 +315,16 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
             memcpy(static_cast<char*>(staging_[f].mapped) + i * PATCH_BYTES, fresh[i].second.verts.data(), PATCH_BYTES);
             copies.push_back({i * PATCH_BYTES, fresh[i].first * PATCH_BYTES, PATCH_BYTES});
         }
+        VkMemoryBarrier2 prior{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr,
+            VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
+            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT};
+        VkDependencyInfo reuse{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        reuse.memoryBarrierCount = 1;
+        reuse.pMemoryBarriers = &prior;
+        vkCmdPipelineBarrier2(cmd, &reuse);
         vkCmdCopyBuffer(cmd, staging_[f].buffer, vertices_.buffer, uint32_t(copies.size()), copies.data());
         VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                            VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT};
+                            VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT};
         VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         d.memoryBarrierCount = 1;
         d.pMemoryBarriers = &mb;
@@ -332,6 +348,8 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     stats.patches = draws.size();
     stats.missing = streamer_.missing();
     stats.resident = streamer_.resident();
+    std::vector<Flora::Patch> plants;
+    plants.reserve(std::min(draws.size(), size_t(Flora::MOST)));
     Patch* out = static_cast<Patch*>(patches_[f].mapped);
     for (size_t i = 0; i < draws.size(); ++i) {
         const terrain::Draw& d = draws[i];
@@ -347,6 +365,13 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         p.sun = vec3(glm::normalize(-b.pos));
         p.radius = float(b.radius);
         out[i] = p;
+        if (!scene.studio.isolated() && overlay == 0 && b.kind == Kind::Planet &&
+            plants.size() < Flora::MOST && d.key.level <= FLORA_GRASS_LEVEL &&
+            d.key.level + 7 >= FLORA_TREE_LEVEL &&
+            glm::length(d.centre - (cam.pos - b.pos)) <= Flora::RANGE + 2 * to / terrain::DETAIL) {
+            plants.push_back({p.offset, p.morph_from, p.centre, p.morph_to,
+                              d.slot * terrain::VERTS, uint32_t(d.key.face) | (uint32_t(d.key.level) << 8), d.key.x, d.key.y});
+        }
     }
 
     // Depth runs from 1 at 10 cm to 0 at infinity, which keeps floats precise from a boot to a moon.
@@ -382,11 +407,20 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const double rise = glm::dot(ground_up, -cam.pos / sun);
     push.ground = vec4(vec3(ground_up), glm::smoothstep(edge - 0.02, edge + 0.03, rise));
     sky_.overlay = overlay;
+    sky_.flora = flora_.prepare(plants);
+    stats.flora_patches = flora_.patches();
+    // Temporary constant tangential wind until regional weather is available.
+    const dvec3 axis = std::abs(ground_up.y) < .95 ? dvec3(0, 1, 0) : dvec3(1, 0, 0);
+    sky_.wind = vec4(vec3(glm::normalize(glm::cross(axis, ground_up)) * 4.0), .35f);
+    sky_.pushers.fill(vec4(0));
+    if (scene.person && scene.person->on_ground && !scene.person->aboard)
+        sky_.pushers[0] = vec4(vec3(scene.person->feet - cam.pos), .65f);
     push.frame = sky_.start(cmd, cam, exposure, grade, scene.site, stones_.update(cam, scene.site));
     vkCmdPushConstants(cmd, sky_.layout, Sky::STAGES, 0, sizeof push, &push);
     sky_.bind(cmd);
     sky_.tables(cmd);
     sky_.relief(cmd);
+    flora_.make(cmd);
     hull_.shade(cmd, ship_near ? shade_pipe_ : VK_NULL_HANDLE);
     suit_.shade(cmd, suit_shade_pipe_, [&] { portrait_.shade_all(cmd, head_); });
     portrait_.shade(cmd, head_, suit_);
@@ -447,10 +481,16 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ship_pipe_);
             hull_.draw(cmd);
         }
+        if (sky_.flora) {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, flora_pipe_);
+            flora_.draw(cmd);
+        }
+        gpu_.mark(cmd, 0, false);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, terrain_pipe_);
         vkCmdBindIndexBuffer(cmd, index_.buffer, 0, VK_INDEX_TYPE_UINT16);
         for (uint32_t i = 0; i < draws.size(); ++i)
             vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i);
+        gpu_.mark(cmd, 0, true);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, stone_pipe_);
         stones_.draw(cmd);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sky_pipe_);

@@ -39,9 +39,16 @@ bool seen(vec3 at, float r) {
 
 void put(uint kind, Plant p) {
     FloraBlock f = pc.frame.flora;
-    uint i = atomicAdd(f.draws[kind].y, 1u);
-    if (i < FLORA_CAP[kind]) f.plants.p[FLORA_BASE[kind] + i] = p;
-    else atomicAdd(f.draws[kind].y, uint(-1));
+    // Saturating reservation: the indirect count never exceeds its buffer partition.
+    uint i = atomicAdd(f.draws[kind].y, 0u);
+    while (i < FLORA_CAP[kind]) {
+        uint previous = atomicCompSwap(f.draws[kind].y, i, i + 1u);
+        if (previous == i) {
+            f.plants.p[FLORA_BASE[kind] + i] = p;
+            return;
+        }
+        i = previous;
+    }
 }
 
 void main() {

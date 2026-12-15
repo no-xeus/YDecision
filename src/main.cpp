@@ -1184,6 +1184,9 @@ static void play(const Options& o, const World& world) {
             ImGui::Text("%zu things, %zu moving, physics %.2f ms a step", sim.stats.things, sim.stats.awake, sim.stats.ms);
             ImGui::Text("%.0f frames/s, card %.1f ms", 1 / smooth, gpu.gpu_ms);
             ImGui::Text("%zu patches, %zu awaited, %zu kept", r.stats.patches, r.stats.missing, r.stats.resident);
+            ImGui::Text("ground %.2f ms, flora compute %.2f ms, flora draw %.2f ms (%zu patches)", gpu.pass_ms[0], gpu.pass_ms[1], gpu.pass_ms[2], r.stats.flora_patches);
+            const auto [used, budget] = gpu.budget();
+            if (budget) ImGui::Text("device memory %.0f / %.0f MiB", double(used) / 1048576, double(budget) / 1048576);
             ImGui::SliderFloat("exposure", &r.exposure, 0.1f, 10, "%.1f", ImGuiSliderFlags_Logarithmic);
             if (ImGui::CollapsingHeader("Camera color")) {
                 ImGui::SliderFloat("grade strength", &r.grade.strength, 0, 1, "%.2f");
