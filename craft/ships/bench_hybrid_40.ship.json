@@ -172,6 +172,7 @@
   {"id": "gravity", "type": "test_gravity", "at": [0, -0.3, -3]},
   {"id": "o2_recycler", "type": "test_o2_recycler", "at": [-3.2, 2.8, 0.4], "compartment": "mess"},
   {"id": "nanotech", "type": "test_nanotech", "at": [1.6, 0, -5.4], "compartment": "engine_room"},
+  {"id": "attitude_wheels", "type": "test_reaction_wheel", "at": [-3, 4.4, 12], "params": {"torque_nm": 1500000.0}},
   {"id": "bunk_quarters_port", "type": "test_bunk", "at": [-2.9, 2.8, -9], "compartment": "quarters_port"},
   {"id": "bunk_quarters_starboard", "type": "test_bunk", "at": [2.9, 2.8, -9], "compartment": "quarters_starboard"},
   {"id": "wing_port", "type": "bench_wing", "at": [-10.5, 1.0, 2]},
@@ -238,6 +239,7 @@
   {"id": "bus_gravity", "network": "power", "from": "bus.out", "to": "gravity.power"},
   {"id": "bus_o2_recycler", "network": "power", "from": "bus.out", "to": "o2_recycler.power"},
   {"id": "bus_nanotech", "network": "power", "from": "bus.out", "to": "nanotech.power"},
+  {"id": "bus_attitude_wheels", "network": "power", "from": "bus.out", "to": "attitude_wheels.power"},
   {"id": "data_bus", "network": "data", "from": "flight_computer.data", "to": "bus.data"}
  ],
  "types": [

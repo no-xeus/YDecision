@@ -108,9 +108,9 @@ if(YD_FIT_WARDROBE)
   endif()
 endif()
 set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS BODY_MESH="${body_mesh}" OBJECT_DEPENDS "${body_mesh}")
-add_library(sim STATIC src/sim.cpp src/proxy.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp src/farm.cpp)
-target_compile_options(sim PRIVATE -Wall -Wextra)
-target_link_libraries(sim PUBLIC world yda PRIVATE Jolt)
+add_library(sim STATIC src/sim.cpp src/vessel.cpp src/proxy.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp src/farm.cpp)
+target_compile_options(sim PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_link_libraries(sim PUBLIC world yda craft_jolt PRIVATE Jolt)
 # An SDK ship's interior and exterior in Jolt (S9), beside the legacy craft.
 add_library(craft_jolt STATIC src/craft_jolt.cpp)
 target_compile_options(craft_jolt PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
@@ -224,6 +224,29 @@ target_compile_definitions(proxy_test PRIVATE YD_ASSETS="${CMAKE_BINARY_DIR}/ass
 # The .yda reader and streamer, which the game links, and the asset authoring tools' tests (asset/, Documentation/AssetAuthoring.md).
 option(YD_ASSET_TOOLS "Test the asset authoring tools" ON)
 add_subdirectory(asset)
+
+# Benchmark geometry for the four SDK test vessels in the game (tools/craft_assets.py): compiled, turned into yd-asset
+# recipes and built into build/assets/craft/<ship>/ with a dressing.json index. Benchmark boxes, not production art.
+set(YD_CRAFT_BENCH test_aircraft test_tug bench_hybrid_40 bench_capital_400)
+set(craft_dressings)
+foreach(f ${YD_CRAFT_BENCH})
+  list(APPEND craft_dressings "${CMAKE_BINARY_DIR}/assets/craft/${f}/dressing.json")
+endforeach()
+list(TRANSFORM YD_CRAFT_BENCH PREPEND "${CMAKE_SOURCE_DIR}/craft/ships/" OUTPUT_VARIABLE craft_bench_ships)
+list(TRANSFORM craft_bench_ships APPEND ".ship.json")
+add_custom_command(OUTPUT ${craft_dressings}
+  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/craft_assets.py" $<TARGET_FILE:yd-craft> "${CMAKE_SOURCE_DIR}/asset/yd-asset"
+          "${CMAKE_BINARY_DIR}/assets/craft" ${craft_bench_ships}
+  DEPENDS yd-craft ${craft_bench_ships} "${CMAKE_SOURCE_DIR}/craft/catalog/test_parts.json" "${CMAKE_SOURCE_DIR}/tools/craft_assets.py"
+          "${CMAKE_SOURCE_DIR}/asset/recipes/ships/test_tug_hull.json" ${YDA_SOURCES} VERBATIM)
+add_custom_target(craft_assets DEPENDS ${craft_dressings})
+
+# The SDK ship in the game's simulation (src/vessel.cpp through Sim), CPU only.
+add_executable(vessel_test tests/vessel_test.cpp)
+target_link_libraries(vessel_test PRIVATE sim)
+target_compile_options(vessel_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_definitions(vessel_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft" YD_BUILD="${CMAKE_BINARY_DIR}")
+add_test(NAME vessel COMMAND vessel_test)
 add_test(NAME proxy COMMAND proxy_test)
 set_tests_properties(proxy PROPERTIES FIXTURES_REQUIRED yda_fixture)
 

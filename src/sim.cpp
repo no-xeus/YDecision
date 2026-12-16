@@ -1,5 +1,6 @@
 #include "sim.h"
 #include "proxy_jolt.h"
+#include "vessel.h"
 #include "terrain.h"
 #include <Jolt/Jolt.h>
 
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <future>
 #include <stdexcept>
 #include <unordered_map>
@@ -189,6 +191,16 @@ struct Sim::Impl {
     };
     std::unique_ptr<Ship> ship;
 
+    // An SDK ship (src/vessel.h): its own motion in world coordinates, its exterior a kinematic body here, its rooms a
+    // Jolt space of their own (CraftBody) that the person moves into when aboard.
+    std::unique_ptr<Vessel> craft;
+    J::BodyID craft_ext;
+    bool in_craft = false;
+    Vessel::Seat craft_seat;
+
+    J::PhysicsSystem& pspace() { return in_craft ? craft->body().room() : space(aboard); }
+    const J::PhysicsSystem& pspace() const { return in_craft ? craft->body().room() : space(aboard); }
+
     Impl(const World& w, Stats& s) : world(w), stats(s), origin(w.bodies[0].pos) {
         physics.Init(4096, 0, 16384, 8192, layers, broad, pairs);
         physics.SetGravity(J::Vec3::sZero());   // ours differs from place to place
@@ -313,7 +325,7 @@ struct Sim::Impl {
             ship->old_pos += by;
         }
         part_with_far();
-        if (aboard) return;
+        if (aboard || in_craft) return;
         was.feet += by;
         is.feet += by;
         if (body) {
@@ -335,7 +347,7 @@ struct Sim::Impl {
             ship->vel += by;
             if (!ship->waits) bi.SetLinearVelocity(ship->body, jolt(ship->vel));
         }
-        if (body && !aboard) {
+        if (body && !aboard && !in_craft) {
             body->SetLinearVelocity(body->GetLinearVelocity() + jolt(by));
             was.vel += by;
             is.vel += by;
@@ -344,8 +356,9 @@ struct Sim::Impl {
     void choose_drift() {
         const bool with_ship = ship && (aboard || !body);
         if (!with_ship && !body) return;
-        const dvec3 p = origin + (with_ship ? ship->pos : ours(body->GetPosition()));
-        const dvec3 v = with_ship ? ship->vel : ours(body->GetLinearVelocity());
+        dvec3 p = origin + (with_ship ? ship->pos : ours(body->GetPosition()));
+        dvec3 v = with_ship ? ship->vel : ours(body->GetLinearVelocity());
+        if (in_craft) p = craft->frame().pos, v = craft->frame().vel - drift;
         const Body& b = world.nearest(p);
         const double high = glm::length(p - b.pos) - b.radius - b.high;
         const bool on = drift != dvec3(0);
@@ -419,7 +432,7 @@ struct Sim::Impl {
         s.mSupportingVolume = J::Plane(J::Vec3::sAxisY(), -float(WIDE));   // only what is under the round end carries
         s.mUp = jolt(up);
         body = nullptr;                        // out of the old space first
-        body = new J::CharacterVirtual(&s, place(feet), J::Quat::sIdentity(), 0, &space(aboard));
+        body = new J::CharacterVirtual(&s, place(feet), J::Quat::sIdentity(), 0, &pspace());
         body->SetLinearVelocity(jolt(vel));
     }
 
@@ -445,13 +458,13 @@ struct Sim::Impl {
     }
 
     void refresh() {
-        body->RefreshContacts(space(aboard).GetDefaultBroadPhaseLayerFilter(MOVING), space(aboard).GetDefaultLayerFilter(MOVING), {}, {}, temp);
+        body->RefreshContacts(pspace().GetDefaultBroadPhaseLayerFilter(MOVING), pspace().GetDefaultLayerFilter(MOVING), {}, {}, temp);
     }
 
     void step_person() {
         const double dt = STEP;
         dvec3 feet = ours(body->GetPosition()), vel = ours(body->GetLinearVelocity());
-        dvec3 g = aboard ? dvec3(0, -ship::ROOM_GRAVITY, 0) : world.gravity(origin + feet);
+        dvec3 g = in_craft ? craft->felt(feet + is.up * (TALL / 2)) : aboard ? dvec3(0, -ship::ROOM_GRAVITY, 0) : world.gravity(origin + feet);
         // Up is against gravity; far from everything it stays what it was.
         const dvec3 up = glm::length(g) > 1e-3 ? -glm::normalize(g) : is.up;
         ahead = glm::normalize(ahead - up * glm::dot(ahead, up));
@@ -491,7 +504,7 @@ struct Sim::Impl {
         }
         // On the ground weight only presses down on it; its pull along a slope is held by the feet.
         const dvec3 n = ours(body->GetGroundNormal());
-        if (!aboard && !stands) vel = brake(vel + drift, 0.45, PERSON_MASS, origin + feet) - drift;
+        if (!aboard && !in_craft && !stands) vel = brake(vel + drift, 0.45, PERSON_MASS, origin + feet) - drift;
         vel += (stands ? n * std::min(glm::dot(g, n), 0.0) : g) * dt;
         body->SetLinearVelocity(jolt(vel));
 
@@ -501,9 +514,9 @@ struct Sim::Impl {
         const bool leaps = stands && jump;
         jump = false;
         const dvec3 before = feet;
-        body->ExtendedUpdate(float(dt), jolt(g), s, space(aboard).GetDefaultBroadPhaseLayerFilter(MOVING), space(aboard).GetDefaultLayerFilter(MOVING), {}, {}, temp);
+        body->ExtendedUpdate(float(dt), jolt(g), s, pspace().GetDefaultBroadPhaseLayerFilter(MOVING), pspace().GetDefaultLayerFilter(MOVING), {}, {}, temp);
         if (stands && !leaps && body->GetGroundState() != J::CharacterBase::EGroundState::OnGround)
-            body->StickToFloor(jolt(up * -0.3), space(aboard).GetDefaultBroadPhaseLayerFilter(MOVING), space(aboard).GetDefaultLayerFilter(MOVING), {}, {}, temp);
+            body->StickToFloor(jolt(up * -0.3), pspace().GetDefaultBroadPhaseLayerFilter(MOVING), pspace().GetDefaultLayerFilter(MOVING), {}, {}, temp);
 
         feet = ours(body->GetPosition());
         // What stops the body also takes its speed: go on with what it really moved, never more than it wanted.
@@ -524,7 +537,7 @@ struct Sim::Impl {
 
         // Should the ground ever be missed, stand on it again.
         const Body& b = world.nearest(origin + feet);
-        const double alt = aboard ? 0 : b.altitude(origin + feet);
+        const double alt = aboard || in_craft ? 0 : b.altitude(origin + feet);
         if (alt < -1) {
             body->SetPosition(place(feet + up * (0.1 - alt)));
             body->SetLinearVelocity(J::Vec3::sZero());
@@ -535,6 +548,7 @@ struct Sim::Impl {
         was = is;
         is = look();
         const dvec3 mid = feet + is.up * (TALL / 2);
+        if (in_craft) return;   // in and out of an SDK ship only through its exterior openings (Sim::board_craft)
         if (ship && !aboard && in_room(mid, -0.3)) change_space(true);
         else if (aboard && !in_room(out_of(mid), 0.25)) change_space(false);
     }
@@ -549,7 +563,7 @@ struct Sim::Impl {
         p.rot = glm::normalize(glm::quat_cast(glm::dmat3(glm::cross(a, p.up), p.up, -a)) * glm::angleAxis(-down, dvec3(1, 0, 0)));
         p.rot = glm::normalize(lean * p.rot);
         p.eyes = p.feet + p.up * EYES + shift;
-        p.aboard = aboard;
+        p.aboard = aboard || in_craft;
         p.going = p.on_ground ? p.vel - ours(body->GetGroundVelocity()) : p.vel;
         p.wish = wished;
         p.grip = grip;
@@ -623,7 +637,7 @@ struct Sim::Impl {
     // Looks into both spaces, since a crate in the hold is only in one; the hull stands in the way in either.
     Target aim(const Grip& grip, dvec3* spot = nullptr) {
         Target t;
-        if (!body || seated) return t;
+        if (!body || seated || in_craft) return t;
         double nearest = grip.reach;
         for (bool in : {false, true}) {
             if (in && (!ship || ship->waits)) continue;
@@ -1061,6 +1075,29 @@ struct Sim::Impl {
         was = is = look();
     }
 
+    // ---- the SDK ship
+
+    void step_craft() {
+        craft->step(world, STEP);
+        if (in_craft) craft->body().step(STEP, [&](const dvec3& at) { return craft->felt(at); });
+        if (craft_ext.IsInvalid()) return;
+        // Where the hull will be after this step, counted from where the origin will be then.
+        const craft::ShipFrame f = craft->frame();
+        const dvec3 to = f.pos - (origin + drift * STEP);
+        auto& bi = physics.GetBodyInterface();
+        const dvec3 now = ours(bi.GetPosition(craft_ext));
+        if (glm::length(to - now) > 50 || glm::length(to) > AWAY) bi.SetPositionAndRotation(craft_ext, place(to), jolt(f.rot), J::EActivation::DontActivate);
+        else bi.MoveKinematic(craft_ext, place(to), jolt(f.rot), float(STEP));
+    }
+    void drop_craft() {   // the person is out of it already
+        if (!craft_ext.IsInvalid()) {
+            physics.GetBodyInterface().RemoveBody(craft_ext);
+            physics.GetBodyInterface().DestroyBody(craft_ext);
+            craft_ext = {};
+        }
+        craft.reset();
+    }
+
     // ---- all together
 
     void step() {
@@ -1075,7 +1112,9 @@ struct Sim::Impl {
         auto& bi = physics.GetBodyInterface();
         choose_drift();
         const bool with_ship = ship && (aboard || !body);
-        if (body || ship)
+        if (in_craft) {
+            if (const dvec3 p = craft->frame().pos - origin; glm::length(p) > FAR) follow(origin + p);
+        } else if (body || ship)
             if (const dvec3 p = with_ship ? ship->pos : ours(body->GetPosition()); glm::length(p) > FAR) follow(origin + p);
 
         const bool all = now % 60 == 0;   // sleeping things only keep their ground
@@ -1096,8 +1135,9 @@ struct Sim::Impl {
             if (lock.Succeeded()) lock.GetBody().AddForce(jolt(g * double(i.mass)));   // wakes nothing up
         }
         if (sails) step_ship();
+        if (craft) step_craft();
         if (body && !seated) {
-            if (!aboard) feel(origin + ours(body->GetPosition()), drift + ours(body->GetLinearVelocity()), TALL, 2);
+            if (!aboard && !in_craft) feel(origin + ours(body->GetPosition()), drift + ours(body->GetLinearVelocity()), TALL, 2);
             step_person();
         }
         step_hold();
@@ -1311,7 +1351,10 @@ Thing Sim::thing(uint32_t id) const {
 
 void Sim::enter(const dvec3& feet_world, const dvec3& forward, const dvec3& vel_world) {
     Impl& in = *in_;
-    if (in.seated) in.stand_up();
+    if (in.seated && !in.in_craft) in.stand_up();
+    in.seated = false;
+    if (in.craft) in.craft->piloted = false;
+    in.in_craft = false;
     in.hold.id = 0;
     in.body = nullptr;
     in.aboard = false;
@@ -1343,7 +1386,10 @@ void Sim::enter(const dvec3& feet_world, const dvec3& forward, const dvec3& vel_
 }
 
 void Sim::leave() {
-    if (in_->seated) in_->stand_up();
+    if (in_->seated && !in_->in_craft) in_->stand_up();
+    in_->seated = false;
+    if (in_->craft) in_->craft->piloted = false;
+    in_->in_craft = false;
     in_->hold.id = 0;
     in_->body = nullptr;
     in_->aboard = false;
@@ -1390,14 +1436,17 @@ static void take_seat(Person& p, const dvec3& look) {
 double Sim::ray(const dvec3& from, const dvec3& to) const {
     const Impl& in = *in_;
     dvec3 a = from, b = to;
-    if (in.aboard) {
+    if (in.in_craft) {
+        const craft::ShipFrame f = in.craft->frame_between(in.left / STEP);
+        a = f.to_local(a), b = f.to_local(b);
+    } else if (in.aboard) {
         const ShipState h = ship();
         a = glm::conjugate(h.rot) * (a - h.pos), b = glm::conjugate(h.rot) * (b - h.pos);
     } else {
         a -= in.base(), b -= in.base();
     }
     J::RayCastResult hit;
-    return in.space(in.aboard).GetNarrowPhaseQuery().CastRay(J::RRayCast(place(a), jolt(b - a)), hit, {}, Impl::NotPerson()) ? double(hit.mFraction) : 1;
+    return in.pspace().GetNarrowPhaseQuery().CastRay(J::RRayCast(place(a), jolt(b - a)), hit, {}, Impl::NotPerson()) ? double(hit.mFraction) : 1;
 }
 
 // Only with the place in the world is it known what air is there.
@@ -1406,8 +1455,33 @@ static Person breathes(const World& world, Person p) {
     return p;
 }
 
+// From an SDK ship's axes to the world's.
+static Person outside_craft(Person p, const craft::ShipFrame& f) {
+    const dvec3 spot = p.feet;
+    p.vel = f.velocity_at(spot, p.vel);
+    p.feet = f.to_world(p.feet);
+    p.up = f.dir_to_world(p.up);
+    p.eyes = f.to_world(p.eyes);
+    p.rot = f.rot * p.rot;
+    p.going = f.dir_to_world(p.going);
+    p.wish = f.dir_to_world(p.wish);
+    return p;
+}
+static void take_craft_seat(Person& p, const Vessel::Seat& s, const dvec3& look) {
+    p.seated = p.on_ground = true;
+    p.feet = s.feet;
+    p.vel = p.going = p.wish = dvec3(0);
+    p.eyes = s.eyes;
+    p.up = dvec3(0, 1, 0);
+    p.rot = glm::angleAxis(-look.x, dvec3(0, 1, 0)) * glm::angleAxis(-look.y, dvec3(1, 0, 0));
+}
+
 Person Sim::person_now() const {
     Person p = in_->is;
+    if (in_->in_craft) {
+        if (in_->seated) take_craft_seat(p, in_->craft_seat, in_->seat_look);
+        return breathes(in_->world, outside_craft(p, in_->craft->frame()));
+    }
     if (in_->seated) take_seat(p, in_->seat_look);
     if (in_->aboard) return breathes(in_->world, outside(p, ship_now()));
     p.vel += in_->drift;
@@ -1421,6 +1495,10 @@ Person Sim::person() const {
     const double t = in_->left / STEP;
     p.feet = glm::mix(in_->was.feet, in_->is.feet, t);
     p.eyes = p.feet + p.up * EYES + in_->shift;
+    if (in_->in_craft) {
+        if (in_->seated) take_craft_seat(p, in_->craft_seat, in_->seat_look);
+        return breathes(in_->world, outside_craft(p, in_->craft->frame_between(t)));
+    }
     if (in_->seated) take_seat(p, in_->seat_look);
     if (in_->aboard) return breathes(in_->world, outside(p, ship()));
     const dvec3 base = in_->base();
@@ -1470,6 +1548,100 @@ void Sim::board() {
     enter(h.pos + h.rot * dvec3(0, 0.05, -2.3), h.rot * dvec3(0, 0, -1));
     in_->sit();
 }
+void Sim::put_craft(std::unique_ptr<Vessel> v) {
+    Impl& in = *in_;
+    if (in.in_craft) {
+        const Person p = person_now();
+        enter(p.feet, p.rot * dvec3(0, 0, -1), p.vel);
+    }
+    in.drop_craft();
+    in.craft = std::move(v);
+    if (!in.craft) return;
+    if (const auto shape = in.craft->body().exterior()) {
+        const craft::ShipFrame f = in.craft->frame();
+        J::BodyCreationSettings b(shape, place(f.pos - in.origin), jolt(f.rot), J::EMotionType::Kinematic, MOVING);
+        in.craft_ext = in.physics.GetBodyInterface().CreateAndAddBody(b, J::EActivation::Activate);
+    }
+    in.feel(in.craft->frame().pos, dvec3(0), glm::length(in.craft->compiled().lod[0].bounds.size()) / 2, 1);
+}
+Vessel* Sim::craft() { return in_->craft.get(); }
+const Vessel* Sim::craft() const { return in_->craft.get(); }
+bool Sim::in_craft() const { return in_->in_craft; }
+
+void Sim::board_craft(int opening) {
+    Impl& in = *in_;
+    if (!in.craft || opening < 0 || size_t(opening) >= in.craft->def().openings.size()) return;
+    const glm::dvec3 at = in.craft->inside_of(opening);
+    const craft::ShipFrame f = in.craft->frame();
+    const Person was = present() ? person_now() : Person{};
+    if (in.seated && !in.in_craft) in.stand_up();
+    in.seated = false;
+    in.hold.id = 0;
+    in.body = nullptr;
+    in.aboard = false;
+    in.in_craft = true;
+    in.drift_with(dvec3(0));
+    in.follow(f.pos);
+    // Facing into the room, away from the opening.
+    dvec3 look = glm::conjugate(f.rot) * (was.rot * dvec3(0, 0, -1));
+    const dvec3 into_room = at - in.craft->def().openings[size_t(opening)].at;
+    if (glm::length(glm::dvec2(into_room.x, into_room.z)) > 1e-3) look = glm::normalize(dvec3(into_room.x, 0, into_room.z));
+    const dvec3 g = in.craft->felt(at + dvec3(0, 0.9, 0));
+    const dvec3 up = glm::length(g) > 1e-3 ? -glm::normalize(g) : dvec3(0, 1, 0);
+    in.ahead = glm::normalize(look - up * glm::dot(look, up));
+    in.down = 0;
+    in.lean = dquat(1, 0, 0, 0);
+    in.shift = dvec3(0);
+    in.walk = {};
+    in.make_person(at, up, dvec3(0));
+    in.refresh();
+    in.was = in.is = in.look();
+}
+
+void Sim::leave_craft(int opening) {
+    Impl& in = *in_;
+    if (!in.craft || !in.in_craft || opening < 0 || size_t(opening) >= in.craft->def().openings.size()) return;
+    const craft::ShipFrame f = in.craft->frame();
+    const dvec3 local = in.craft->outside_of(opening);
+    dvec3 feet = f.to_world(local);
+    const Body& b = in.world.nearest(feet);
+    const double alt = b.altitude(feet);
+    // Down to the ground when it is near (a step, a ladder); else out into space beside the hull.
+    if (alt > -0.5 && alt < 6) feet -= glm::normalize(feet - b.pos) * (alt - 0.05);
+    const dvec3 forward = f.dir_to_world(local - in.craft->def().openings[size_t(opening)].at);
+    enter(feet, glm::length(forward) > 1e-6 ? forward : f.dir_to_world(dvec3(0, 0, -1)), in.craft->landed() ? dvec3(0) : f.velocity_at(local));
+}
+
+void Sim::sit_craft(int component) {
+    Impl& in = *in_;
+    if (!in.craft || !in.in_craft || !in.body || component < 0 || size_t(component) >= in.craft->def().components.size()) return;
+    in.craft_seat = in.craft->seat(component);
+    in.seated = true;
+    in.hold.id = 0;
+    in.seat_look = dvec3(0);
+    in.craft->piloted = in.craft_seat.helm;
+    in.body->SetPosition(place(in.craft_seat.feet));
+    in.body->SetLinearVelocity(J::Vec3::sZero());
+    in.ahead = {0, 0, -1};
+    in.down = 0;
+    in.lean = dquat(1, 0, 0, 0);
+    in.shift = dvec3(0);
+    in.was = in.is = in.look();
+}
+
+glm::dvec3 Sim::craft_eyes() const {
+    if (!in_->in_craft) return dvec3(0);
+    Person p = in_->is;
+    if (in_->seated) take_craft_seat(p, in_->craft_seat, in_->seat_look);
+    return p.eyes;
+}
+glm::dvec3 Sim::craft_look() const {
+    if (!in_->in_craft) return dvec3(0, 0, -1);
+    Person p = in_->is;
+    if (in_->seated) take_craft_seat(p, in_->craft_seat, in_->seat_look);
+    return p.rot * dvec3(0, 0, -1);
+}
+
 std::optional<dvec3> Sim::take_crash() {
     auto hit = in_->crash;
     in_->crash.reset();
@@ -1545,12 +1717,22 @@ void Sim::toggle_door() {
 }
 void Sim::sit() { in_->sit(); }
 void Sim::stand_up() {
-    if (in_->seated) in_->stand_up();
+    Impl& in = *in_;
+    if (!in.seated) return;
+    if (!in.in_craft) return in.stand_up();
+    in.seated = false;
+    in.craft->piloted = false;
+    in.down = 0;
+    const dvec3 g = in.craft->felt(in.craft_seat.exit + dvec3(0, 0.9, 0));
+    const dvec3 up = glm::length(g) > 1e-3 ? -glm::normalize(g) : dvec3(0, 1, 0);
+    in.make_person(in.craft_seat.exit, up, dvec3(0));
+    in.refresh();
+    in.was = in.is = in.look();
 }
 
 Sim::Use Sim::in_reach() const {
     const Impl& in = *in_;
-    if (!in.body || !in.ship || in.seated) return Use::Nothing;
+    if (!in.body || !in.ship || in.seated || in.in_craft) return Use::Nothing;
     const dvec3 eyes = in.aboard ? in.is.eyes : in.into(in.is.eyes);
     const dvec3 look = (in.aboard ? dquat(1, 0, 0, 0) : glm::conjugate(in.ship->rot)) * in.is.rot * dvec3(0, 0, -1);
     Use best = Use::Nothing;

@@ -53,6 +53,7 @@ struct Controls {
     std::map<std::string, double> thruster;     // per component, overrides throttle
     double pitch = 0, roll = 0, yaw = 0, flap = 0;   // control surfaces, -1..1 (flight.h)
     bool gimbal_trim = true;                    // assist: gimballed engines aim their thrust through the centre of mass
+    dvec3 attitude{0};                          // reaction wheels: pitch (nose up), yaw (nose right), roll (right), -1..1
 };
 
 enum class Air { Ok, Vacuum, Hypoxic, Hyperoxic, Carbon_dioxide, Cold, Hot };

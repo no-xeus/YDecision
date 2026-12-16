@@ -2180,7 +2180,8 @@
   {"id": "engine_cool_pump_m3", "type": "test_coolant_pump", "at": [-7.0, 0, 184.0], "compartment": "engine_port"},
   {"id": "engine_radiator_m3", "type": "test_radiator", "at": [-42, 6, 137]},
   {"id": "jump_drive", "type": "test_jump_drive", "at": [0, 15, 150]},
-  {"id": "nanotech", "type": "test_nanotech", "at": [0, 15, 140]}
+  {"id": "nanotech", "type": "test_nanotech", "at": [0, 15, 140]},
+  {"id": "attitude_wheels", "type": "test_reaction_wheel", "at": [0, 15, 130], "params": {"torque_nm": 4000000000.0}}
  ],
  "connections": [
   {"id": "battery_bus", "network": "power", "from": "battery.io", "to": "main_bus.in"},
@@ -2287,6 +2288,7 @@
   {"id": "main_bus_flight_computer", "network": "power", "from": "main_bus.out", "to": "flight_computer.power"},
   {"id": "main_bus_jump_drive", "network": "power", "from": "main_bus.out", "to": "jump_drive.power"},
   {"id": "main_bus_nanotech", "network": "power", "from": "main_bus.out", "to": "nanotech.power"},
+  {"id": "main_bus_attitude_wheels", "network": "power", "from": "main_bus.out", "to": "attitude_wheels.power"},
   {"id": "data_bus", "network": "data", "from": "flight_computer.data", "to": "main_bus.data"}
  ]
 }

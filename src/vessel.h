@@ -1,0 +1,123 @@
+#pragma once
+// An SDK ship in the playable game (Spacecraft SDK S6b/S9, Documentation/SpacecraftSDK.md), beside the legacy craft in
+// sim.cpp and without changing it. A Vessel owns one ship's definition, compiled data, systems, flight, route, joints,
+// damage and its Jolt interior (CraftBody), and says which benchmark assets to draw. No Vulkan here: the game turns the
+// pieces into props for the asset stream.
+//
+// Motion is in world coordinates, double precision, integrated on the game's fixed step by craft::forces/integrate with
+// the world's gravity and air. The ground is the same terrain function pictures and physics use (Body::altitude): the
+// hull's lowest points press on it with a stiff spring and damper. Occupants keep ship-local places; what they feel is
+// craft::felt (gravity, the ship's acceleration and turn, and the artificial field of their room).
+//
+// Geometry is BENCHMARK GEOMETRY from tools/craft_assets.py (the "dressing"): room shells, plated exteriors, merged
+// stand-ins, component boxes and door leaves. It shows scale, layout and streaming; it is not production art.
+#include "craft/damage.h"
+#include "craft/flight.h"
+#include "craft/runtime.h"
+#include "craft_jolt.h"
+#include "world.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+struct VesselPiece {                // one asset instance to draw
+    std::string file;               // .yda, absolute path
+    uint32_t key = 0;               // stable for this piece while it exists (LOD fades)
+    glm::dvec3 pos{0};              // pivot, world
+    glm::dquat rot{1, 0, 0, 0};
+    float glow = 0;                 // > 0: inside, lit by the cabin lamps
+    bool required = false;          // visible and near: must be drawn (residency never drops it)
+};
+
+struct VesselFlame { glm::dvec3 pos{0}; glm::dquat rot{1, 0, 0, 0}; glm::vec3 half{0}; double burn = 0; };
+
+class Vessel {
+public:
+    // ship: craft/ships/<id>.ship.json; dressing: the folder tools/craft_assets.py wrote for it (build/assets/craft/<id>).
+    static std::unique_ptr<Vessel> open(const std::string& ship, const std::string& dressing, std::string& error);
+    ~Vessel();
+
+    const craft::Definition& def() const;
+    const craft::Compiled& compiled() const;
+    craft::Systems& systems();
+    const craft::Systems& systems() const;
+    CraftBody& body();
+
+    // Standing on the ground at `ground` (world), nose along `forward`; every switch as built, gravity generator off.
+    void set_down(const World& w, const glm::dvec3& ground, const glm::dvec3& forward);
+    // Free in space: in a circular orbit `height` above the nearest body's ground, gravity generator on.
+    void put_in_orbit(const World& w, const glm::dvec3& over, const glm::dvec3& forward, double height);
+    craft::ShipFrame frame() const;                 // after the last step
+    craft::ShipFrame frame_between(double t) const; // between the last two steps, 0..1
+
+    struct Helm {
+        double throttle = 0;                        // held, 0..1
+        glm::dvec3 stick{0};                        // pitch (nose up), yaw (nose right), roll (right), -1..1
+        double flap = 0;
+        bool assist = true;                         // rate damping through wheels and surfaces; gimbal trim
+    } helm;
+    bool piloted = false;                           // someone sits at the helm: the helm's inputs are heard
+
+    void step(const World& w, double dt);           // the game's fixed step
+    std::string take_arrival();                     // ARRIVED or DROPPED, once
+    glm::dvec3 felt(const glm::dvec3& local) const; // m/s2, ship axes, at a ship-local place
+    bool landed() const { return contacts_ > 2; }
+    bool parked() const { return parked_; }
+
+    // Truthful readings for the instruments, from the state and the last step.
+    struct Readings {
+        double speed = 0, vertical = 0, clearance = 0, airspeed = 0, aoa = 0, q = 0, mass = 0;
+        double thrust_n = 0, propellant_kg = 0, propellant_share = 0, generated_w = 0, demand_w = 0, battery_w = 0;
+        double felt_g = 0;                          // at the helm, in g
+        std::string body, envelope;                 // nearest body; envelope alerts, comma separated
+        std::vector<craft::Alert> alerts;
+        std::optional<craft::RouteView> route;
+        bool gravity = false, wheels = false, surfaces = false;
+    };
+    Readings readings(const World& w) const;
+
+    // Jumps: to `target` (world). "" or the library's refusal code.
+    std::string jump(const glm::dvec3& target);
+
+    // What a person at `eye` looking along `look` (both ship axes) can use.
+    struct Use {
+        enum Kind { None, Seat, Bed, Opening, Exit, Part, Region } kind = None;
+        int index = -1;                             // component, opening or damage region
+        std::string hint;                           // what E (and R) would do, for the screen
+    };
+    Use reach(const glm::dvec3& eye, const glm::dvec3& look, bool outside = false) const;
+    // E on it: open or shut, switch on or off. Returns what happened, for the screen.
+    std::string use(const Use& u);
+    // R on it: replace a worn or failed part, patch a breach, reconnect what burst. Work takes its time: the ship's time
+    // goes on by that much (`worked_s`), as sleep does.
+    std::string repair(const Use& u, double& worked_s);
+    // A test hit at a ship-local point (K): kinetic energy into the region there.
+    std::string hit(const glm::dvec3& at, double energy_j);
+    // Sleep up to `seconds`: refused while flying by hand. Stops early at an arrival. Returns the seconds slept.
+    double sleep(const World& w, double seconds, std::string& why);
+
+    // Seats and beds: where a person sits (feet, eyes, ship axes) and where they stand up.
+    struct Seat { glm::dvec3 feet{0}, eyes{0}, exit{0}; bool helm = false; };
+    Seat seat(int component) const;
+    // Through an exterior opening: a place just inside (ship axes), and one just outside (ship axes, at floor height).
+    glm::dvec3 inside_of(int opening) const;
+    glm::dvec3 outside_of(int opening) const;
+    int nearest_exterior(const glm::dvec3& local, double reach) const;   // open or not; -1 none
+
+    // This frame's pieces from the camera's eye (world). `set_cap` is the stream's texture-set cap.
+    std::vector<VesselPiece> pieces(const glm::dvec3& eye, double fov_y, double screen_h) const;
+    std::vector<VesselFlame> flames() const;
+    struct DrawStats { size_t pieces = 0, required = 0, rooms = 0, proxies = 0, sets = 0; bool exterior = false; std::string eye_room; };
+    mutable DrawStats drawn;
+
+    std::string save() const;                       // ydship-state/1
+    bool restore(const std::string& text, std::string& why);
+    double step_ms = 0;                             // the last step, CPU
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_;
+    int contacts_ = 0;
+    bool parked_ = false;
+};

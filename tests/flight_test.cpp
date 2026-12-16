@@ -262,6 +262,28 @@ int main() {
         }
         check(arrivals == 1, "cruise arrival once, within the arrival radius", arrivals);
     }
+
+    std::printf("-- Tug: reaction wheels turn it without propellant, only while powered\n");
+    {
+        Systems s(tug, fresh(tug, 1.0));
+        s.state_for_flight().motion = State::Motion{};
+        Controls c;
+        c.attitude = {1, 0, 0};
+        const double fuel0 = s.state().fill(tug, tug.find("component", "tank_port"));
+        State::Motion& m = s.state_for_flight().motion.value();
+        for (int i = 0; i < 120; ++i) {
+            s.step(c, Environment::vacuum());
+            integrate(m, forces(s, m, Medium::vacuum(), c), DT);
+        }
+        check(m.omega.x > 0.01 && std::abs(m.omega.y) + std::abs(m.omega.z) < 0.02 * m.omega.x, "pitch command spins nose up about +x (products of inertia couple a little)", m.omega.x);
+        check(glm::length(m.vel) < 1e-9, "wheels move nothing but the attitude", glm::length(m.vel));
+        check(s.state().fill(tug, tug.find("component", "tank_port")) == fuel0, "and burn no propellant", fuel0);
+        const Forces yaw = forces(s, m, Medium::vacuum(), {.attitude = {0, 1, 0}}), roll = forces(s, m, Medium::vacuum(), {.attitude = {0, 0, 1}});
+        check(yaw.torque.y < 0 && roll.torque.z < 0, "yaw right is -y, roll right is -z", yaw.torque.y);
+        s.set_on("attitude_wheels", false);
+        s.step(c, Environment::vacuum());
+        check(forces(s, m, Medium::vacuum(), c).torque == dvec3(0), "switched off: no torque", 0);
+    }
     std::printf(failed ? "%d FAILED\n" : "all good\n", failed);
     return failed ? 1 : 0;
 }

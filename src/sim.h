@@ -16,6 +16,8 @@
 #include <optional>
 #include <vector>
 
+class Vessel;
+
 struct Thing {
     // Only the first two fall about. Proxy: an asset's shadow box (src/assets.h), not drawn itself.
     enum Kind : uint32_t { Box, Ball, Shade, Plain, Lamp, Crop, Flame = 6, Proxy = 7 } kind;
@@ -149,6 +151,18 @@ public:
     enum class Use { Nothing, Seat, Door, Ramp };
     Use in_reach() const;                         // what the person could use where they stand and look
     void use();
+
+    // An SDK ship (src/vessel.h, Spacecraft SDK S6b), one at a time beside the legacy craft. Sim steps it on the same
+    // fixed step, carries its exterior as a moving body in the world and the person in its rooms (their own Jolt space).
+    void put_craft(std::unique_ptr<Vessel> v);    // replaces any; whoever is aboard steps out first; nullptr removes
+    Vessel* craft();
+    const Vessel* craft() const;
+    bool in_craft() const;                        // the person is in its rooms
+    void board_craft(int opening);                // through an exterior opening into the room inside it
+    void leave_craft(int opening);                // out through it: onto the ground below, or into space beside the hull
+    void sit_craft(int component);                // a seat, bed or the helm (the helm takes the controls)
+    glm::dvec3 craft_eyes() const;                // ship axes, while in it
+    glm::dvec3 craft_look() const;
 
     // How far one gets from one place to another, 0..1, before something is in the way; in the space the person is in.
     double ray(const glm::dvec3& from, const glm::dvec3& to) const;

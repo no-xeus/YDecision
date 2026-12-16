@@ -110,6 +110,13 @@ void main() {
     float shade = ao * open.y * lamps.w;
     result += (dull * low + tint * mirror * seen) * shade;
     if (lamps.w < 1) result += (dull * lamps.rgb + tint * mirror * in_ship(from_camera, r).rgb * 0.8) * ao;
+    if (a.glow > 0) {
+        // Inside a ship's closed rooms (SDK craft): the sun and sky do not reach through the hull; warm overhead cabin
+        // lamps light it instead, an approximation like the legacy cabin's (shaders/light.glsl). Benchmark lighting only.
+        float facing = 0.55 + 0.45 * max(dot(n, up), 0);   // lamps overhead: floors brightest, ceilings by bounce
+        vec3 lamp = vec3(1.0, 0.86, 0.68) * a.glow;
+        result = (dull * lamp * facing + tint * mirror * lamp * 0.35) * ao;
+    }
     vec3 left = vec3(1), air = far > 30 ? through_air(-v, far, 4, left) : vec3(0);
     color = vec4(result * left + air, 1);
 }

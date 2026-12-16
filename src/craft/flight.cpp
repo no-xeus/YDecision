@@ -51,6 +51,17 @@ Forces forces(const Systems& s, const State::Motion& m, const Medium& air, const
         tau += glm::cross(mid - com, F);
         f.thrust += R * F;
     }
+    // Reaction wheels: torque about the centre of mass while powered and working; nothing moves the centre itself.
+    // Ship axes x right, y up, z back: nose up is +x, nose right -y, roll right -z.
+    if (c.attitude != dvec3(0))
+        for (size_t i = 0; i < d.components.size(); ++i) {
+            const Component& k = d.components[i];
+            const ComponentType& ty = d.type_of(k);
+            if (ty.family != "reaction_wheel" || sn.parts.size() <= i || !sn.parts[i].working) continue;
+            const double most = k.cap(ty, "torque_nm") * s.state().components.at(k.id).condition * sn.parts[i].derate;
+            const dvec3 cmd = glm::clamp(c.attitude, dvec3(-1), dvec3(1));
+            tau += most * dvec3(cmd.x, -cmd.y, -cmd.z);
+        }
     // Air relative to the ship, ship axes: what the ship feels as wind.
     const dvec3 u_com = -(Rt * (m.vel - air.wind));
     f.airspeed = glm::length(u_com);

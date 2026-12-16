@@ -1,0 +1,750 @@
+#include "vessel.h"
+
+#include "craft/joints.h"
+#include "craft/layout.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <set>
+
+using glm::dquat;
+using glm::dvec3;
+using namespace craft;
+
+namespace {
+
+
+dvec3 vec(const json::Value* v, dvec3 fallback = dvec3(0)) {
+    if (!v || !v->is(json::Value::Array) || v->items.size() != 3) return fallback;
+    return {v->items[0].n, v->items[1].n, v->items[2].n};
+}
+Box box_of(const json::Value* v) { return v ? Box{vec(v->get("min")), vec(v->get("max"))} : Box{}; }
+std::string str(const json::Value* v) { return v && v->is(json::Value::String) ? v->s : ""; }
+double dist(const Box& b, const dvec3& p) { return glm::length(glm::max(glm::max(b.min - p, p - b.max), dvec3(0))); }
+
+// Ray against a box: the entry distance along `dir` (unit), or -1.
+double ray_box(const dvec3& from, const dvec3& dir, const Box& b) {
+    double t0 = 0, t1 = 1e30;
+    for (int i = 0; i < 3; ++i) {
+        if (std::abs(dir[i]) < 1e-12) {
+            if (from[i] < b.min[i] || from[i] > b.max[i]) return -1;
+            continue;
+        }
+        double a = (b.min[i] - from[i]) / dir[i], c = (b.max[i] - from[i]) / dir[i];
+        if (a > c) std::swap(a, c);
+        t0 = std::max(t0, a), t1 = std::min(t1, c);
+        if (t0 > t1) return -1;
+    }
+    return t0;
+}
+
+uint32_t key_of(const std::string& s) { return uint32_t(fnv1a(s) & 0x7fffffff) | 1u; }
+
+}  // namespace
+
+struct Vessel::Impl {
+    std::unique_ptr<Definition> def;
+    Compiled comp;
+    std::unique_ptr<Systems> sys;
+    std::unique_ptr<CraftBody> body;
+    std::filesystem::path dir;                      // the dressing folder
+    // Dressing (tools/craft_assets.py): files by room, LOD node, type and opening.
+    std::map<std::string, std::string> rooms, types;
+    std::map<std::string, std::vector<std::string>> exterior, standins;
+    std::vector<std::string> whole;
+    struct Leaf { std::string file; Box box; };
+    std::map<std::string, Leaf> leaves;
+    std::vector<dvec3> feet;                        // lowest hull points that touch the ground, ship axes
+    State::Motion was;                              // the step before
+    Forces f;                                       // the last step's, ground included
+    Medium air;
+    Controls controls;
+    Environment env;
+    std::string arrival;
+    double clearance = 1e9;
+    int wheels = 0, surfaces = 0;
+    std::vector<int> helms, beds;
+
+    std::string file(const std::string& rel) const { return (dir / rel).string(); }
+    State::Motion& motion() { return sys->state_for_flight().motion.value(); }
+    const State::Motion& motion() const { return *sys->state().motion; }
+};
+
+Vessel::~Vessel() = default;
+const Definition& Vessel::def() const { return *m_->def; }
+const Compiled& Vessel::compiled() const { return m_->comp; }
+Systems& Vessel::systems() { return *m_->sys; }
+const Systems& Vessel::systems() const { return *m_->sys; }
+CraftBody& Vessel::body() { return *m_->body; }
+
+std::unique_ptr<Vessel> Vessel::open(const std::string& ship, const std::string& dressing, std::string& error) {
+    Loaded l = load(ship);
+    if (!l.ok()) {
+        error = "cannot load " + ship;
+        for (const auto& x : l.diagnostics) if (x.error) { error += ": " + x.code + " " + x.message; break; }
+        return nullptr;
+    }
+    // No dressing folder: simulation only (tests), nothing to draw.
+    auto text = dressing.empty() ? std::optional<std::string>("{\"rooms\":{}}") : json::read_file(dressing + "/dressing.json");
+    json::Error je;
+    auto dj = text ? json::parse(*text, &je) : std::nullopt;
+    if (!dj) {
+        error = "no benchmark geometry in " + dressing + " (cmake --build build --target craft_assets)";
+        return nullptr;
+    }
+    std::unique_ptr<Vessel> v(new Vessel);
+    auto& m = *(v->m_ = std::make_unique<Impl>());
+    m.def = std::make_unique<Definition>(std::move(*l.def));
+    const Definition& d = *m.def;
+    m.comp = compile(d);
+    if (!dressing.empty() && (str(dj->get("ship")) != d.id || str(dj->get("definition")) != m.comp.definition)) {
+        error = "benchmark geometry is out of date for " + d.id + " (cmake --build build --target craft_assets)";
+        return nullptr;
+    }
+    m.dir = dressing;
+    auto names = [&](const json::Value* o, std::map<std::string, std::string>& out) {
+        if (o) for (const auto& [k, x] : o->members) out[k] = m.file(x.s);
+    };
+    auto lists = [&](const json::Value* o, std::map<std::string, std::vector<std::string>>& out) {
+        if (o) for (const auto& [k, x] : o->members) for (const auto& f : x.items) out[k].push_back(m.file(f.s));
+    };
+    names(dj->get("rooms"), m.rooms);
+    names(dj->get("types"), m.types);
+    lists(dj->get("exterior"), m.exterior);
+    lists(dj->get("standins"), m.standins);
+    if (const auto* w = dj->get("whole_exterior")) for (const auto& f : w->items) m.whole.push_back(m.file(f.s));
+    if (const auto* o = dj->get("leaves"))
+        for (const auto& [k, x] : o->members) m.leaves[k] = {m.file(str(x.get("file"))), box_of(x.get("box"))};
+
+    State s = fresh(d, 1.0);
+    s.motion = State::Motion{"world"};
+    m.sys = std::make_unique<Systems>(d, std::move(s));
+    m.body = std::make_unique<CraftBody>(d, m.comp);
+    // What touches the ground: the bottom corners and middles of the structure, or of the whole ship when it has none.
+    std::vector<Box> lows;
+    for (const auto& st : d.structure) lows.push_back(st.box);
+    if (lows.empty()) lows.push_back(m.comp.lod[0].bounds);
+    double bottom = 1e30;
+    for (const Box& b : lows) bottom = std::min(bottom, b.min.y);
+    for (const Box& b : lows) {
+        if (b.min.y > bottom + 0.5) continue;
+        for (double x : {b.min.x, b.mid().x, b.max.x})
+            for (double z : {b.min.z, b.mid().z, b.max.z}) m.feet.push_back({x, b.min.y, z});
+    }
+    for (size_t i = 0; i < d.components.size(); ++i) {
+        const auto& t = d.type_of(d.components[i]);
+        if (t.family == "reaction_wheel") ++m.wheels;
+        if (t.family == "aero_surface") ++m.surfaces;
+        if (t.family == "seat" && d.components[i].cap(t, "helm") > 0) m.helms.push_back(int(i));
+        if (t.family == "bed") m.beds.push_back(int(i));
+    }
+    m.was = m.motion();
+    m.sys->step({}, m.env);
+    m.body->sync(m.sys->state());
+    return v;
+}
+
+// ---- placing
+
+void Vessel::set_down(const World& w, const dvec3& ground, const dvec3& forward) {
+    const Body& b = w.nearest(ground);
+    const dvec3 up = glm::normalize(ground - b.pos);
+    const dvec3 front = glm::normalize(forward - up * glm::dot(forward, up));
+    const dquat rot = glm::normalize(glm::quat_cast(glm::dmat3(glm::cross(front, up), up, -front)));
+    double high = -1e30;
+    for (const dvec3& p : m_->feet) high = std::max(high, b.height(glm::normalize(ground + rot * dvec3(p.x, 0, p.z) - b.pos)));
+    const double lowest = m_->feet.empty() ? 0 : m_->feet[0].y;
+    auto& mo = m_->motion();
+    mo.pos = b.pos + up * (b.radius + high - lowest + 0.02);
+    mo.rot = rot, mo.vel = dvec3(0), mo.omega = dvec3(0);
+    m_->was = mo;
+    m_->sys->set_switch("gravity", false);          // artificial gravity adds to the planet's: off on the ground
+    parked_ = true;
+    contacts_ = 4;
+}
+
+void Vessel::put_in_orbit(const World& w, const dvec3& over, const dvec3& forward, double height) {
+    const Body& b = w.nearest(over);
+    const dvec3 up = glm::normalize(over - b.pos);
+    const dvec3 front = glm::normalize(forward - up * glm::dot(forward, up));
+    const double r = b.radius + b.high + height, gm = b.pull * b.radius * b.radius;
+    auto& mo = m_->motion();
+    mo.pos = b.pos + up * r;
+    mo.rot = glm::normalize(glm::quat_cast(glm::dmat3(glm::cross(front, up), up, -front)));
+    mo.vel = front * std::sqrt(gm / r);
+    mo.omega = dvec3(0);
+    m_->was = mo;
+    m_->sys->set_switch("gravity", true);
+    parked_ = false;
+    contacts_ = 0;
+}
+
+ShipFrame Vessel::frame() const { return frame_of(m_->motion()); }
+ShipFrame Vessel::frame_between(double t) const {
+    State::Motion a = m_->was;
+    const State::Motion& b = m_->motion();
+    if (glm::length(b.pos - a.pos) > 5e3) return frame_of(b);   // a jump: no sweep through space
+    a.pos = glm::mix(a.pos, b.pos, t);
+    a.vel = glm::mix(a.vel, b.vel, t);
+    a.rot = glm::normalize(glm::slerp(a.rot, b.rot, t));
+    a.omega = b.omega;
+    return frame_of(a);
+}
+
+// ---- the step
+
+void Vessel::step(const World& w, double dt) {
+    const auto t0 = std::chrono::steady_clock::now();
+    Impl& m = *m_;
+    Systems& sys = *m.sys;
+    m.was = m.motion();
+    State::Motion& mo = m.motion();
+    const Body& b = w.nearest(mo.pos);
+    const double rho = w.air(mo.pos);
+    // The world gives density; pressure and temperature follow an isothermal 288 K atmosphere (test preset).
+    m.air = {rho, rho * 287.05 * 288, rho > 0 ? 288.0 : 3.0, w.gravity(mo.pos), dvec3(0)};
+    m.env = rho > 1e-6 ? Environment{m.air.pressure_pa, 288, 0.2314, 288} : Environment::vacuum();
+    m.env.load_g = glm::transpose(glm::mat3_cast(mo.rot)) * m.air.gravity;
+
+    // The helm: throttle and stick, with rate damping when assisted.
+    Controls& c = m.controls;
+    c = {};
+    if (piloted) {
+        c.throttle = helm.throttle;
+        dvec3 cmd = helm.stick;
+        if (helm.assist) {
+            const dvec3 w_local = mo.omega;   // ship axes: x pitch, -y yaw right, -z roll right
+            cmd += -dvec3(w_local.x, -w_local.y, -w_local.z) * 10.0;
+        }
+        cmd = glm::clamp(cmd, dvec3(-1), dvec3(1));
+        c.attitude = cmd;
+        c.pitch = cmd.x, c.yaw = cmd.y, c.roll = cmd.z, c.flap = helm.flap;
+        c.gimbal_trim = helm.assist;
+    }
+    const bool moving = in_transit(sys.state());
+    if (parked_ && (c.throttle > 0.01 || moving || glm::length(c.attitude) > 0.05)) parked_ = false;
+    sys.step(c, m.env);
+    if (const std::string a = travel(sys, dt); !a.empty()) m.arrival = a;
+    if (parked_) {
+        m.f = forces(sys, mo, m.air, c);
+        m.f.force = dvec3(0), m.f.accel = dvec3(0), m.f.alpha = dvec3(0), m.f.torque = dvec3(0);
+        mo.vel = dvec3(0), mo.omega = dvec3(0);
+    } else {
+        Forces f = forces(sys, mo, m.air, c);
+        // The ground: each touching point pushes out along the local up, with friction along the ground. Ships with
+        // lifting surfaces roll on their (assumed) wheels lengthwise while the throttle is open; otherwise they skid.
+        const glm::dmat3 R = glm::mat3_cast(mo.rot);
+        dvec3 F{0}, T{0};
+        contacts_ = 0;
+        m.clearance = 1e9;
+        const double share = f.mass.mass_kg / std::max<size_t>(m.feet.size(), 1);
+        const double k = share * 9.81 * 25, damp = 2 * std::sqrt(k * share) * 0.9;
+        const bool rolls = m.surfaces > 0 && c.throttle > 0.02;
+        for (const dvec3& p : m.feet) {
+            const dvec3 at = mo.pos + R * p;
+            const double alt = b.altitude(at);
+            m.clearance = std::min(m.clearance, alt);
+            if (alt >= 0 || alt < -5) continue;
+            ++contacts_;
+            const dvec3 up = glm::normalize(at - b.pos);
+            const dvec3 r = p - f.mass.com;
+            const dvec3 v = mo.vel + R * glm::cross(mo.omega, r);
+            const double vn = glm::dot(v, up);
+            const double n = std::max(0.0, k * -alt - damp * vn);
+            dvec3 vt = v - up * vn, ft{0};
+            const dvec3 along = R * dvec3(0, 0, -1);
+            const double mu_side = 0.8, mu_along = rolls ? 0.03 : 0.8;
+            const dvec3 va = along * glm::dot(vt, along), vs = vt - va;
+            auto fric = [&](const dvec3& vel, double mu) {
+                const double s = glm::length(vel);
+                if (s < 1e-6) return dvec3(0);
+                return -vel / s * std::min(mu * n, s * share / dt * 0.5);   // never more than stops it in two steps
+            };
+            ft = fric(va, mu_along) + fric(vs, mu_side);
+            const dvec3 world_force = up * n + ft;
+            F += world_force;
+            T += glm::cross(r, glm::transpose(R) * world_force);
+        }
+        f.force += F;
+        f.accel = f.force / f.mass.mass_kg;
+        f.torque += T;
+        f.alpha += T / glm::max(f.mass.inertia, dvec3(1));
+        if (contacts_ > 0) f.alpha -= mo.omega * 2.0;   // the ground's own damping of rocking (test preset)
+        integrate(mo, f, dt, !in_transit(sys.state()));
+        m.f = f;
+        // At rest on the ground with nothing pushing: parked, so a standing ship does not jitter.
+        if (contacts_ > 2 && glm::length(mo.vel) < 0.05 && glm::length(mo.omega) < 0.01 && c.throttle < 0.01) parked_ = true;
+    }
+    if (parked_) {
+        m.clearance = 1e9;
+        for (const dvec3& p : m.feet) m.clearance = std::min(m.clearance, b.altitude(mo.pos + mo.rot * p));
+    }
+    m.body->sync(sys.state());
+    step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+}
+
+std::string Vessel::take_arrival() {
+    std::string a;
+    std::swap(a, m_->arrival);
+    return a;
+}
+
+dvec3 Vessel::felt(const dvec3& local) const {
+    const int r = room_at(*m_->def, local, 0.3);
+    const auto& rooms = m_->sys->snapshot().rooms;
+    const double art = r >= 0 && size_t(r) < rooms.size() ? rooms[size_t(r)].gravity_m_s2 : 0;
+    return craft::felt(m_->f, m_->motion(), m_->air, local, art);
+}
+
+Vessel::Readings Vessel::readings(const World& w) const {
+    const Impl& m = *m_;
+    const Definition& d = *m.def;
+    const Snapshot& sn = m.sys->snapshot();
+    Readings r;
+    const auto& mo = m.motion();
+    const Body& b = w.nearest(mo.pos);
+    r.body = b.name;
+    r.speed = glm::length(mo.vel);
+    r.vertical = glm::dot(mo.vel, glm::normalize(mo.pos - b.pos));
+    r.clearance = m.clearance;
+    r.airspeed = m.f.airspeed, r.aoa = m.f.aoa_deg, r.q = m.f.q_pa, r.mass = m.f.mass.mass_kg;
+    r.thrust_n = glm::length(sn.thrust);
+    double cap = 0;
+    for (size_t i = 0; i < d.components.size(); ++i) {
+        const auto& t = d.type_of(d.components[i]);
+        if (t.family == "tank" && t.tags.count("contents") && t.tags.at("contents") == "propellant") {
+            const double c = d.components[i].cap(t, "capacity_kg");
+            cap += c, r.propellant_kg += c * m.sys->state().fill(d, int(i));
+        }
+        if (t.family == "reaction_wheel" && i < sn.parts.size() && sn.parts[i].working) r.wheels = true;
+        if (t.family == "aero_surface") r.surfaces = true;
+    }
+    r.propellant_share = cap > 0 ? r.propellant_kg / cap : 0;
+    r.generated_w = sn.generated_w, r.demand_w = sn.demand_w, r.battery_w = sn.battery_w;
+    r.alerts = sn.alerts;
+    for (const auto& a : envelope(*m.sys, m.f, m.air)) r.envelope += (r.envelope.empty() ? "" : ", ") + a.code;
+    r.route = route_view(*m.sys);
+    auto it = m.sys->state().switches.find("gravity");
+    r.gravity = it != m.sys->state().switches.end() && it->second;
+    const dvec3 helm_at = m.helms.empty() ? m.comp.lod[0].bounds.mid() : seat(m.helms[0]).eyes;
+    r.felt_g = glm::length(felt(helm_at)) / 9.80665;
+    return r;
+}
+
+std::string Vessel::jump(const dvec3& target) {
+    if (in_transit(m_->sys->state())) return "ROUTE_BUSY";
+    if (m_->sys->state().route && (m_->sys->state().route->phase == "arrived" || m_->sys->state().route->phase == "dropped")) cancel_route(*m_->sys);
+    const std::string why = plan_jump(*m_->sys, target);
+    if (why.empty()) parked_ = false;
+    return why;
+}
+
+// ---- people
+
+Vessel::Seat Vessel::seat(int ci) const {
+    const Definition& d = *m_->def;
+    const Component& k = d.components[size_t(ci)];
+    const auto& t = d.type_of(k);
+    Seat s;
+    s.helm = t.family == "seat" && k.cap(t, "helm") > 0;
+    const glm::dmat3 R = glm::mat3_cast(k.rot);
+    if (t.family == "bed") {
+        s.feet = k.at + R * dvec3(0, t.size.y, 0);
+        s.eyes = s.feet + dvec3(0, 0.35, 0);
+    } else {
+        s.feet = k.at + R * dvec3(0, 0.05, 0);
+        s.eyes = k.at + R * dvec3(0, 1.15, 0.05);
+    }
+    // Stand up beside it, on the floor of its room, towards the room's middle.
+    const int room = k.compartment;
+    dvec3 mid = room >= 0 ? d.compartments[size_t(room)].volumes[0].mid() : k.at;
+    double floor = room >= 0 ? d.compartments[size_t(room)].volumes[0].min.y : k.at.y;
+    dvec3 toward = mid - k.at;
+    toward.y = 0;
+    const double len = glm::length(toward);
+    s.exit = k.at + (len > 1e-6 ? toward / len : dvec3(0, 0, 1)) * (0.5 * std::max(t.size.x, t.size.z) + 0.45);
+    s.exit.y = floor + 0.02;
+    if (room >= 0) {
+        const Box& b = d.compartments[size_t(room)].volumes[0];
+        s.exit = glm::clamp(s.exit, b.min + dvec3(0.35, 0, 0.35), b.max - dvec3(0.35, 0, 0.35));
+        s.exit.y = floor + 0.02;
+    }
+    return s;
+}
+
+static dvec3 face_normal(const Definition& d, const Opening& o, int room) {
+    // Out of `room` through the opening: towards the nearest face of the room's box.
+    const Box& b = d.compartments[size_t(room)].volumes[0];
+    for (const Box& v : d.compartments[size_t(room)].volumes)
+        if (v.contains(o.at, 0.7)) return [&] {
+            const double dx0 = std::abs(o.at.x - v.min.x), dx1 = std::abs(v.max.x - o.at.x), dy0 = std::abs(o.at.y - v.min.y), dy1 = std::abs(v.max.y - o.at.y),
+                         dz0 = std::abs(o.at.z - v.min.z), dz1 = std::abs(v.max.z - o.at.z);
+            const double least = std::min({dx0, dx1, dy0, dy1, dz0, dz1});
+            if (least == dx0) return dvec3(-1, 0, 0);
+            if (least == dx1) return dvec3(1, 0, 0);
+            if (least == dz0) return dvec3(0, 0, -1);
+            if (least == dz1) return dvec3(0, 0, 1);
+            if (least == dy0) return dvec3(0, -1, 0);
+            return dvec3(0, 1, 0);
+        }();
+    return glm::normalize(o.at - b.mid());
+}
+
+static int inner_room(const Opening& o) { return o.between[0] == EXTERIOR ? o.between[1] : o.between[0]; }
+
+dvec3 Vessel::inside_of(int oi) const {
+    const Definition& d = *m_->def;
+    const Opening& o = d.openings[size_t(oi)];
+    const int room = inner_room(o);
+    const dvec3 n = face_normal(d, o, room);
+    const Box& b = d.compartments[size_t(room)].volumes[0];
+    dvec3 p = o.at - n * 0.9;
+    p = glm::clamp(p, b.min + dvec3(0.35, 0, 0.35), b.max - dvec3(0.35, 0, 0.35));
+    p.y = b.min.y + 0.02;
+    for (const Box& v : d.compartments[size_t(room)].volumes) if (v.contains(o.at, 0.7)) p.y = v.min.y + 0.02;
+    return p;
+}
+
+dvec3 Vessel::outside_of(int oi) const {
+    const Definition& d = *m_->def;
+    const Opening& o = d.openings[size_t(oi)];
+    const int room = inner_room(o);
+    dvec3 n = face_normal(d, o, room);
+    // Past the hull: through the ship's bounds along the face's way out.
+    const Box& all = m_->comp.lod[0].bounds;
+    dvec3 p = o.at;
+    for (double s = 0.5; s < 60; s += 0.5) {
+        p = o.at + n * s;
+        if (!all.contains(p, 0.3)) break;
+        bool inside = false;
+        for (const auto& st : d.structure) inside |= st.box.contains(p, 0.3);
+        if (!inside && s > 1) break;
+    }
+    if (std::abs(n.y) > 0.5) p += dvec3(0, 0, 1.5);   // a roof hatch: step off beside it
+    return p;
+}
+
+int Vessel::nearest_exterior(const dvec3& local, double reach) const {
+    const Definition& d = *m_->def;
+    int best = -1;
+    double most = reach;
+    for (size_t i = 0; i < d.openings.size(); ++i) {
+        const Opening& o = d.openings[i];
+        if ((o.between[0] != EXTERIOR && o.between[1] != EXTERIOR) || o.passage == "equipment") continue;
+        const double dd = std::min(glm::length(outside_of(int(i)) - local), glm::length(o.at - local));
+        if (dd < most) most = dd, best = int(i);
+    }
+    return best;
+}
+
+static double open_share(const State& s, const Opening& o) {
+    if (o.kind == "stair" || o.kind == "ladder" || o.kind == "lift") return 1;
+    auto it = s.openings.find(o.id);
+    return it == s.openings.end() ? 0 : it->second.pos;
+}
+
+Vessel::Use Vessel::reach(const dvec3& eye, const dvec3& look, bool outside) const {
+    const Impl& m = *m_;
+    const Definition& d = *m.def;
+    const State& st = m.sys->state();
+    Use best;
+    double nearest = 2.2;
+    char text[192];
+    if (outside) {
+        const int oi = nearest_exterior(eye - dvec3(0, 1.6, 0), 3.5);
+        if (oi < 0) return best;
+        const Opening& o = d.openings[size_t(oi)];
+        best.kind = open_share(st, o) > 0.85 ? Use::Exit : Use::Opening;
+        best.index = oi;
+        snprintf(text, sizeof text, best.kind == Use::Exit ? "E  go aboard through %s" : "E  open %s from outside", o.id.c_str());
+        best.hint = text;
+        return best;
+    }
+    // Openings: their aperture's middle within reach and looked at.
+    for (size_t i = 0; i < d.openings.size(); ++i) {
+        const Opening& o = d.openings[i];
+        if (o.kind == "stair" || o.passage == "equipment") continue;
+        const dvec3 to = o.at - eye;
+        const double dd = glm::length(to);
+        if (dd > 2.4 || glm::dot(to / std::max(dd, 1e-6), look) < 0.55) continue;
+        if (dd < nearest) {
+            nearest = dd;
+            const bool ext = o.between[0] == EXTERIOR || o.between[1] == EXTERIOR;
+            const double share = open_share(st, o);
+            best.kind = ext && share > 0.85 ? Use::Exit : Use::Opening;
+            best.index = int(i);
+            if (best.kind == Use::Exit) snprintf(text, sizeof text, "E  step outside through %s", o.id.c_str());
+            else if (o.kind == "lift") snprintf(text, sizeof text, "%s (always open)", o.id.c_str());
+            else snprintf(text, sizeof text, "E  %s %s%s", share > 0.5 ? "shut" : "open", o.id.c_str(), share > 0.02 && share < 0.98 ? " (moving)" : "");
+            best.hint = text;
+        }
+    }
+    // Parts: the first box the look meets, within reach.
+    const auto poses = joint_poses(d, st);
+    double hit_at = 2.6;
+    int part = -1;
+    for (size_t i = 0; i < d.components.size(); ++i) {
+        const Aabb a = posed_box(d, poses, int(i));
+        const double t = ray_box(eye, look, {a.min, a.max});
+        if (t >= 0 && t < hit_at) hit_at = t, part = int(i);
+    }
+    if (part >= 0 && hit_at < nearest + 0.3) {
+        const Component& k = d.components[size_t(part)];
+        const auto& t = d.type_of(k);
+        const auto& p = st.components.at(k.id);
+        const auto& sp = m.sys->snapshot().parts[size_t(part)];
+        best = {};
+        best.index = part;
+        if (t.family == "seat") best.kind = Use::Seat, snprintf(text, sizeof text, "E  sit %s", k.cap(t, "helm") > 0 ? "at the helm" : "down");
+        else if (t.family == "bed") best.kind = Use::Bed, snprintf(text, sizeof text, "E  sleep (until arrival, at most 8 h)");
+        else {
+            best.kind = Use::Part;
+            const bool worn = p.condition < 0.999;
+            snprintf(text, sizeof text, "%s %s: %s, %.0f%%, %.0f K%s   E  switch %s%s%s", t.family.c_str(), k.id.c_str(), !p.on ? "off" : sp.working ? "working" : "not working",
+                     p.condition * 100, p.temp_k, sp.repairing ? ", nanotech repairing" : "", p.on ? "off" : "on", worn ? "   R  replace" : "",
+                     worn && t.service.replace_s > 0 ? (" (" + std::to_string(int(t.service.replace_s / 60)) + " min)").c_str() : "");
+        }
+        best.hint = text;
+    }
+    // Damage: a region with a hole or broken connections where one looks, inside the room.
+    for (size_t i = 0; i < d.regions.size(); ++i) {
+        const DamageRegion& r = d.regions[i];
+        const double t = ray_box(eye, look, r.box);
+        if (t < 0 || t > 3) continue;
+        bool hole = false, burst = false;
+        for (const auto& b : st.breaches) hole |= b.id == "dmg_" + r.id;
+        for (int c : r.connections) burst |= st.broken.count(d.connections[size_t(c)].id) > 0;
+        if (!hole && !burst) continue;
+        best = {Use::Region, int(i), ""};
+        snprintf(text, sizeof text, "%s%s%s   R  %s", r.id.c_str(), hole ? ": breach" : "", burst ? ", lines burst" : "", hole ? "patch the breach (15 min)" : "reconnect (10 min)");
+        best.hint = text;
+        break;
+    }
+    return best;
+}
+
+std::string Vessel::use(const Use& u) {
+    Impl& m = *m_;
+    const Definition& d = *m.def;
+    if (u.kind == Use::Opening || u.kind == Use::Exit) {
+        const Opening& o = d.openings[size_t(u.index)];
+        const double share = open_share(m.sys->state(), o);
+        const std::string why = m.sys->command(o.id, share < 0.5);
+        if (why == "EQUALIZE") return o.id + ": refused, the pressure differs on its two sides (equalise first)";
+        if (!why.empty()) return o.id + ": " + why;
+        return o.id + (share < 0.5 ? " opening" : " shutting");
+    }
+    if (u.kind == Use::Part) {
+        const Component& k = d.components[size_t(u.index)];
+        const bool on = m.sys->state().components.at(k.id).on;
+        const std::string why = m.sys->set_on(k.id, !on);
+        return why.empty() ? k.id + (on ? " switched off" : " switched on") : k.id + ": " + why;
+    }
+    return "";
+}
+
+std::string Vessel::repair(const Use& u, double& worked) {
+    Impl& m = *m_;
+    const Definition& d = *m.def;
+    worked = 0;
+    if (u.kind == Use::Part) {
+        const Component& k = d.components[size_t(u.index)];
+        const auto& p = m.sys->state().components.at(k.id);
+        if (p.condition >= 0.999) return k.id + " needs no repair";
+        const std::string serial = k.id + "-r" + std::to_string(int(m.sys->state().time_s));
+        const std::string why = m.sys->replace(k.id, serial);
+        if (!why.empty()) return k.id + ": " + why;
+        worked = d.type_of(k).service.replace_s;
+        return k.id + " replaced (serial " + serial + ")";
+    }
+    if (u.kind == Use::Region) {
+        const DamageRegion& r = d.regions[size_t(u.index)];
+        DamageTuning t;
+        bool hole = false;
+        for (const auto& b : m.sys->state().breaches) hole |= b.id == "dmg_" + r.id;
+        if (hole) {
+            const std::string why = patch(*m.sys, r.id, t);
+            if (why.empty()) worked = t.patch_s;
+            return why.empty() ? r.id + ": breach patched" : r.id + ": " + why;
+        }
+        int fixed = 0;
+        for (int c : r.connections)
+            if (reconnect(*m.sys, d.connections[size_t(c)].id).empty()) ++fixed;
+        worked = fixed * t.reconnect_s;
+        return r.id + ": " + std::to_string(fixed) + " connections restored";
+    }
+    return "";
+}
+
+std::string Vessel::hit(const dvec3& at, double energy) {
+    const ImpactReport r = impact(*m_->sys, {"kinetic", at, energy, ""});
+    if (!r.code.empty()) return "hit: " + r.code;
+    char text[256];
+    snprintf(text, sizeof text, "hit %s: %s%s, %zu parts, %zu lines", r.region.c_str(), r.penetrated ? "through the structure" : "absorbed",
+             r.hole_m2 > 0 ? (", hole " + std::to_string(r.hole_m2).substr(0, 6) + " m2").c_str() : "", r.parts_hit.size(), r.connections_broken.size());
+    return text;
+}
+
+double Vessel::sleep(const World& w, double seconds, std::string& why) {
+    Impl& m = *m_;
+    const auto& route = m.sys->state().route;
+    const bool underway = route && (route->phase == "spool" || route->phase == "transit" || route->phase == "cruise");
+    if (!parked_ && !underway) {
+        why = "not while the ship flies without a route or a berth: land or set a jump first";
+        return 0;
+    }
+    double slept = 0;
+    Controls idle;
+    while (slept < seconds) {
+        const bool going = m.sys->state().route && m.sys->state().route->phase != "arrived" && m.sys->state().route->phase != "dropped";
+        const double chunk = std::min(going || !parked_ ? 0.25 : 60.0, seconds - slept);
+        m.sys->advance(chunk, idle, m.env);
+        std::string a = going ? travel(*m.sys, chunk) : "";
+        if (!parked_) {
+            // Free flight goes on while one sleeps: gravity (and drag) on coarse steps; a jump moves the ship itself.
+            State::Motion& mo = m.motion();
+            m.air.gravity = w.gravity(mo.pos);
+            m.air.density = w.air(mo.pos);
+            integrate(mo, forces(*m.sys, mo, m.air, idle), chunk, !in_transit(m.sys->state()));
+        }
+        slept += chunk;
+        if (!a.empty()) {
+            m.arrival = a;
+            break;
+        }
+    }
+    m.was = m.motion();
+    why.clear();
+    return slept;
+}
+
+// ---- pictures
+
+std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, double screen_h) const {
+    const Impl& m = *m_;
+    const Definition& d = *m.def;
+    const State& st = m.sys->state();
+    const ShipFrame fr = frame();
+    const dvec3 eye = fr.to_local(eye_world);
+    const View v = visible(d, st, eye, 6);
+    const std::vector<Draw> draws = select_lod(d, m.comp, v, eye, fov_y, screen_h);
+    std::vector<VesselPiece> out;
+    std::set<std::string> sets;
+    DrawStats ds;
+    ds.exterior = v.exterior;
+    ds.eye_room = v.eye_room >= 0 ? d.compartments[size_t(v.eye_room)].id : "outside";
+    const bool lamps = m.sys->snapshot().served_w > 0 || m.sys->snapshot().battery_w > 0;
+    const float glow = lamps ? 1.0f : 0.06f;   // a dark ship is dark: emergency glow only
+    auto put = [&](const std::string& file, const std::string& key, const dvec3& local, const dquat& rot, float g, bool req) {
+        if (file.empty()) return;
+        out.push_back({file, key_of(key), fr.to_world(local), fr.rot * rot, g, req});
+        sets.insert(file);
+        ds.required += req;
+    };
+    const auto poses = joint_poses(d, st);
+    auto part = [&](int ci, float g, bool req) {
+        const Component& k = d.components[size_t(ci)];
+        auto it = m.types.find(d.types[size_t(k.type)].id);
+        if (it == m.types.end()) return;
+        const Pose p = part_pose(d, poses, ci);
+        put(it->second, "part:" + k.id, p.apply(k.at), p.rot * k.rot, g, req);
+    };
+    std::set<int> proxies;
+    for (const Draw& x : draws) if (x.proxy) proxies.insert(x.node);
+    ds.proxies = proxies.size();
+    if (v.exterior) {
+        const bool near = dist(m.comp.lod[0].bounds, eye) < 30;
+        if (proxies.count(0)) {
+            if (auto it = m.standins.find(m.comp.lod[0].id); it != m.standins.end())
+                for (const auto& f : it->second) put(f, "standin:" + f, dvec3(0), dquat(1, 0, 0, 0), 0, false);
+        } else {
+            for (const auto& f : m.whole) put(f, "whole:" + f, dvec3(0), dquat(1, 0, 0, 0), 0, near);
+            for (int n : m.comp.lod[0].children) {
+                const LodNode& node = m.comp.lod[size_t(n)];
+                if (proxies.count(n)) {
+                    if (!m.whole.empty()) continue;
+                    if (auto it = m.standins.find(node.id); it != m.standins.end())
+                        for (const auto& f : it->second) put(f, "standin:" + f, dvec3(0), dquat(1, 0, 0, 0), 0, false);
+                } else if (auto it = m.exterior.find(node.id); it != m.exterior.end() && m.whole.empty()) {
+                    for (const auto& f : it->second) put(f, "exterior:" + f, dvec3(0), dquat(1, 0, 0, 0), 0, near);
+                }
+            }
+        }
+        for (const Draw& x : draws)
+            if (!x.proxy) for (int ci : m.comp.lod[size_t(x.node)].parts) part(ci, 0, near);
+    }
+    // Rooms the eye sees through open portals, with what is in them and the leaves of their openings.
+    std::set<int> rooms(v.rooms.begin(), v.rooms.end());
+    for (int r : v.rooms) {
+        const auto& room = d.compartments[size_t(r)];
+        double dd = 1e30;
+        for (const Box& b : room.volumes) dd = std::min(dd, dist(b, eye));
+        const bool req = dd <= 30;
+        if (auto it = m.rooms.find(room.id); it != m.rooms.end()) put(it->second, "room:" + room.id, dvec3(0), dquat(1, 0, 0, 0), glow, req);
+        for (size_t ci = 0; ci < d.components.size(); ++ci)
+            if (d.components[ci].compartment == r) part(int(ci), glow, req);
+    }
+    ds.rooms = v.rooms.size();
+    for (const auto& [oid, leaf] : m.leaves) {
+        const int oi = d.find("opening", oid);
+        if (oi < 0) continue;
+        const Opening& o = d.openings[size_t(oi)];
+        const bool seen = rooms.count(o.between[0]) || rooms.count(o.between[1]) ||
+                          (v.exterior && !proxies.count(0) && (o.between[0] == EXTERIOR || o.between[1] == EXTERIOR));
+        const double share = open_share(st, o);
+        if (!seen || share > 0.97) continue;
+        // Slides aside along its wider horizontal side as it opens.
+        const dvec3 size = leaf.box.size();
+        const dvec3 aside = size.x >= size.z ? dvec3(size.x, 0, 0) : dvec3(0, 0, size.z);
+        const bool inside = v.eye_room >= 0;
+        put(leaf.file, "leaf:" + oid, leaf.box.mid() + aside * share, dquat(1, 0, 0, 0), inside ? glow : 0, dist(leaf.box, eye) < 30);
+    }
+    ds.pieces = out.size();
+    ds.sets = sets.size();
+    drawn = ds;
+    return out;
+}
+
+std::vector<VesselFlame> Vessel::flames() const {
+    const Definition& d = *m_->def;
+    const Snapshot& sn = m_->sys->snapshot();
+    const ShipFrame fr = frame();
+    std::vector<VesselFlame> out;
+    const auto poses = joint_poses(d, m_->sys->state());
+    for (size_t i = 0; i < d.components.size() && i < sn.parts.size(); ++i) {
+        const auto& t = d.type_of(d.components[i]);
+        if (t.family != "thruster" || sn.parts[i].force == dvec3(0)) continue;
+        const double most = d.components[i].cap(t, "thrust_n", 1);
+        const double burn = std::clamp(glm::length(sn.parts[i].force) / most, 0.0, 1.0);
+        if (burn < 0.02) continue;
+        const dvec3 push = glm::normalize(sn.parts[i].force);
+        const Component& k = d.components[i];
+        const Pose p = part_pose(d, poses, int(i));
+        const double wide = 0.35 * std::min(t.size.x, t.size.y), length = wide * (2 + 7 * burn);
+        const dvec3 nozzle = p.apply(k.at + glm::mat3_cast(k.rot) * dvec3(0, 0.5 * t.size.y, 0)) - push * (0.5 * t.size.z);
+        out.push_back({fr.to_world(nozzle - push * length * 0.8), fr.rot * dquat(dvec3(0, 0, 1), glm::normalize(-push + dvec3(0, 0, 1e-6))),
+                       glm::vec3(float(wide), float(wide), float(length)), burn});
+    }
+    return out;
+}
+
+// ---- saves
+
+std::string Vessel::save() const { return craft::save(m_->sys->state()); }
+
+bool Vessel::restore(const std::string& text, std::string& why) {
+    std::vector<Diagnostic> diags;
+    auto s = read_state(*m_->def, text, &diags);
+    if (!s || !s->motion) {
+        why = diags.empty() ? "no motion in the saved state" : diags[0].code + " " + diags[0].message;
+        return false;
+    }
+    m_->sys = std::make_unique<Systems>(*m_->def, std::move(*s));   // its snapshot comes with the next step
+    m_->was = m_->motion();
+    parked_ = glm::length(m_->motion().vel) < 0.05 && !in_transit(m_->sys->state());
+    contacts_ = parked_ ? 4 : 0;
+    m_->body->sync(m_->sys->state());
+    return true;
+}

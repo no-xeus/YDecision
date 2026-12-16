@@ -86,6 +86,8 @@ const std::vector<Family>& families() {
         fam("air_handler", "Moves, filters and conditions cabin air", {req("flow_m3_s", pos("m3/s"))});
         fam("sensor", "Detects or measures", {req("kind", str()), opt("range_m", pos("m"))});
         fam("computer", "Flight, systems or navigation computing", {});
+        fam("reaction_wheel", "Attitude control without propellant: electrically spun wheels trade angular momentum with the ship (test preset)",
+            {req("torque_nm", pos("N m"), "most torque on each ship axis"), opt("momentum_nms", pos("N m s"), "stored before it saturates (not modelled yet)")});
         fam("seat", "Somewhere to sit; helm or passenger", {opt("helm", boolean()), opt("occupants", integer(1, 64))});
         fam("bed", "Somewhere to sleep", {opt("occupants", integer(1, 8))});
         fam("furnishing", "Galley, mess, lockers, medical or other fittings", {opt("use", str())});

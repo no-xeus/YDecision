@@ -30,7 +30,7 @@ struct InstanceData {
     uint32_t id;          // of the prop, to find its own shadow box among the things
     uint32_t levels;      // finest texture level on the card, for mode 5
     int32_t self;         // its own shadow box among the things, or -1
-    uint32_t pad;
+    float glow;           // > 0: inside a ship, lit by its cabin lamps at this strength instead of sun and sky
 };
 static_assert(sizeof(InstanceData) == 64);
 struct FrameData {
@@ -194,6 +194,14 @@ bool Assets::limit_arenas(uint64_t vb, uint64_t ib) {
     if (vertex_arena_.used() || index_arena_.used()) return false;
     vertex_arena_ = yda::Arena(std::min(vb, VERTEX_ARENA));
     index_arena_ = yda::Arena(std::min(ib, INDEX_ARENA));
+    return true;
+}
+
+bool Assets::limit_sets(uint32_t n) {
+    if (free_sets_.size() != SETS) return false;
+    free_sets_.clear();
+    for (uint32_t s = std::min(n, SETS); s-- > 0;) free_sets_.push_back(s);
+    set_cap_ = std::min(n, SETS);
     return true;
 }
 
@@ -662,7 +670,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
     std::vector<uint32_t> asked(entries_.size());
     for (size_t i = 0; i < entries_.size(); ++i) asked[i] = wants[i].want;
     stats.wanted = yda::planned_bytes(wants, asked);
-    const auto keep = yda::plan(wants, budget, SETS);
+    const auto keep = yda::plan(wants, budget, set_cap_);
     for (size_t i = 0; i < entries_.size(); ++i) {
         Entry& e = entries_[i];
         if (e.state != Entry::State::Open) continue;
@@ -761,7 +769,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
             const Mesh& m = e.meshes[lod];
             if (!m.on) return;
             const uint64_t key = uint64_t(e.open_sided) << 63 | uint64_t(p.asset) << 24 | lod << 16 | 0xffff;
-            const InstanceData d{at, p.scale, rot, 0xffffffffu, lod, tx_.set * 3, fade, p.id, levels, own == shades.end() ? -1 : own->second, 0};
+            const InstanceData d{at, p.scale, rot, 0xffffffffu, lod, tx_.set * 3, fade, p.id, levels, own == shades.end() ? -1 : own->second, p.glow};
             if (mode != 4) {
                 items.push_back({key, d});
                 return;
@@ -829,7 +837,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
             while (lod + 1 < e.facts.lods && !e.meshes[lod].on) ++lod;
             if (!e.meshes[lod].on) continue;
             const InstanceData dd{vec3(p.pos - cam.pos), p.scale, vec4(float(p.rot.x), float(p.rot.y), float(p.rot.z), float(p.rot.w)), 0xffffffffu, lod,
-                                  e.textures->set * 3, 0, p.id, 0, -1, 0};
+                                  e.textures->set * 3, 0, p.id, 0, -1, 0.f};
             cast.push_back({uint64_t(p.asset) << 24 | uint64_t(lod) << 16, dd});
             ++stats.casters;
             stats.casters_unseen += !seen_ids.count(p.id);
@@ -867,7 +875,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
         if (e.textures && e.resident > 0) ++users[e.textures.get()];
     }
     for (const auto& [t, n] : users) stats.shared += n - 1;
-    stats.texture_sets = 0, stats.sets = SETS - free_sets_.size();
+    stats.texture_sets = 0, stats.sets = set_cap_ - free_sets_.size();
     for (auto& w : sheets_)
         if (auto t = w.lock()) {
             ++stats.texture_sets;

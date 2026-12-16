@@ -162,7 +162,8 @@ def hybrid():
     s.part('gravity', 'test_gravity', [0, -0.3, -3])
     s.part('o2_recycler', 'test_o2_recycler', [-3.2, 2.8, 0.4], 'mess')
     s.part('nanotech', 'test_nanotech', [1.6, 0, -5.4], 'engine_room')
-    for p in ('flight_computer', 'jump_drive', 'gravity', 'o2_recycler', 'nanotech'): powered(s, 'bus', p)
+    s.part('attitude_wheels', 'test_reaction_wheel', [-3, 4.4, 12], params={'torque_nm': 1.5e6})
+    for p in ('flight_computer', 'jump_drive', 'gravity', 'o2_recycler', 'nanotech', 'attitude_wheels'): powered(s, 'bus', p)
     s.link('data_bus', 'data', 'flight_computer.data', 'bus.data')
     for b in ('quarters_port', 'quarters_starboard'):
         s.part(f'bunk_{b}', 'test_bunk', [(-2.9 if 'port' in b else 2.9), 2.8, -9], b)
@@ -255,7 +256,8 @@ def capital():
               [sx * 42, 0 + 2 * n, 110 + 9 * n], pumps_at=(sx * (3.0 + 4.0 * (n // 2)), ez0 + 34))
     s.part('jump_drive', 'test_jump_drive', [0, 15, 150])
     s.part('nanotech', 'test_nanotech', [0, 15, 140])
-    for p in ('flight_computer', 'jump_drive', 'nanotech'): powered(s, 'main_bus', p)
+    s.part('attitude_wheels', 'test_reaction_wheel', [0, 15, 130], params={'torque_nm': 4e9})
+    for p in ('flight_computer', 'jump_drive', 'nanotech', 'attitude_wheels'): powered(s, 'main_bus', p)
     s.link('data_bus', 'data', 'flight_computer.data', 'main_bus.data')
     return s
 

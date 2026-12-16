@@ -232,6 +232,18 @@
    "service": {"access": "panel", "replace_s": 7200}
   },
   {
+   "id": "test_reaction_wheel",
+   "family": "reaction_wheel",
+   "name": "reaction wheel set (test preset)",
+   "mass_kg": 80,
+   "size": [0.4, 0.4, 0.4],
+   "capabilities": {"torque_nm": 20000},
+   "power_w": 600,
+   "idle_w": 150,
+   "ports": [{"id": "power", "network": "power", "dir": "in"}],
+   "service": {"access": "panel", "replace_s": 1800}
+  },
+  {
    "id": "test_nanotech",
    "family": "repair_system",
    "name": "nanotech repair unit (test preset)",

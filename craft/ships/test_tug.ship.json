@@ -112,6 +112,7 @@
   {"id": "lt_pump", "type": "test_lt_pump", "at": [1.5, 2.0, 2.4], "compartment": "engine_room"},
   {"id": "lt_radiator", "type": "test_lt_radiator", "at": [0, 3.2, -3.5]},
   {"id": "jump_drive", "type": "test_jump_drive", "at": [0, -0.9, 7.5]},
+  {"id": "attitude_wheels", "type": "test_reaction_wheel", "at": [0, -0.9, 4.4], "params": {"torque_nm": 60000}},
   {"id": "nanotech", "type": "test_nanotech", "at": [0, -0.9, 5.5]}
  ],
  "connections": [
@@ -174,6 +175,7 @@
   {"id": "lt_return", "network": "coolant", "from": "lt_radiator.out", "to": "lt_pump.in", "concealed": true},
   {"id": "bus_lt_pump", "network": "power", "from": "bus.out", "to": "lt_pump.power", "concealed": true},
   {"id": "bus_jump", "network": "power", "from": "bus.out", "to": "jump_drive.power", "concealed": true},
+  {"id": "bus_wheels", "network": "power", "from": "bus.out", "to": "attitude_wheels.power", "concealed": true},
   {"id": "bus_nano", "network": "power", "from": "bus.out", "to": "nanotech.power", "concealed": true}
  ],
  "damage_regions": [

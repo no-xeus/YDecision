@@ -18,6 +18,7 @@ struct Prop {                       // an asset placed in the world
     glm::dvec3 pos{0};              // of its pivot, world
     glm::dquat rot{1, 0, 0, 0};
     float scale = 1;
+    float glow = 0;                 // > 0: inside a ship (SDK craft interiors), lit by cabin lamps instead of sun and sky
 };
 
 class Assets {
@@ -34,6 +35,9 @@ public:
     // Uses only the first bytes of the vertex and index arenas, to test eviction and fragmentation in less room. Only
     // while nothing is on the card; false otherwise.
     bool limit_arenas(uint64_t vertex_bytes, uint64_t index_bytes);
+    // Uses only the first `n` texture-set slots (of 256), to test descriptor pressure with fewer distinct assets. Only
+    // while no set holds a slot; false otherwise.
+    bool limit_sets(uint32_t n);
     const yda::Facts* facts(uint32_t asset) const;   // once its first group is read
     const yda::Header* header(uint32_t asset) const;
     bool ready(uint32_t asset) const;                // drawable
@@ -152,6 +156,7 @@ private:
     std::vector<uint32_t> free_sets_;                // texture set slots: three descriptors each
     std::unordered_map<uint64_t, uint32_t> tickets_; // reads in flight, and whose
     uint32_t next_sheet_ = 0;                        // numbers texture sets for the plan
+    uint32_t set_cap_ = 256;                         // slots in use at most (limit_sets)
     bool cramped_ = false;                           // an upload found room in total but not in one piece
     uint64_t frame_ = 0;
     double now_ = 0;
