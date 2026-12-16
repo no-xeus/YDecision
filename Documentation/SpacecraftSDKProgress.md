@@ -17,9 +17,10 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S5 ship systems | done | 08fc65d | systems_test 49 checks; ledgers balance; save/reload byte-identical; CTest 30/30 |
 | S6 flight and travel (craft library) | done | 2ddbceb | flight_test 37 checks; CTest 32/32; game wiring is S6b |
 | S7 articulation | done | 5d35881 | joints_test 33 checks; CTest 34/34 |
-| S8 damage and repairs | done | see git log | damage_test 38 checks; CTest 35/35 |
+| S8 damage and repairs | done | 3b5749f | damage_test 38 checks; CTest 35/35 |
+| S9 compiler and runtime | part 1 done | see git log | compile_test 45 checks; CTest 37/37; game binding next |
 
-Next task: S9 (compiler and runtime).
+Next task: S9 part 2: bind compile.h/runtime.h into the game (Jolt compound per SDK ship, asset stream residency).
 * S9 includes the deferred S6b game wiring: src/sim.* room gravity from craft::felt, routes instead
   of Spot teleport for SDK ships, sleep = advance(), instruments from route_view; legacy craft and saves untouched. Then S10.
 Keep fixtures compact: `python3 -B tools/craft_format.py FILE` (CTest craft_format checks).

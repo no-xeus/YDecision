@@ -1,6 +1,8 @@
 // yd-craft: the spacecraft SDK's command line for agents and authors. Compact JSON on stdout, stable codes, exit status
 // 0 good, 1 checks failed, 2 usage or unreadable input. Commands and fields are proposals (Documentation/SpacecraftSDK.md).
+#include "craft/compile.h"
 #include "craft/def.h"
+#include "craft/runtime.h"
 #include "craft/layout.h"
 #include "craft/network.h"
 #include "craft/state.h"
@@ -9,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <map>
 #include <set>
@@ -28,7 +31,10 @@ static void usage() {
         "yd-craft state-check SHIP.json STATE    read a state against the definition\n"
         "yd-craft simulate SHIP.json [options]   run the systems (S5) and report rooms, power, alerts and ledger\n"
         "    --state STATE --seconds S (60) --throttle X --env vacuum|sea_level --occupants ROOM:N\n"
-        "    --breach ROOM:AREA_M2 --off COMPONENT --condition COMPONENT:C --switch NAME:0|1 --save OUT.json\n",
+        "    --breach ROOM:AREA_M2 --off COMPONENT --condition COMPONENT:C --switch NAME:0|1 --save OUT.json\n"
+        "yd-craft compile SHIP.json OUT_DIR      runtime manifest and sector chunks (S9); unchanged files are left alone\n"
+        "yd-craft view SHIP.json X,Y,Z [--state STATE] [--sets N] [--fov RAD --height PX]\n"
+        "                                        what an eye there sees: rooms, portals, residency, LOD draws\n",
         stderr);
 }
 
@@ -322,6 +328,62 @@ int main(int argc, char** argv) {
         std::fclose(f);
         std::printf("{\"recipe\":%s,\"parts\":%d}\n", json::quote(a[2]).c_str(), parts);
         return 0;
+    }
+    if (cmd == "compile" && a.size() > 2) {
+        const auto t0 = std::chrono::steady_clock::now();
+        const Compiled c = compile(d);
+        const WriteReport r = write(d, c, a[2]);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        json::Writer w;
+        w.begin_object().field("ok", true).field("manifest", d.id + ".manifest.json").key("written").begin_array();
+        for (const auto& f : r.written) w.value(f);
+        w.end_array().key("unchanged").begin_array();
+        for (const auto& f : r.unchanged) w.value(f);
+        w.end_array().field("collision_shapes", int(c.collision.size())).field("lod_nodes", int(c.lod.size()))
+            .field("texture_sets", int(c.budget.sets_total)).field("worst_view", c.budget.worst_view)
+            .field("worst_view_sets", int(c.budget.sets_worst_view)).field("ms", std::round(ms * 10) / 10);
+        diagnostics(w, c.diagnostics);
+        w.end_object();
+        std::puts(w.str().c_str());
+        return 0;
+    }
+    if (cmd == "view" && a.size() > 2) {
+        dvec3 eye(0);
+        if (std::sscanf(a[2].c_str(), "%lf,%lf,%lf", &eye.x, &eye.y, &eye.z) != 3) { usage(); return 2; }
+        State st = fresh(d, 1);
+        uint32_t sets = 256;
+        double fov = 1.0, height = 1080;
+        for (size_t i = 3; i + 1 < a.size(); i += 2) {
+            if (a[i] == "--state") {
+                auto txt = json::read_file(a[i + 1]);
+                std::vector<Diagnostic> ds;
+                auto s = txt ? read_state(d, *txt, &ds, a[i + 1]) : std::nullopt;
+                if (!s) { print_text(ds); return 2; }
+                st = *s;
+            } else if (a[i] == "--sets") sets = uint32_t(std::atoi(a[i + 1].c_str()));
+            else if (a[i] == "--fov") fov = std::atof(a[i + 1].c_str());
+            else if (a[i] == "--height") height = std::atof(a[i + 1].c_str());
+            else { usage(); return 2; }
+        }
+        const Compiled c = compile(d);
+        const View v = visible(d, st, eye);
+        const Residency r = plan_residency(d, c, v, eye, sets);
+        auto room = [&](int i) { return i == EXTERIOR ? std::string("exterior") : d.compartments[size_t(i)].id; };
+        json::Writer w;
+        w.begin_object().field("eye_room", room(v.eye_room)).field("exterior", v.exterior).key("rooms").begin_array();
+        for (int i : v.rooms) w.value(room(i));
+        w.end_array().key("portals").begin_array();
+        for (int i : v.portals) w.value(d.openings[size_t(i)].id);
+        w.end_array().key("residency").begin_object().field("required", int(r.required)).field("over", r.over).field("code", r.code).key("keep").begin_array();
+        for (const auto& s : r.keep) w.value(s);
+        w.end_array().key("drop").begin_array();
+        for (const auto& s : r.drop) w.value(s);
+        w.end_array().end_object().key("draw").begin_array();
+        for (const auto& x : select_lod(d, c, v, eye, fov, height))
+            w.begin_object().field("node", c.lod[size_t(x.node)].id).field("level", c.lod[size_t(x.node)].level).field("proxy", x.proxy).end_object();
+        w.end_array().end_object();
+        std::puts(w.str().c_str());
+        return r.over ? 1 : 0;
     }
     if (cmd == "state") {
         double fill = 1;

@@ -396,3 +396,46 @@ reconnect: the reactor runs, hazards clear. Nanotech restores the pump 0.05 in 1
 Save and reload after damage is byte-identical. CTest 35/35.
 Not covered: damage decals and cutaway pictures (renderer, S9/S10), impacts from the game's collisions and weapons (S9
 wiring), professional service flows.
+
+## S9 — compiler and runtime (part 1: CPU library and CLI)
+
+`src/craft/compile.*`: a validated definition becomes `ydship-manifest/1` (`<ship>.manifest.json`) plus one
+`ydship-sector/1` chunk per sector (and `unsectored`), deterministic (sorted, relative paths, no clocks); `write()`
+leaves files whose bytes would not change, so a sector edit rewrites that chunk and the manifest only. Assets are
+referenced by path and content digest (fnv1a of the file), never copied. Contents:
+* **parts**: stable handle (`handle()`), type, asset, rest transform, box, room, joint — the assembly.
+* **collision** (ship axes): each room box's six faces as 0.1 m slabs, less faces shared within the room, faces a
+  lower-indexed room already walls, and every opening's aperture on the face it sits in (nearest room plane within
+  0.6 m, so outer hatches through the hull cut the ceiling); opening **leaves** (none for stairs, ladders, lifts);
+  part boxes (`joint_part` when carried by a joint); structure boxes as the exterior fallback until hull asset
+  collision (yda COLL) is bound in the game. PORTAL_FACE warns when an opening lies on no room face.
+* **nav**: each opening joined to its two sides with the length from the room's floor middle.
+* **lod**: ship → sectors → rooms, parts on the room (or sector for hull-mounted parts); bounds folded upward.
+* **portals, joints, damage regions, connections** (per sector) for renderer, physics and overlays.
+* **budget**: distinct texture sets, and the worst single view (a room plus three portals, every door open) against
+  the stream's 256-set cap (BUDGET_VIEW warning). SECTOR_NONE and ASSET_MISSING are warnings.
+
+`src/craft/runtime.*`: `ShipFrame` (world = pos + rot·local; occupants keep ship-local positions, `rebase` moves the
+world only; `velocity_at` includes the ship's turn; `frame_of` converts motion's ship-axis spin). `visible`: rooms from
+an eye by breadth-first search through openings at least 1 % open (stairs, ladders, lifts always), and whether the
+outside shows; from outside, rooms behind open exterior openings. `plan_residency`: sets of parts in visible rooms
+within 30 m and exterior assets while the outside shows are **required and never dropped**; the rest by distance up to
+the cap; required beyond the cap is reported (BUDGET_REQUIRED) instead of hidden. `active_collision`: leaves only while
+under 90 % open, jointed parts at posed boxes. `select_lod`: from outside, descend while a node covers more than 96 px
+(else its stand-in); inside, the visible rooms at full detail.
+
+CLI: `yd-craft compile SHIP OUT_DIR` (written/unchanged, shapes, nodes, sets, worst view, ms, diagnostics) and
+`yd-craft view SHIP X,Y,Z [--state S] [--sets N]` (rooms, portals, residency, draws; exit 1 when over budget).
+
+Evidence (CPU, compile_test 45 checks): all five fixtures compile deterministically without errors; the tug's cockpit
+wall stands with its doorway open and the leaf filling it, the reactor hatch cuts the engine-room ceiling 0.4 m under
+the hull, no wall between the engine room's boxes, shared walls built once, IDs unique; ten nav edges; LOD over fore,
+aft and unsectored; first write four files, again none, moving a part in aft rewrites that chunk and the manifest; no
+absolute paths. Doors shut: the cabin alone; cockpit door open adds the cockpit; both airlock doors open show the
+outside; from outside, the airlock. Residency at cap 0 keeps the required set and reports it. Leaves toggle with the
+door; the lander's ramp-leaf box follows its hinge; gear legs are joint parts; the two-deck stairwell is always open.
+Frame round trip at 4e9 m 5e-8 m, rebasing leaves the occupant's local position. 100 km out: one stand-in; 15 m: sectors
+and hull parts; inside with doors shut: the cabin only. CTest 37/37 (with `craft_cli_compile`).
+Not yet: binding to Jolt (moving compound body for the ship-local shapes), the asset stream and the renderer; merged
+sector stand-in meshes (the tree marks where they go; `yd-asset assemble` is the intended builder); measurements at
+benchmark scale (S10 fixtures).
