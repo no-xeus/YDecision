@@ -1,0 +1,1244 @@
+{
+ "id": "msf33_cockpit",
+ "class": "hero",
+ "description": "Seated cockpit geometry: seat, side consoles, switches, pedals, three display housings and open HUD frame. Display faces are not live instruments.",
+ "provenance": {
+  "source": "procedural reference study; supplied concept sheet not bundled",
+  "author": "YDecision asset study",
+  "licence": "review source artwork rights before release"
+ },
+ "materials": {
+  "graphite": {
+   "preset": "painted_black",
+   "albedo": [
+    0.085,
+    0.092,
+    0.102
+   ],
+   "rough": 0.58,
+   "metal": 0,
+   "layers": [
+    {
+     "type": "tint",
+     "to": {
+      "albedo": [
+       0.10625,
+       0.115,
+       0.1275
+      ],
+      "rough": 0.58,
+      "metal": 0
+     },
+     "scale": 1.6,
+     "amount": 0.2
+    },
+    {
+     "type": "grime",
+     "to": "dirt",
+     "amount": 0.1,
+     "scale": 0.32
+    }
+   ]
+  },
+  "metal": "bare_steel",
+  "fabric": {
+   "preset": "painted_black",
+   "albedo": [
+    0.062,
+    0.058,
+    0.052
+   ],
+   "rough": 0.82,
+   "metal": 0,
+   "layers": [
+    {
+     "type": "tint",
+     "to": {
+      "albedo": [
+       0.0775,
+       0.0725,
+       0.065
+      ],
+      "rough": 0.82,
+      "metal": 0
+     },
+     "scale": 1.6,
+     "amount": 0.2
+    },
+    {
+     "type": "grime",
+     "to": "dirt",
+     "amount": 0.1,
+     "scale": 0.32
+    }
+   ]
+  },
+  "seal": "rubber",
+  "display": {
+   "preset": "painted_black",
+   "albedo": [
+    0.03,
+    0.16,
+    0.18
+   ],
+   "rough": 0.45,
+   "metal": 0,
+   "layers": [
+    {
+     "type": "tint",
+     "to": {
+      "albedo": [
+       0.0375,
+       0.2,
+       0.225
+      ],
+      "rough": 0.45,
+      "metal": 0
+     },
+     "scale": 1.6,
+     "amount": 0.2
+    },
+    {
+     "type": "grime",
+     "to": "dirt",
+     "amount": 0.1,
+     "scale": 0.32
+    }
+   ]
+  },
+  "amber": {
+   "preset": "painted_black",
+   "albedo": [
+    0.55,
+    0.34,
+    0.045
+   ],
+   "rough": 0.52,
+   "metal": 0,
+   "layers": [
+    {
+     "type": "tint",
+     "to": {
+      "albedo": [
+       0.6875,
+       0.425,
+       0.05625
+      ],
+      "rough": 0.52,
+      "metal": 0
+     },
+     "scale": 1.6,
+     "amount": 0.2
+    },
+    {
+     "type": "grime",
+     "to": "dirt",
+     "amount": 0.1,
+     "scale": 0.32
+    }
+   ]
+  }
+ },
+ "parts": [
+  {
+   "name": "floor",
+   "shape": "box",
+   "at": [
+    0,
+    -0.38,
+    -4.4
+   ],
+   "size": [
+    1.25,
+    0.12,
+    2.2
+   ],
+   "material": "graphite"
+  },
+  {
+   "name": "seat_rail_a",
+   "shape": "box",
+   "at": [
+    -0.22,
+    -0.27,
+    -4.02
+   ],
+   "size": [
+    0.045,
+    0.07,
+    0.87
+   ],
+   "material": "metal"
+  },
+  {
+   "name": "seat_rail_b",
+   "shape": "box",
+   "at": [
+    0.22,
+    -0.27,
+    -4.02
+   ],
+   "size": [
+    0.045,
+    0.07,
+    0.87
+   ],
+   "material": "metal"
+  },
+  {
+   "name": "seat_pan",
+   "shape": "rounded_box",
+   "at": [
+    0,
+    0.01,
+    -4
+   ],
+   "size": [
+    0.57,
+    0.2,
+    0.63
+   ],
+   "radius": 0.06,
+   "material": "fabric"
+  },
+  {
+   "name": "seat_back",
+   "shape": "rounded_box",
+   "at": [
+    0,
+    0.4,
+    -3.73
+   ],
+   "size": [
+    0.55,
+    0.75,
+    0.18
+   ],
+   "radius": 0.055,
+   "material": "fabric",
+   "rot": [
+    -12,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "headrest",
+   "shape": "rounded_box",
+   "at": [
+    0,
+    0.88,
+    -3.64
+   ],
+   "size": [
+    0.36,
+    0.28,
+    0.18
+   ],
+   "radius": 0.05,
+   "material": "fabric"
+  },
+  {
+   "name": "left_bolster",
+   "shape": "rounded_box",
+   "at": [
+    -0.28,
+    0.13,
+    -4.02
+   ],
+   "size": [
+    0.11,
+    0.22,
+    0.59
+   ],
+   "radius": 0.045,
+   "material": "fabric",
+   "mirror": "x"
+  },
+  {
+   "name": "console_l",
+   "shape": "rounded_box",
+   "at": [
+    -0.61,
+    0.17,
+    -4.36
+   ],
+   "size": [
+    0.36,
+    0.47,
+    1.25
+   ],
+   "radius": 0.055,
+   "material": "graphite"
+  },
+  {
+   "name": "switch_base_-1_0",
+   "shape": "box",
+   "at": [
+    -0.665,
+    0.413,
+    -4.78
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_-1_0",
+   "shape": "tube",
+   "path": [
+    [
+     -0.665,
+     0.425,
+     -4.78
+    ],
+    [
+     -0.665,
+     0.48,
+     -4.805000000000001
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_-1_1",
+   "shape": "box",
+   "at": [
+    -0.5549999999999999,
+    0.413,
+    -4.78
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_-1_1",
+   "shape": "tube",
+   "path": [
+    [
+     -0.5549999999999999,
+     0.425,
+     -4.78
+    ],
+    [
+     -0.5549999999999999,
+     0.48,
+     -4.805000000000001
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_-1_2",
+   "shape": "box",
+   "at": [
+    -0.665,
+    0.413,
+    -4.63
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_-1_2",
+   "shape": "tube",
+   "path": [
+    [
+     -0.665,
+     0.425,
+     -4.63
+    ],
+    [
+     -0.665,
+     0.48,
+     -4.655
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_-1_3",
+   "shape": "box",
+   "at": [
+    -0.5549999999999999,
+    0.413,
+    -4.63
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_-1_3",
+   "shape": "tube",
+   "path": [
+    [
+     -0.5549999999999999,
+     0.425,
+     -4.63
+    ],
+    [
+     -0.5549999999999999,
+     0.48,
+     -4.655
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_-1_4",
+   "shape": "box",
+   "at": [
+    -0.665,
+    0.413,
+    -4.48
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_-1_4",
+   "shape": "tube",
+   "path": [
+    [
+     -0.665,
+     0.425,
+     -4.48
+    ],
+    [
+     -0.665,
+     0.48,
+     -4.505000000000001
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_-1_5",
+   "shape": "box",
+   "at": [
+    -0.5549999999999999,
+    0.413,
+    -4.48
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_-1_5",
+   "shape": "tube",
+   "path": [
+    [
+     -0.5549999999999999,
+     0.425,
+     -4.48
+    ],
+    [
+     -0.5549999999999999,
+     0.48,
+     -4.505000000000001
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_-1_6",
+   "shape": "box",
+   "at": [
+    -0.665,
+    0.413,
+    -4.33
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_-1_6",
+   "shape": "tube",
+   "path": [
+    [
+     -0.665,
+     0.425,
+     -4.33
+    ],
+    [
+     -0.665,
+     0.48,
+     -4.355
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_-1_7",
+   "shape": "box",
+   "at": [
+    -0.5549999999999999,
+    0.413,
+    -4.33
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_-1_7",
+   "shape": "tube",
+   "path": [
+    [
+     -0.5549999999999999,
+     0.425,
+     -4.33
+    ],
+    [
+     -0.5549999999999999,
+     0.48,
+     -4.355
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "side_controller_-1",
+   "shape": "rounded_box",
+   "at": [
+    -0.54,
+    0.47,
+    -4
+   ],
+   "size": [
+    0.13,
+    0.11,
+    0.3
+   ],
+   "radius": 0.045,
+   "material": "seal"
+  },
+  {
+   "name": "console_r",
+   "shape": "rounded_box",
+   "at": [
+    0.61,
+    0.17,
+    -4.36
+   ],
+   "size": [
+    0.36,
+    0.47,
+    1.25
+   ],
+   "radius": 0.055,
+   "material": "graphite"
+  },
+  {
+   "name": "switch_base_1_0",
+   "shape": "box",
+   "at": [
+    0.5549999999999999,
+    0.413,
+    -4.78
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_1_0",
+   "shape": "tube",
+   "path": [
+    [
+     0.5549999999999999,
+     0.425,
+     -4.78
+    ],
+    [
+     0.5549999999999999,
+     0.48,
+     -4.805000000000001
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_1_1",
+   "shape": "box",
+   "at": [
+    0.665,
+    0.413,
+    -4.78
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_1_1",
+   "shape": "tube",
+   "path": [
+    [
+     0.665,
+     0.425,
+     -4.78
+    ],
+    [
+     0.665,
+     0.48,
+     -4.805000000000001
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_1_2",
+   "shape": "box",
+   "at": [
+    0.5549999999999999,
+    0.413,
+    -4.63
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_1_2",
+   "shape": "tube",
+   "path": [
+    [
+     0.5549999999999999,
+     0.425,
+     -4.63
+    ],
+    [
+     0.5549999999999999,
+     0.48,
+     -4.655
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_1_3",
+   "shape": "box",
+   "at": [
+    0.665,
+    0.413,
+    -4.63
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_1_3",
+   "shape": "tube",
+   "path": [
+    [
+     0.665,
+     0.425,
+     -4.63
+    ],
+    [
+     0.665,
+     0.48,
+     -4.655
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_1_4",
+   "shape": "box",
+   "at": [
+    0.5549999999999999,
+    0.413,
+    -4.48
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_1_4",
+   "shape": "tube",
+   "path": [
+    [
+     0.5549999999999999,
+     0.425,
+     -4.48
+    ],
+    [
+     0.5549999999999999,
+     0.48,
+     -4.505000000000001
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_1_5",
+   "shape": "box",
+   "at": [
+    0.665,
+    0.413,
+    -4.48
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_1_5",
+   "shape": "tube",
+   "path": [
+    [
+     0.665,
+     0.425,
+     -4.48
+    ],
+    [
+     0.665,
+     0.48,
+     -4.505000000000001
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_1_6",
+   "shape": "box",
+   "at": [
+    0.5549999999999999,
+    0.413,
+    -4.33
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_1_6",
+   "shape": "tube",
+   "path": [
+    [
+     0.5549999999999999,
+     0.425,
+     -4.33
+    ],
+    [
+     0.5549999999999999,
+     0.48,
+     -4.355
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "switch_base_1_7",
+   "shape": "box",
+   "at": [
+    0.665,
+    0.413,
+    -4.33
+   ],
+   "size": [
+    0.07,
+    0.025,
+    0.07
+   ],
+   "material": "seal"
+  },
+  {
+   "name": "toggle_1_7",
+   "shape": "tube",
+   "path": [
+    [
+     0.665,
+     0.425,
+     -4.33
+    ],
+    [
+     0.665,
+     0.48,
+     -4.355
+    ]
+   ],
+   "radius": 0.015,
+   "seg": 8,
+   "material": "metal"
+  },
+  {
+   "name": "side_controller_1",
+   "shape": "rounded_box",
+   "at": [
+    0.54,
+    0.47,
+    -4
+   ],
+   "size": [
+    0.13,
+    0.11,
+    0.3
+   ],
+   "radius": 0.045,
+   "material": "seal"
+  },
+  {
+   "name": "instrument_coaming",
+   "shape": "loft",
+   "sections": [
+    [
+     [
+      -0.7,
+      0.25,
+      -5.12
+     ],
+     [
+      0.7,
+      0.25,
+      -5.12
+     ],
+     [
+      0.62,
+      0.65,
+      -5.12
+     ],
+     [
+      -0.62,
+      0.65,
+      -5.12
+     ]
+    ],
+    [
+     [
+      -0.65,
+      0.22,
+      -4.82
+     ],
+     [
+      0.65,
+      0.22,
+      -4.82
+     ],
+     [
+      0.61,
+      0.71,
+      -4.82
+     ],
+     [
+      -0.61,
+      0.71,
+      -4.82
+     ]
+    ]
+   ],
+   "material": "graphite"
+  },
+  {
+   "name": "screen_housing_0",
+   "shape": "rounded_box",
+   "at": [
+    -0.39,
+    0.53,
+    -4.77
+   ],
+   "size": [
+    0.35,
+    0.27,
+    0.11
+   ],
+   "radius": 0.026,
+   "material": "seal",
+   "rot": [
+    -12,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "screen_face_0",
+   "shape": "box",
+   "at": [
+    -0.39,
+    0.53,
+    -4.704
+   ],
+   "size": [
+    0.29,
+    0.21,
+    0.012
+   ],
+   "material": "display",
+   "rot": [
+    -12,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "screen_housing_1",
+   "shape": "rounded_box",
+   "at": [
+    0,
+    0.53,
+    -4.77
+   ],
+   "size": [
+    0.35,
+    0.27,
+    0.11
+   ],
+   "radius": 0.026,
+   "material": "seal",
+   "rot": [
+    -12,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "screen_face_1",
+   "shape": "box",
+   "at": [
+    0,
+    0.53,
+    -4.704
+   ],
+   "size": [
+    0.29,
+    0.21,
+    0.012
+   ],
+   "material": "display",
+   "rot": [
+    -12,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "screen_housing_2",
+   "shape": "rounded_box",
+   "at": [
+    0.39,
+    0.53,
+    -4.77
+   ],
+   "size": [
+    0.35,
+    0.27,
+    0.11
+   ],
+   "radius": 0.026,
+   "material": "seal",
+   "rot": [
+    -12,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "screen_face_2",
+   "shape": "box",
+   "at": [
+    0.39,
+    0.53,
+    -4.704
+   ],
+   "size": [
+    0.29,
+    0.21,
+    0.012
+   ],
+   "material": "display",
+   "rot": [
+    -12,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "annunciator_0",
+   "shape": "box",
+   "at": [
+    -0.25,
+    0.72,
+    -4.78
+   ],
+   "size": [
+    0.055,
+    0.028,
+    0.035
+   ],
+   "material": "amber"
+  },
+  {
+   "name": "annunciator_1",
+   "shape": "box",
+   "at": [
+    -0.15,
+    0.72,
+    -4.78
+   ],
+   "size": [
+    0.055,
+    0.028,
+    0.035
+   ],
+   "material": "amber"
+  },
+  {
+   "name": "annunciator_2",
+   "shape": "box",
+   "at": [
+    -0.04999999999999999,
+    0.72,
+    -4.78
+   ],
+   "size": [
+    0.055,
+    0.028,
+    0.035
+   ],
+   "material": "amber"
+  },
+  {
+   "name": "annunciator_3",
+   "shape": "box",
+   "at": [
+    0.050000000000000044,
+    0.72,
+    -4.78
+   ],
+   "size": [
+    0.055,
+    0.028,
+    0.035
+   ],
+   "material": "amber"
+  },
+  {
+   "name": "annunciator_4",
+   "shape": "box",
+   "at": [
+    0.15000000000000002,
+    0.72,
+    -4.78
+   ],
+   "size": [
+    0.055,
+    0.028,
+    0.035
+   ],
+   "material": "amber"
+  },
+  {
+   "name": "annunciator_5",
+   "shape": "box",
+   "at": [
+    0.25,
+    0.72,
+    -4.78
+   ],
+   "size": [
+    0.055,
+    0.028,
+    0.035
+   ],
+   "material": "amber"
+  },
+  {
+   "name": "pedal_-1",
+   "shape": "rounded_box",
+   "at": [
+    -0.19,
+    -0.17,
+    -5.02
+   ],
+   "size": [
+    0.15,
+    0.16,
+    0.05
+   ],
+   "radius": 0.015,
+   "material": "metal",
+   "rot": [
+    20,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "pedal_1",
+   "shape": "rounded_box",
+   "at": [
+    0.19,
+    -0.17,
+    -5.02
+   ],
+   "size": [
+    0.15,
+    0.16,
+    0.05
+   ],
+   "radius": 0.015,
+   "material": "metal",
+   "rot": [
+    20,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "hud_frame",
+   "shape": "tube",
+   "path": [
+    [
+     -0.31,
+     0.68,
+     -4.93
+    ],
+    [
+     -0.31,
+     1,
+     -4.95
+    ],
+    [
+     0.31,
+     1,
+     -4.95
+    ],
+    [
+     0.31,
+     0.68,
+     -4.93
+    ]
+   ],
+   "radius": 0.018,
+   "seg": 8,
+   "material": "seal"
+  }
+ ],
+ "pivot": "origin",
+ "texture": {
+  "mode": "trim",
+  "size": 1024,
+  "density": 128,
+  "strips": {
+   "graphite": [
+    0,
+    0.16666666666666666
+   ],
+   "metal": [
+    0.16666666666666666,
+    0.3333333333333333
+   ],
+   "fabric": [
+    0.3333333333333333,
+    0.5
+   ],
+   "seal": [
+    0.5,
+    0.6666666666666666
+   ],
+   "display": [
+    0.6666666666666666,
+    0.8333333333333334
+   ],
+   "amber": [
+    0.8333333333333334,
+    1
+   ]
+  }
+ },
+ "lod": {
+  "ratios": [
+   1,
+   0.5,
+   0.25
+  ]
+ },
+ "collision": {
+  "mode": "none"
+ }
+}
