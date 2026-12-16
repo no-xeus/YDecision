@@ -35,3 +35,12 @@ bindings 16–24, PortraitData in the push constants (240 bytes), `Look::scanned
 new studio views. Device features newly required: textureCompressionBC, samplerAnisotropy, fillModeNonSolid, shaderDemoteToHelperInvocation.
 CTest 6/6; `--studio --validate` and `--shots --size 800x800 --validate` without complaints. Risks: 81 MB more in the executable and
 ~100 MB VRAM always; a device without BC compression no longer starts. Details, costs and limits in [Portrait.md](Portrait.md).
+
+## Asset authoring framework, 2026-12-16
+Added asset/ on its own branch (feature/asset-authoring): the yda Python package (NumPy only), the asset/blender/run.py
+adapter (reuses models/kit.py), the C++ reader asset/runtime/yda.h, four benchmark recipes and Documentation/AssetAuthoring.md.
+CMake gains `YD_ASSET_TOOLS` (on), the `yda` library and the `assets` target. No file in src/, shaders/ or models/ changed;
+models/portrait/pack.py's encoders are read, not modified. CTest 10/10: the six suites, plus asset_fixture, asset (C++ reader),
+asset_py (29 Python tests) and asset_blender. All four benchmarks pass validation with no warnings at 2048 px. Not checked:
+Vulkan (nothing draws .yda yet) and in-engine art or performance. The previews are CPU renders of the compressed data. Risks:
+build time (about 5 min per asset at 2048 px), BC7 mode 6 only, and no renderer path. See the PROPOSED rows in Decisions.md.

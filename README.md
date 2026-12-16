@@ -46,6 +46,8 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
 - `src/travel`: places, level ground, jumping there. `src/menu`: the map.
 - `src/gpu`: device, window, memory. `src/renderer`: what is drawn, in which order. `shaders/`: how it looks.
 - `src/sky`: what the card works out beside the triangles: air, shadows of mountains, clouds, exposure. `src/stones`: loose stones.
+- `asset/`: the asset authoring tools (recipes in, `.yda` out) and `asset/runtime/yda.h`, their reader; not used by the game yet.
+  `asset/yd-asset ops` lists what a recipe can say. See Documentation/AssetAuthoring.md.
 
 ## Rules that keep it precise
 

@@ -23,11 +23,11 @@ add_test(NAME asset_fixture COMMAND "${Python3_EXECUTABLE}" -B "${YDA_TOOL}" bui
 set_tests_properties(asset_fixture PROPERTIES FIXTURES_SETUP yda_fixture)
 add_test(NAME asset COMMAND asset_test "${YDA_OUT}/test/test_fixture.yda")
 set_tests_properties(asset PROPERTIES FIXTURES_REQUIRED yda_fixture)
-add_test(NAME asset_py COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}/tests" -p "test_[!b]*.py")
+add_test(NAME asset_py COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
 find_program(YD_BLENDER blender)
-if(YD_BLENDER AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_blender.py")
-  add_test(NAME asset_blender COMMAND "${Python3_EXECUTABLE}" -B -m unittest "test_blender"
+if(YD_BLENDER AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/blender_check.py")
+  add_test(NAME asset_blender COMMAND "${Python3_EXECUTABLE}" -B -m unittest "blender_check"
            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")
   set_tests_properties(asset_blender PROPERTIES ENVIRONMENT "YD_BLENDER=${YD_BLENDER}")
 endif()
