@@ -1,6 +1,7 @@
 // yd-craft: the spacecraft SDK's command line for agents and authors. Compact JSON on stdout, stable codes, exit status
 // 0 good, 1 checks failed, 2 usage or unreadable input. Commands and fields are proposals (Documentation/SpacecraftSDK.md).
 #include "craft/def.h"
+#include "craft/layout.h"
 #include "craft/state.h"
 
 #include <cstdio>
@@ -14,7 +15,8 @@ static void usage() {
     std::fputs(
         "yd-craft schema [section]               format discovery (ship, type, families, networks, sizes, codes, ...)\n"
         "yd-craft validate SHIP.json [--text]    every check; JSON report, or one line per diagnostic\n"
-        "yd-craft inspect SHIP.json [WHAT] [ID]  summary | mass | components | compartments | connections | ids | <kind> <id>\n"
+        "yd-craft inspect SHIP.json [WHAT] [ID]  summary | mass | components | compartments | connections | ids | reach\n"
+        "                                        component ID | room ID | deck ID | route FROM [TO|exterior] [BODY]\n"
         "yd-craft state SHIP.json [--fill F]     a fresh instance state\n"
         "yd-craft state-check SHIP.json STATE    read a state against the definition\n",
         stderr);
@@ -82,7 +84,7 @@ static void component(json::Writer& w, const Definition& d, const Component& c) 
     w.end_object();
 }
 
-static int inspect(const Definition& d, const std::string& what, const std::string& id) {
+static int inspect(const Definition& d, const std::string& what, const std::string& id, const std::vector<std::string>& extra) {
     json::Writer w;
     w.begin_object();
     if (what == "summary") summary(w, d);
@@ -135,6 +137,66 @@ static int inspect(const Definition& d, const std::string& what, const std::stri
         list("types", d.types), list("sectors", d.sectors), list("decks", d.decks), list("compartments", d.compartments);
         list("openings", d.openings), list("joints", d.joints), list("components", d.components), list("connections", d.connections);
         list("damage_regions", d.regions), list("assets", d.assets), list("structure", d.structure);
+    } else if (what == "route" && !id.empty()) {
+        auto room = [&](const std::string& n) { return n == "exterior" ? EXTERIOR : d.find("compartment", n); };
+        const int a = room(id), b = room(extra.size() > 0 ? extra[0] : "exterior");
+        const BodySize* body = &d.bodies[0];
+        for (const auto& x : d.bodies) if (extra.size() > 1 && x.id == extra[1]) body = &x;
+        if ((a < 0 && a != EXTERIOR) || (b < 0 && b != EXTERIOR)) { std::fprintf(stderr, "route: unknown room\n"); return 2; }
+        auto r = route(d, a, b, body);
+        w.field("from", id).field("to", extra.size() > 0 ? extra[0] : "exterior").field("body", body->id).field("found", r.has_value());
+        if (r) {
+            w.field("length_m", r->length);
+            w.key("rooms").begin_array();
+            for (int x : r->rooms) w.value(x == EXTERIOR ? std::string("exterior") : d.compartments[size_t(x)].id);
+            w.end_array().key("openings").begin_array();
+            for (int x : r->openings) w.value(d.openings[size_t(x)].id + ":" + d.openings[size_t(x)].kind);
+            w.end_array();
+        }
+    } else if (what == "reach") {
+        w.key("rooms").begin_array();
+        for (size_t i = 0; i < d.compartments.size(); ++i) {
+            const Compartment& c = d.compartments[i];
+            w.begin_object().field("id", c.id).field("walkable", c.walkable);
+            w.key("exit_m").begin_object();
+            for (const auto& b : d.bodies) {
+                auto r = route(d, int(i), EXTERIOR, &b);
+                if (r) w.field(b.id, r->length); else w.key(b.id).null();
+            }
+            w.end_object();
+            w.field("lift_only", lift_only_exit(d, int(i), d.bodies[0]));
+            w.end_object();
+        }
+        w.end_array();
+    } else if ((what == "deck" || what == "room") && !id.empty()) {
+        const int deck = what == "deck" ? d.find("deck", id) : -1, only = what == "room" ? d.find("compartment", id) : -1;
+        if (deck < 0 && only < 0) { std::fprintf(stderr, "no %s '%s'\n", what.c_str(), id.c_str()); return 2; }
+        w.key("rooms").begin_array();
+        for (size_t i = 0; i < d.compartments.size(); ++i) {
+            const Compartment& c = d.compartments[i];
+            if (deck >= 0 ? c.deck != deck : int(i) != only) continue;
+            w.begin_object().field("id", c.id).field("kind", c.kind).field("volume_m3", c.volume()).field("crawl", c.crawl);
+            w.key("boxes").begin_array();
+            for (const Box& b : c.volumes) w.begin_array().value(b.min.x).value(b.min.y).value(b.min.z).value(b.max.x).value(b.max.y).value(b.max.z).end_array();
+            w.end_array().key("openings").begin_array();
+            for (const auto& o : d.openings)
+                for (int k = 0; k < 2; ++k)
+                    if (o.between[k] == int(i)) {
+                        const int other = o.between[1 - k];
+                        w.begin_object().field("id", o.id).field("kind", o.kind).field("passage", o.passage)
+                            .field("to", other == EXTERIOR ? std::string("exterior") : d.compartments[size_t(other)].id);
+                        w.key("size").begin_array().value(o.width).value(o.height).end_array().end_object();
+                    }
+            w.end_array().key("components").begin_array();
+            for (const auto& k : d.components)
+                if (k.compartment == int(i)) {
+                    const Aabb a = aabb(d, k);
+                    w.begin_object().field("id", k.id).field("family", d.type_of(k).family);
+                    w.key("box").begin_array().value(a.min.x).value(a.min.y).value(a.min.z).value(a.max.x).value(a.max.y).value(a.max.z).end_array().end_object();
+                }
+            w.end_array().end_object();
+        }
+        w.end_array();
     } else if (what == "component" && !id.empty()) {
         const int i = d.find("component", id);
         if (i < 0) { std::fprintf(stderr, "no component '%s'\n", id.c_str()); return 2; }
@@ -178,7 +240,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     const Definition& d = *l.def;
-    if (cmd == "inspect") return inspect(d, a.size() > 2 ? a[2] : "summary", a.size() > 3 ? a[3] : "");
+    if (cmd == "inspect") return inspect(d, a.size() > 2 ? a[2] : "summary", a.size() > 3 ? a[3] : "", std::vector<std::string>(a.begin() + std::min<long>(4, long(a.size())), a.end()));
     if (cmd == "state") {
         double fill = 1;
         if (a.size() > 3 && a[2] == "--fill") fill = std::atof(a[3].c_str());

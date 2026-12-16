@@ -1,4 +1,5 @@
 #include "def.h"
+#include "layout.h"
 #include "state.h"
 
 #include <algorithm>
@@ -251,6 +252,8 @@ struct Loader {
         }
         if (auto t = root.get("types"); t && t->is(Value::Array)) types_from(*t, base, "");
 
+        for (const auto& b : items(root, "bodies")) d.bodies.push_back({text(b.get("id")), num(b.get("height")), num(b.get("radius"))});
+        if (d.bodies.empty()) d.bodies = {{"standard", 1.8, 0.3}, {"suited", 1.95, 0.35}};
         for (const auto& s : items(root, "structure")) d.structure.push_back({text(s.get("id")), box(s.get("box")), num(s.get("mass_kg")), num(s.get("hollow"))});
         for (const auto& s : items(root, "sectors")) d.sectors.push_back({text(s.get("id")), text(s.get("name")), box(s.get("box"))});
         for (const auto& s : items(root, "decks")) d.decks.push_back({text(s.get("id")), -1, num(s.get("floor_y")), num(s.get("height"))});
@@ -259,6 +262,8 @@ struct Loader {
             for (const auto& b : items(s, "volumes")) c.volumes.push_back(box(&b));
             c.pressurised = flag(s.get("pressurised"), true);
             c.walkable = flag(s.get("walkable"), true);
+            c.crawl = flag(s.get("crawl"), false);
+            if (auto g = s.get("cargo_clearance")) c.cargo = v3(g);
             d.compartments.push_back(c);
         }
         for (const auto& s : items(root, "openings")) {
@@ -266,6 +271,7 @@ struct Loader {
             o.at = v3(s.get("at"));
             if (auto z = s.get("size")) o.width = num(z->get("width")), o.height = num(z->get("height"));
             o.seals = flag(s.get("seals"), o.kind != "vent");
+            o.passage = text(s.get("passage"), o.kind == "vent" ? "gas" : "people");
             d.openings.push_back(o);
         }
         for (const auto& s : items(root, "joints")) {
@@ -537,6 +543,7 @@ Loaded load_text(const std::string& text, const std::string& path) {
             l.walk.add("MASS", "declared.com", b, v->get("declared"));
         }
     }
+    if (!l.errors()) check_layout(l.d, r.diagnostics);
     if (!l.errors()) r.def = std::move(l.d);
     return r;
 }
@@ -617,8 +624,11 @@ MassProperties mass_properties(const Definition& d, const State* s) {
         const ComponentType& t = d.type_of(c);
         double m = t.mass_kg;
         if (t.family == "tank") m += c.cap(t, "capacity_kg") * (s ? s->fill(d, int(i)) : 0.0);
-        dvec3 size = glm::abs(glm::mat3_cast(c.rot) * t.size);
-        ps.push_back({m, c.at, size, 0});
+        const glm::dmat3 R = glm::mat3_cast(c.rot);
+        dvec3 size(0);
+        for (int a = 0; a < 3; ++a)
+            for (int k = 0; k < 3; ++k) size[a] += std::abs(R[k][a]) * t.size[k];
+        ps.push_back({m, c.at + R * dvec3(0, t.size.y / 2, 0), size, 0});   // the box stands on its mounting point
     }
     if (s)
         for (const auto& c : s->cargo) ps.push_back({c.mass_kg, c.at, dvec3(0), 0});

@@ -121,7 +121,7 @@ target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty yda)
 
 # The spacecraft SDK (Documentation/SpacecraftSDK.md): definitions, state and ship simulation, no graphics, no Jolt.
-add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp)
+add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp src/craft/layout.cpp)
 target_include_directories(craft PUBLIC src)
 target_compile_options(craft PRIVATE -Wall -Wextra -Wno-missing-field-initializers -O2)
 target_link_libraries(craft PUBLIC glm::glm)
@@ -151,7 +151,7 @@ if(Python3_Interpreter_FOUND)
     "${CMAKE_BINARY_DIR}/test_tug.hull.json" "${CMAKE_SOURCE_DIR}/craft/ships/test_tug.hull.json")
   set_tests_properties(craft_hull_rings_current PROPERTIES DEPENDS craft_hull_rings)
 endif()
-foreach(f legacy_utility test_tug)
+foreach(f legacy_utility test_tug test_two_deck)
   add_test(NAME craft_cli_${f} COMMAND yd-craft validate "${CMAKE_SOURCE_DIR}/craft/ships/${f}.ship.json")
 endforeach()
 # Asset collision against what is drawn and in the simulation; the benchmark assets if built, else the fixture.

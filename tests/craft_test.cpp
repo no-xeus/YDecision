@@ -1,5 +1,6 @@
 // Spacecraft SDK: schema, registry, validation and instance state (S1). CPU only.
 #include "craft/def.h"
+#include "craft/layout.h"
 #include "craft/state.h"
 #include "ship.h"
 
@@ -20,6 +21,7 @@ static void check(bool ok, const char* what, double value = 0) {
 static const std::string DIR = YD_CRAFT;
 static const std::string TUG = DIR + "/ships/test_tug.ship.json";
 static const std::string LEGACY = DIR + "/ships/legacy_utility.ship.json";
+static const std::string TWO = DIR + "/ships/test_two_deck.ship.json";
 
 static bool has(const std::vector<Diagnostic>& ds, const std::string& code, bool error = true) {
     for (const auto& d : ds)
@@ -249,6 +251,63 @@ static void hull_fit() {
     check(has(e.diagnostics, "HULL_FIT"), "clearance is enforced");
 }
 
+static json::Value& find(json::Value& v, const char* list, const char* id) {
+    for (auto& c : member(v, list).items) if (c.get("id")->s == id) return c;
+    return v;
+}
+static json::Value vec(double x, double y, double z) {
+    json::Value v; v.type = json::Value::Array; v.items = {number(x), number(y), number(z)}; return v;
+}
+
+static void layout() {
+    std::printf("-- Spatial architecture (S3)\n");
+    Loaded l = load(TWO);
+    for (const auto& d : l.diagnostics) std::printf("      %s %s %s\n", d.code.c_str(), d.path.c_str(), d.message.c_str());
+    check(l.ok() && l.diagnostics.empty(), "two-deck fixture validates", double(l.diagnostics.size()));
+    if (!l.ok()) return;
+    const Definition& d = *l.def;
+    const int bridge = d.find("compartment", "bridge"), hold = d.find("compartment", "hold"), shaft = d.find("compartment", "shaft");
+    auto r = route(d, bridge, EXTERIOR, &d.bodies[0]);
+    check(r && r->openings.size() == 4 && d.openings[size_t(r->openings[1])].id == "stair", "bridge to outside: door, stair, door, ramp", r ? r->length : 0);
+    check(r && r->length > 15 && r->length < 25, "route length in metres", r ? r->length : 0);
+    auto crawl = route(d, shaft, hold, &d.bodies[1]);
+    check(crawl && d.openings[size_t(crawl->openings[0])].id == "shaft_hatch", "crawlway reached through its hatch, suited too");
+    const glm::dvec2 big(1.6, 1.7);
+    check(!route(d, d.find("compartment", "engine_room"), d.find("compartment", "corridor_lower"), nullptr, &big) &&
+          route(d, d.find("compartment", "engine_room"), EXTERIOR, nullptr, &big), "a reactor-sized load leaves by the equipment hatch only");
+
+    struct Case { const char* what; const char* code; std::function<void(json::Value&)> edit; bool error = true; };
+    const std::vector<Case> cases = {
+        {"rooms sharing space", "OVERLAP", [](json::Value& v) { member(member(find(v, "compartments", "quarters"), "volumes").items[0], "min") = vec(0.5, 2.6, -6); }},
+        {"door away from the rooms it joins", "OPENING_FIT", [](json::Value& v) { member(find(v, "openings", "hold_door"), "at") = vec(0, 1.05, 3); }},
+        {"door too narrow for a suited body", "NAV_CLEARANCE", [](json::Value& v) { member(member(find(v, "openings", "bridge_door"), "size"), "width") = number(0.7); }},
+        {"door too low", "NAV_CLEARANCE", [](json::Value& v) { member(member(find(v, "openings", "bridge_door"), "size"), "height") = number(1.7); }},
+        {"walkable room too low to stand", "NAV_HEADROOM", [](json::Value& v) { member(member(member(find(v, "compartments", "bridge"), "volumes").items[0], "max"), "y").n = 0; member(member(find(v, "compartments", "bridge"), "volumes").items[0], "max") = vec(1.5, 4.3, -6); }},
+        {"room without a way in (its vent remains)", "NAV_UNREACHABLE", [](json::Value& v) { auto& o = member(v, "openings").items; o.erase(std::remove_if(o.begin(), o.end(), [](auto& x) { return x.get("id")->s == "bridge_door"; }), o.end()); }},
+        {"only a lift leads out (warning)", "NAV_EGRESS", [](json::Value& v) { auto& o = member(v, "openings").items; o.erase(std::remove_if(o.begin(), o.end(), [](auto& x) { return x.get("id")->s == "stair"; }), o.end()); }, false},
+        {"bunk across the corridor between its doors", "NAV_BLOCKED", [](json::Value& v) {
+             json::Value c{json::Value::Object};
+             member(c, "id") = str("bunk_in_way"), member(c, "type") = str("test_bunk"), member(c, "at") = vec(0, 2.6, -3.5), member(c, "compartment") = str("corridor_upper");
+             member(c, "rot") = vec(0, 90, 0);
+             member(v, "components").items.push_back(c); }},
+        {"equipment outside its room", "COMPONENT_FIT", [](json::Value& v) { member(find(v, "components", "bunk"), "at") = vec(3.8, 2.6, -4); }},
+        {"two pieces of equipment in one place", "COMPONENT_OVERLAP", [](json::Value& v) { member(find(v, "components", "rack"), "at") = vec(0, 0, 4), member(v, "components").items.push_back(find(v, "components", "rack")), member(member(v, "components").items.back(), "id") = str("rack_2"); }},
+        {"service space taken", "SERVICE_BLOCKED", [](json::Value& v) {
+             json::Value c{json::Value::Object};
+             member(c, "id") = str("crate_seat"), member(c, "type") = str("test_seat"), member(c, "at") = vec(1.7, 0, -4.4), member(c, "compartment") = str("engine_room");
+             member(v, "components").items.push_back(c); }},
+        {"reactor that cannot be carried out", "SERVICE_REMOVAL", [](json::Value& v) { member(member(find(v, "openings", "engine_hatch"), "size"), "width") = number(1.2); }},
+        {"cargo that cannot reach the hold", "CARGO_PATH", [](json::Value& v) { member(find(v, "compartments", "hold"), "cargo_clearance") = vec(3.2, 2.0, 3.0); }},
+        {"room floor off its deck (warning)", "DECK_FLOOR", [](json::Value& v) { member(find(v, "compartments", "quarters"), "deck") = str("lower"); }, false},
+    };
+    for (const auto& c : cases) {
+        Loaded m = mutate(TWO, c.edit);
+        bool found = has(m.diagnostics, c.code, c.error);
+        if (!found) for (const auto& x : m.diagnostics) std::printf("      got %s %s\n", x.code.c_str(), x.message.c_str());
+        check(found && (c.error ? !m.ok() : true), c.what, double(m.diagnostics.size()));
+    }
+}
+
 static void discovery() {
     std::printf("-- Schema discovery\n");
     for (const char* s : {"", "ship", "type", "catalog", "state", "families", "networks", "sizes", "codes", "conventions"}) {
@@ -270,6 +329,7 @@ int main() {
     malformed();
     digest_and_state();
     hull_fit();
+    layout();
     discovery();
     std::printf(failed ? "%d FAILED\n" : "all good\n", failed);
     return failed ? 1 : 0;

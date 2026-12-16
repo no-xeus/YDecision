@@ -153,3 +153,37 @@ Full builds: `test_tug_hull` PASS 22/22 checks (27.5 k LOD 0 faces, 248 px/m med
 stages); cutaway WARN only for its intentionally open cut edges. The CPU preview (build/assets/ships/*.preview.png)
 shows the shell, cutouts, reveals, frames and layer rims. This is representative construction for tool testing:
 materials and form are not final art, and no Vulkan capture was made.
+
+## S3 — spatial architecture
+
+`src/craft/layout.*` checks the ship as a place to walk and service, on every load. Rooms are compartments (unions
+of boxes, one floor height each); openings join two rooms or a room and the exterior. Opening kinds add `stair`,
+`ladder` and `lift` between decks; `passage` says what passes (`people`, `equipment` for removal hatches,
+`gas` for vents). Rooms may be `crawl` (maintenance crawlways) and declare a `cargo_clearance`. `bodies` lists the
+people the layout must admit; by default the player capsule of src/sim.h (1.8 m, radius 0.3 m) and a suited test
+preset (1.95 m, 0.35 m). Component boxes stand on their mounting point (bottom centre), as yda props.
+
+| Code | Check |
+|---|---|
+| OVERLAP | No two rooms share space |
+| OPENING_FIT | An opening lies on the boundary of what it joins (slack for walls, hull and stairwells) |
+| NAV_CLEARANCE, NAV_HEADROOM | Every body fits every people opening (upright through doors, ramps, stairs, lifts; lengthwise through hatches and ladders) and stands in every walkable room (or crawls in crawlways) |
+| NAV_UNREACHABLE, NAV_EGRESS | Every walkable room reachable from outside by every body; warning where only lifts lead out (lifts fail unpowered) |
+| NAV_BLOCKED | Inside each room the openings share one connected free floor area at 0.1 m for every body, clear of walls and of equipment between floor and head height |
+| COMPONENT_FIT, COMPONENT_OVERLAP | Equipment within its room; no two pieces in one place |
+| SERVICE_BLOCKED, SERVICE_REMOVAL | Service clearance inside the room and free; every replaceable part (panel or exposed, with a replacement time) has a way out through openings its section fits |
+| CARGO_PATH | The declared load reaches the room from outside |
+| DECK_FLOOR | Warning: room floor away from its deck |
+
+Queries: `yd-craft inspect SHIP reach` (way out per room and body, lift-only flag), `route FROM [TO|exterior] [BODY]`
+(rooms, openings and metres), `room ID`, `deck ID` (boxes, openings with sizes and passage, equipment boxes).
+Routes are Dijkstra over openings with distances between opening centres.
+
+Fixture `craft/ships/test_two_deck.ship.json`: hold with ramp and cargo clearance, two corridors joined by a stair and
+a lift, engine room with an equipment hatch, a crawlway, quarters and bridge with a vent. The tug gained a reactor
+removal hatch and the matching hull cutout; its equipment and the legacy fixture moved to fit the new checks (the
+legacy fixture's generator is `tools/craft_legacy_fixture.py`).
+
+Evidence (CPU): craft_test 101 checks, including 14 S3 cases each giving its code; route bridge → exterior for the suited
+body 16.7 m via door, stair, door, ramp. CTest 25/25. Not covered: stairs and ladders as geometry, sloped or stepped
+floors, Jolt capsule traversal and both cameras in the running game (S6/S7, S9).

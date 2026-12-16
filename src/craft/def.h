@@ -72,12 +72,13 @@ struct Compartment {
     std::string id, kind, access = "crew";
     int deck = -1;
     std::vector<Box> volumes;
-    bool pressurised = true, walkable = true;
+    bool pressurised = true, walkable = true, crawl = false;
+    std::optional<dvec3> cargo;              // clearance w h l
     double volume() const;               // m3, sum of boxes less pairwise overlaps (boxes should not overlap)
 };
 constexpr int EXTERIOR = -2;             // in Opening::between and DamageRegion::compartment
 struct Opening {
-    std::string id, kind, normally = "shut", fail = "as_is";
+    std::string id, kind, normally = "shut", fail = "as_is", passage = "people";
     int between[2] = {-1, -1};           // compartment index or EXTERIOR
     dvec3 at{0};
     double width = 0, height = 0;
@@ -125,6 +126,8 @@ struct HullRings {
     const Cut* cutout_at(const dvec3& p, double slack) const;
 };
 
+struct BodySize { std::string id; double height = 1.8, radius = 0.3; };
+
 struct Definition {
     std::string id, name, preset = "draft", provenance, role, environment, size_class, file;
     std::string faction, manufacturer;
@@ -146,6 +149,7 @@ struct Definition {
     std::vector<DamageRegion> regions;
     std::vector<AssetRef> assets;
     std::optional<HullRings> hull;
+    std::vector<BodySize> bodies;
     std::string digest;                          // of the canonical definition and every catalog, hex
 
     int find(const std::string& kind, const std::string& id) const;   // index or -1
