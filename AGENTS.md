@@ -14,3 +14,7 @@ Keep character refinements in models/fit.py separate from the authored body.mesh
 ## World ecology / Codex handoff
 
 For first-world terrain, biome, flora, climate or ecosystem tasks, read [Documentation/CodexWorldHandoff.md](Documentation/CodexWorldHandoff.md) before editing. It contains the immediate work queue, accepted design constraints, validation gates and token-efficient workflow. Do not restart the architecture discussion or repeat completed audits.
+
+## Planetary environment authoring / Astra handoff
+
+For geographic editing, world population, architecture, infrastructure or environment rendering tasks on feature/planet-authoring, read [Documentation/PlanetAuthoringDesign.md](Documentation/PlanetAuthoringDesign.md) and [Documentation/PlanetAuthoringHandoff.md](Documentation/PlanetAuthoringHandoff.md). Reuse integrated P0–P7/A0–A7; do not redo them. Keep authored content separate from persistent simulation edits, use local origins and double world transforms, follow E0–E10 acceptance gates. Do not merge or alter other agents' worktrees.
