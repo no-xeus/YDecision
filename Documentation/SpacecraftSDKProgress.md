@@ -18,11 +18,11 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S6 flight and travel (craft library) | done | 2ddbceb | flight_test 37 checks; CTest 32/32; game wiring is S6b |
 | S7 articulation | done | 5d35881 | joints_test 33 checks; CTest 34/34 |
 | S8 damage and repairs | done | 3b5749f | damage_test 38 checks; CTest 35/35 |
-| S9 compiler and runtime | part 1 done | see git log | compile_test 45 checks; CTest 37/37; game binding next |
+| S9 compiler and runtime | library done | bd249e2, see git log | compile_test 45, craft_jolt_test 11; CTest 38/38; game wiring awaits decision |
 
-Next task: S9 part 2: bind compile.h/runtime.h into the game (Jolt compound per SDK ship, asset stream residency).
-* S9 includes the deferred S6b game wiring: src/sim.* room gravity from craft::felt, routes instead
-  of Spot teleport for SDK ships, sleep = advance(), instruments from route_view; legacy craft and saves untouched. Then S10.
+Next task: S10 (agent CLI, Blender hooks, benchmark fixtures, acceptance report).
+* Game wiring of SDK ships into src/sim.* (spawn, CraftBody room for the person, sleep = advance(), route instruments)
+  awaits a creator decision (Decisions.md PROPOSED row); legacy craft and saves untouched.
 Keep fixtures compact: `python3 -B tools/craft_format.py FILE` (CTest craft_format checks).
 Hull rings after hull edits:
 `python3 -B asset/yd-asset hull asset/recipes/ships/test_tug_hull.json --rings craft/ships/test_tug.hull.json --every 0.25`.

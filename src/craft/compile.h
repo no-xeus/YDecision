@@ -19,7 +19,7 @@
 namespace craft {
 
 struct CompileOptions {
-    double wall_m = 0.1;                        // slab thickness, centred on each room face
+    double wall_m = 0.1;                        // slab thickness: outside the room, centred where two rooms meet
     double portal_reach_m = 0.6;                // an opening this close to a room face cuts it (outer hatches sit in the hull)
     uint32_t texture_sets = 256;                // the stream's resident cap (src/assets.h)
     int view_depth = 3;                         // portals followed for the per-view budget

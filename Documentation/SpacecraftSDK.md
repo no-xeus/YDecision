@@ -439,3 +439,24 @@ and hull parts; inside with doors shut: the cabin only. CTest 37/37 (with `craft
 Not yet: binding to Jolt (moving compound body for the ship-local shapes), the asset stream and the renderer; merged
 sector stand-in meshes (the tree marks where they go; `yd-asset assemble` is the intended builder); measurements at
 benchmark scale (S10 fixtures).
+
+## S9 part 2 — Jolt binding (`src/craft_jolt.*`, library `craft_jolt`)
+
+`CraftBody(definition, compiled)`: the interior is its own Jolt space in ship axes (as `Sim`'s room is for the legacy
+craft), so what is aboard keeps ship-local positions through flight and origin rebasing. Walls, floors and fixed parts
+are one static compound; opening leaves and jointed parts are kinematic bodies that `sync(State)` adds, removes and
+poses. No uniform room gravity: `step(dt, felt)` gives each loose body what it feels at its place (`craft::felt`), so
+artificial gravity off, thrust and turns act on cargo. `exterior()` is a compound of structure boxes and hull-mounted
+parts for a world-space body (until hull asset collision is bound). Compiler change with it: slabs that border no other
+room now lie outside the room (floors at the authored floor height); walls between rooms stay centred.
+
+Evidence (CPU Jolt, craft_jolt_test 11 checks): 65 static shapes, five leaves, an exterior; a ray through the shut
+cockpit door stops, open passes; floor and wall beside the door solid; a crate settles on the cabin floor (centre
+0.15 m) under 1 g, slides to the rear wall (z −1.2) when the ship accelerates forward at 3 m/s²; with nothing felt it
+floats in place; a thrown ball stops at the shut door and goes through the open one; the lander's leaf, engine and
+three gear legs are kinematic and the open leaf lies where the hinge puts it. CTest 38/38.
+
+Not wired into the playable game. `Sim` owns one legacy craft with constants from `ship.h`; putting an SDK ship in
+the world (which ship, where, replacing or beside the legacy craft), sleep through `Systems::advance`, route
+instruments and the person's character in a `CraftBody` room need a creator decision first (see Decisions.md), and
+then Vulkan checks this machine cannot run.

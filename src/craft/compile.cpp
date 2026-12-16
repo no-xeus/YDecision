@@ -161,8 +161,25 @@ Compiled compile(const Definition& d, const CompileOptions& o) {
                         if (op.between[0] != int(ri) && op.between[1] != int(ri)) continue;
                         subtract(rs, aperture(op, a));
                     }
-                    for (const Rect& x : rs)
+                    // Shared with a later room: centred on the face. Bordering no room: outside, keeping the room's
+                    // floor, ceiling and walls where they were authored.
+                    std::vector<Rect> shared, outer = rs;
+                    for (size_t rj = ri + 1; rj < d.compartments.size(); ++rj)
+                        for (const Box& q : d.compartments[rj].volumes) {
+                            const double other = hi ? q.min[a] : q.max[a];
+                            if (std::abs(other - plane) >= 1e-6) continue;
+                            const Rect f = face_rect(q, a);
+                            for (const Rect& x : outer) {
+                                const Rect i{std::max(x.u0, f.u0), std::max(x.v0, f.v0), std::min(x.u1, f.u1), std::min(x.v1, f.v1)};
+                                if (!empty(i)) shared.push_back(i);
+                            }
+                            subtract(outer, f);
+                        }
+                    const double out = hi ? o.wall_m / 2 : -o.wall_m / 2;
+                    for (const Rect& x : shared)
                         c.collision.push_back({r.id + ".wall" + std::to_string(wall++), "wall", slab(x, a, plane, o.wall_m), r.id, -1});
+                    for (const Rect& x : outer)
+                        c.collision.push_back({r.id + ".wall" + std::to_string(wall++), "wall", slab(x, a, plane + out, o.wall_m), r.id, -1});
                 }
         }
     }

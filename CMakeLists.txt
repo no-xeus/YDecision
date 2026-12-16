@@ -111,6 +111,10 @@ set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS BODY_M
 add_library(sim STATIC src/sim.cpp src/proxy.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp src/farm.cpp)
 target_compile_options(sim PRIVATE -Wall -Wextra)
 target_link_libraries(sim PUBLIC world yda PRIVATE Jolt)
+# An SDK ship's interior and exterior in Jolt (S9), beside the legacy craft.
+add_library(craft_jolt STATIC src/craft_jolt.cpp)
+target_compile_options(craft_jolt PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_link_libraries(craft_jolt PUBLIC craft Jolt PRIVATE sim)
 
 add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/flora.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/portrait.cpp src/assets.cpp src/yard.cpp src/renderer.cpp ${SPV})
 set_source_files_properties(src/suit.cpp PROPERTIES COMPILE_DEFINITIONS YD_PROBE="${CMAKE_SOURCE_DIR}/models/studio.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/studio.bin")
@@ -167,6 +171,11 @@ target_link_libraries(compile_test PRIVATE craft)
 target_compile_options(compile_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers -O2)
 target_compile_definitions(compile_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft" YD_BUILD="${CMAKE_BINARY_DIR}")
 add_test(NAME craft_compile COMMAND compile_test)
+add_executable(craft_jolt_test tests/craft_jolt_test.cpp)
+target_link_libraries(craft_jolt_test PRIVATE craft_jolt sim)
+target_compile_options(craft_jolt_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers -O2)
+target_compile_definitions(craft_jolt_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
+add_test(NAME craft_jolt COMMAND craft_jolt_test)
 add_test(NAME craft_cli_compile COMMAND yd-craft compile "${CMAKE_SOURCE_DIR}/craft/ships/test_two_deck.ship.json" "${CMAKE_BINARY_DIR}/craft_compiled")
 add_test(NAME craft_cli_simulate COMMAND yd-craft simulate "${CMAKE_SOURCE_DIR}/craft/ships/test_tug.ship.json" --seconds 5 --occupants cabin:2 --breach engine_room:0.01)
 # The tug's hull rings are generated from its recipe: they must be current.
