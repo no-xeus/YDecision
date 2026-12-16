@@ -277,7 +277,7 @@ static dvec3 apparent_star(const Body& planet, const WorldClock& clock) {
     return planet.pos + glm::length(planet.pos) * clock.local_sun(-planet.pos, {0,1,0});
 }
 
-static void shots(const Options& o, const World& world) {
+static void shots(const Options& o, World& world) {
     std::filesystem::create_directories(o.shots);
     Gpu gpu(nullptr, o.size, false, o.validate);
     Renderer r(gpu, world);
@@ -804,10 +804,56 @@ static void shots(const Options& o, const World& world) {
             all.push_back({std::string("weather ")+labels[k],view});
         }
     }
-    for (const Shot& p : all) {
+    if (o.only=="conflict") {
+        auto& b = world.bodies.front();
+        trials.reserve(8);
+        for (bool rail : {false,true}) {
+            Ecology state(b.radius);
+            state.weather.emplace(b);
+            state.civilisation.found(*state.weather,spots[6].cam.pos-b.pos);
+            auto& site = sites[2];
+            Camera c = rail ? spots[6].cam : spots[8].cam;
+            auto d = glm::normalize(c.pos-b.pos);
+            auto right = glm::normalize(glm::cross(c.forward(),d)), ahead = glm::cross(d,right);
+            auto target = rail ? site.centre-site.right*21.+site.forward*21. : c.pos+ahead*8.-right*2.;
+            target -= d*b.altitude(target);
+            c.pos = target + d*(rail?16.:3.) - ahead*(rail?24.:8.) + right*2.;
+            c.rot = glm::quatLookAt(glm::normalize(target+d*(rail?4.:0.)-c.pos),d);
+            auto capture = [&](const char* label) {
+                trials.push_back(state);
+                Scene view{c};
+                view.site = rail ? &site : nullptr;
+                view.ecology = &trials.back();
+                all.push_back({std::string("conflict ")+(rail?"rail ":"forest ")+label,view});
+            };
+            auto send = [&](Ecology::Action kind,dvec3 point) {
+                if (!state.apply({state.sequence()+1,state.weather->hour,kind,point-b.pos}))
+                    throw std::runtime_error("invalid conflict fixture");
+            };
+            capture("before");
+            for (int j=0;j<20;++j) send(Ecology::Action::Path,target-ahead*double(j)+right*6.);
+            send(rail?Ecology::Action::Conflict:Ecology::Action::Crash,target);
+            capture("impact");
+            send(Ecology::Action::Secure,target);
+            for (int i=1;i<=1600;++i) {
+                state.advance(3600000000ULL,4);
+                if (i==800 || i==1600) capture(i==800?"repair":"six months");
+            }
+        }
+    }
+    for (Shot& p : all) {
         r.exposure = p.scene.studio.isolated() ? o.power : 1;
         ++n;
         if (p.name.find(o.only) == std::string::npos) continue;
+        if (o.only=="conflict") {
+            auto& b=world.bodies.front();
+            b.scars=p.scene.ecology->scars();
+            // Isolate surface response from seasonal snow, fog and cloud changes.
+            p.scene.ecology=&trials.front();
+            Aftermath aftermath;
+            aftermath.update(b,p.scene.site,p.scene.cam.pos);
+            p.scene.things=std::move(aftermath.parts);
+        }
         const auto t0 = Clock::now();
         int settled = 0;
         double pass[Gpu::PASSES]{}, peak_compute = 0;
@@ -1014,7 +1060,7 @@ struct Window {   // goes last, after everything that draws into it
     }
 };
 
-static void play(const Options& o, const World& world) {
+static void play(const Options& o, World& world) {
     Window w;
     if (!SDL_Init(SDL_INIT_VIDEO)) throw std::runtime_error(SDL_GetError());
     w.window = SDL_CreateWindow("YD", int(o.size.width), int(o.size.height), SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
@@ -1080,10 +1126,28 @@ static void play(const Options& o, const World& world) {
         if (!out || ec) fprintf(stderr,"Cannot save %s\n",regional.c_str());
     };
     auto sync_dispatch = [&] {
-        if (residents.pumpDelivered() && ecology.civilisation.dispatch(true,ecology.clock.elapsed_us/3600000000ULL))
+        if (residents.pumpDelivered() && ecology.apply({ecology.sequence()+1,ecology.clock.elapsed_us/3600000000ULL,
+            Ecology::Action::PumpDelivered,spots[6].cam.pos-world.bodies.front().pos}))
             save_ecology();
     };
     sync_dispatch();
+    auto& planet = world.bodies.front();
+    planet.scars = ecology.scars();
+    Aftermath aftermath;
+    bool tracks = true;
+    dvec3 lastTrack{};
+    const char* eventStatus = "";
+    auto event = [&](Ecology::Action kind,dvec3 local) {
+        if (!writable) return false;
+        if (!ecology.apply({ecology.sequence()+1,ecology.weather->hour,kind,local})) {
+            if (kind==Ecology::Action::Conflict || kind==Ecology::Action::Crash)
+                eventStatus="Impact declined. Check settlement occupancy and scar capacity.";
+            return false;
+        }
+        if (kind!=Ecology::Action::Path) eventStatus="";
+        if (kind!=Ecology::Action::Path) save_ecology();
+        return true;
+    };
     SDL_free(folder);
     if (std::ifstream f{person_file}; f) figure.look = Look::read({std::istreambuf_iterator<char>(f), {}}, figure.look);
     Look kept = figure.look, previous = kept;
@@ -1249,6 +1313,7 @@ static void play(const Options& o, const World& world) {
         const uint64_t before_us = uint64_t(time * 1e6);
         time += dt;
         ecology.advance(uint64_t(time * 1e6) - before_us, 128);
+        planet.scars = ecology.scars();
         kick *= std::exp(-dt * 9);
         auto axis = [&](SDL_Scancode plus, SDL_Scancode minus) { return double(k[plus]) - double(k[minus]); };
         in.move = {axis(SDL_SCANCODE_D, SDL_SCANCODE_A), axis(SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL), axis(SDL_SCANCODE_S, SDL_SCANCODE_W)};
@@ -1285,15 +1350,26 @@ static void play(const Options& o, const World& world) {
         const Site* site = local_site(sites, cam.pos);
         const auto actors = residents.update(cam.pos, time, dt);
         static const std::vector<Thing> empty_site;
-        if (sim.present()) sim.surroundings(site ? site->parts : empty_site, residents.bodies());
+        aftermath.update(planet,site,cam.pos);
+        if (sim.present()) sim.surroundings(aftermath.parts, residents.bodies());
         else sim.surroundings(empty_site, {});
         sim.advance(dt);
+        if (auto crash = sim.take_crash()) event(Ecology::Action::Crash,*crash-planet.pos);
         Person me;
         if (sim.present()) {
             me = sim.person();
             cam.pos = me.eyes;
             cam.rot = me.rot;
             cam.vel = me.vel;
+        }
+        if (tracks && writable && sim.present() && glm::length(me.going)>.5 && me.on_ground && !me.aboard && glm::length(me.feet-lastTrack)>1.25 &&
+            &world.nearest(me.feet)==&planet && std::abs(planet.altitude(me.feet))<.4) {
+            if (auto delta=me.feet-lastTrack; glm::length(delta)<6.) {
+                for (double s=1.25;s<glm::length(delta)-1.;s+=1.25)
+                    event(Ecology::Action::Path,lastTrack+glm::normalize(delta)*s-planet.pos);
+            }
+            event(Ecology::Action::Path,me.feet-planet.pos);
+            lastTrack=me.feet;
         }
         Camera view = cam;         // what one sees with; cam stays in the eyes
         if (sim.present()) {
@@ -1331,6 +1407,14 @@ static void play(const Options& o, const World& world) {
             if (writable && b.kind == Kind::Planet && sim.present() && me.on_ground && !me.aboard &&
                 ImGui::CollapsingHeader("Ecology trials")) {
                 const auto local = me.feet - b.pos;
+                if (*eventStatus) ImGui::TextUnformatted(eventStatus);
+                ImGui::Checkbox("Wear path while walking",&tracks);
+                auto& settlement=ecology.civilisation.at(ecology.weather->landRegion(local));
+                ImGui::Text("Damage %.1f%%   Displaced %.0f   %s",100*settlement.damage,settlement.displaced,
+                            settlement.safe?"secure":"unsafe");
+                if (ImGui::Button("Conflict nearby")) event(Ecology::Action::Conflict,local+cam.forward()*12.);
+                if (ImGui::Button("Crash nearby")) event(Ecology::Action::Crash,local+cam.forward()*16.);
+                if (ImGui::Button("Secure region")) event(Ecology::Action::Secure,local);
                 const auto tree = ecology.cell(local,false), grass = ecology.cell(local,true);
                 ImGui::Text("Soil productivity %.2f", Ecology::productivity(ecology.sample(local)));
                 const auto k = Ecology::nearest(local);
@@ -1494,7 +1578,7 @@ static void play(const Options& o, const World& world) {
         }
         ImGui::Render();
         auto visible = sim.things();
-        if (site) visible.insert(visible.end(), site->parts.begin(), site->parts.end());
+        visible.insert(visible.end(), aftermath.parts.begin(), aftermath.parts.end());
         if (!r.draw({view, std::move(visible), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra, body, actors, site, {}, ecology.empty() ? nullptr : &ecology,
                      solar_trial ? apparent_star(world.bodies.front(),ecology.clock) : dvec3(0)}, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
@@ -1536,7 +1620,7 @@ int main(int argc, char** argv) {
         }
     }
     try {
-        const World world;
+        World world;
         if (!o.shots.empty()) shots(o, world);
         else if (!o.descent.empty()) descent(o, world);
         else play(o, world);

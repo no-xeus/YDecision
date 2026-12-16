@@ -18,9 +18,9 @@ struct Sample {
     glm::vec4 soft, hard;
     glm::vec2 extra;
     glm::vec4 woody;
-    uint32_t ticket;
+    uint32_t ticket, fine, parent, mask;
 };
-static_assert(sizeof(Sample)==88);
+static_assert(sizeof(Sample)==100);
 
 int main() {
     Gpu gpu(nullptr,{64,64},false,true);
@@ -34,6 +34,15 @@ int main() {
         draws[k] = {FLORA_CORNERS[k],FLORA_CAP[k]-free_slots,0,FLORA_BASE[k]};
     auto* samples = reinterpret_cast<Sample*>(draws+4);
     std::vector<double> reference(count);
+    auto body=world.bodies.front();
+    auto key=terrain::under(0,glm::normalize(glm::dvec3(1,2,3)),terrain::max_level(body));
+    auto centre=glm::normalize(terrain::build(body,key).centre)*body.radius;
+    auto scars=std::make_shared<Scars>();
+    scars->marks.push_back({centre,12.,3,false,true});
+    scars->index();
+    body.scars=scars;
+    const auto patch=terrain::build(body,key);
+    std::vector<unsigned> masks(count);
     for (uint32_t i=0; i<count; ++i) {
         const double y = 2*(i+.5)/count-1, r = sqrt(1-y*y), t = 2.39996323*i;
         const glm::dvec3 d(r*cos(t),y,r*sin(t));
@@ -42,6 +51,11 @@ int main() {
         const Biomes pair{Biome(i%14),Biome(i/14%14),double(i/196%16)/30};
         const double radius = i%5==4 ? PlanetProfile::trial(32500e3).radius : b.radius;
         samples[i] = {glm::vec3(radius*d),spacing[i%5],terrain::pack_surface(pair,double(i%16)/15)};
+        auto& vertex=patch.verts[i%((terrain::N+1)*(terrain::N+1))];
+        samples[i].fine=vertex.normal;
+        samples[i].parent=vertex.parent_normal;
+        auto at=glm::normalize(patch.centre+glm::dvec3(vertex.pos))*body.radius;
+        masks[i]=scars->sample(at).cover;
         reference[i] = b.kind==Kind::Moon ? b.height(d) : planet::height(d*radius,spacing[i%5]);
     }
     auto module = gpu.shader(shader);
@@ -72,6 +86,7 @@ int main() {
             draws[k].vertexCount != FLORA_CORNERS[k] || draws[k].firstVertex != 0) ++errors;
     for (uint32_t i=0; i<count; ++i) {
         const auto& s = samples[i];
+        if (s.mask!=masks[i]) ++errors;
         auto limit = FLORA_CAP[i%4];
         if (s.ticket < limit-free_slots) ++errors;
         else if (s.ticket < limit) ++claims[i%4][s.ticket-(limit-free_slots)];

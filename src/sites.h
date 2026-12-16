@@ -10,6 +10,7 @@ struct Site {
     Surface surface;
     glm::dvec3 right, forward;
     std::vector<Thing> crops{}; // planted patches, passable and drawn in one batch
+    size_t towerBegin=0, towerEnd=0; // half-open range of grain tower fixtures
     glm::dvec3 pad() const { return centre - right * 9.0 + forward * 32.0; }
     glm::dvec2 local(const glm::dvec3& point) const {
         const auto d = point - centre;
@@ -30,3 +31,12 @@ void build_farm(Site& site, const Body& ground);
 void call_at_site(Sim& sim, const World& world, const Camera& cam, const Site* site);
 std::vector<Site> build_sites(const World& world, const std::vector<Place>& places);
 const Site* local_site(const std::vector<Site>& sites, const glm::dvec3& eye);
+
+// One projection for drawing and collision, refreshed when the local site or ground changes.
+struct Aftermath {
+    const Site* site = nullptr;
+    std::shared_ptr<const Scars> scars;
+    glm::dvec3 focus{};
+    std::vector<Thing> parts;
+    void update(const Body&, const Site*, glm::dvec3 eye);
+};

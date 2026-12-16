@@ -113,7 +113,7 @@ struct Push {
     VkDeviceAddress ship, frame, suit, portrait;
 };
 static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 && sizeof(Push) == Sky::PUSH);
-constexpr size_t THING_CAPACITY = Sim::MOST + 2048;  // site geometry, player, effects and held objects
+constexpr size_t THING_CAPACITY = Sim::MOST + 2048 + 320;  // site geometry, player, effects and held objects
 constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
 
 Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), flora_(gpu, sky_.layout), stones_(gpu, world), hull_(gpu), suit_(gpu), portrait_(gpu) {
@@ -295,8 +295,18 @@ Renderer::Shown Renderer::put_things(const Scene& scene, void* to) const {
     auto clear = [](const Thing& t) { return t.kind == Thing::Flame; };
     for (const Thing& t : scene.extra)
         if (!clear(t)) put_thing(t);
-    if (scene.site)
-        for (const auto& patch : scene.site->crops) put_thing(patch);
+    if (scene.site) {
+        auto& planet=world_.bodies.front();
+        for (auto patch : scene.site->crops) {
+            if (planet.scars) {
+                auto up=glm::normalize(patch.pos-planet.pos);
+                auto ground=planet.scars->sample(up*planet.radius);
+                if ((ground.cover&15)>5) continue;
+                patch.pos-=up*ground.depth;
+            }
+            put_thing(patch);
+        }
+    }
     shown.clear_first = uint32_t(shown.kinds.size());
     if (far(scene.ship.pos) < 60e3)
         for (const Thing& t : scene.flames) put_thing(t);

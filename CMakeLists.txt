@@ -54,7 +54,9 @@ foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert water.
   set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
   set(extra_shader_deps)
   if(s STREQUAL "flora.comp")
-    list(APPEND extra_shader_deps shaders/reserve.glsl)
+    list(APPEND extra_shader_deps shaders/reserve.glsl shaders/scars.glsl)
+  elseif(s STREQUAL "terrain.vert")
+    list(APPEND extra_shader_deps shaders/scars.glsl)
   elseif(s STREQUAL "relief.comp")
     list(APPEND extra_shader_deps shaders/height.glsl)
   elseif(s STREQUAL "suit.frag")
@@ -74,7 +76,7 @@ set_source_files_properties(src/hull.cpp PROPERTIES COMPILE_DEFINITIONS SHIP_MES
 
 find_package(Threads REQUIRED)
 # The world knows nothing about the graphics card, so it can be tested alone.
-add_library(world STATIC src/civilisation.cpp src/fauna.cpp src/weather.cpp src/ecology.cpp src/world.cpp src/planet.cpp src/rivers.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
+add_library(world STATIC src/conflict.cpp src/civilisation.cpp src/fauna.cpp src/weather.cpp src/ecology.cpp src/world.cpp src/planet.cpp src/rivers.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
 target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
@@ -116,7 +118,7 @@ target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty)
 
 enable_testing()
-foreach(t world sim ship grip figure site ecology weather fauna civilisation)
+foreach(t world sim ship grip figure site ecology weather fauna civilisation conflict)
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE src)
   target_link_libraries(${t}_test PRIVATE sim)
@@ -140,7 +142,7 @@ endif()
 set(parity ${CMAKE_BINARY_DIR}/spv/parity.comp.inc)
 add_custom_command(OUTPUT ${parity}
   COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${parity} ${CMAKE_SOURCE_DIR}/shaders/parity.comp
-  DEPENDS shaders/parity.comp shaders/reserve.glsl shaders/height.glsl shaders/biome.glsl shaders/community.h shaders/flora_hash.h VERBATIM)
+  DEPENDS shaders/parity.comp shaders/scars.glsl shaders/reserve.glsl shaders/height.glsl shaders/biome.glsl shaders/community.h shaders/flora_hash.h VERBATIM)
 add_executable(world_gpu_test EXCLUDE_FROM_ALL tests/world_gpu_test.cpp src/gpu.cpp ${parity})
 target_include_directories(world_gpu_test PRIVATE src ${CMAKE_BINARY_DIR}/spv)
 target_link_libraries(world_gpu_test PRIVATE world thirdparty)

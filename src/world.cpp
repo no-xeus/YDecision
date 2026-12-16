@@ -40,7 +40,7 @@ static double moon_height(const dvec3& p) {
 
 double Body::height(const dvec3& dir) const {
     const dvec3 p = dir * radius;
-    return kind == Kind::Planet ? planet::height(p) : moon_height(p);
+    return kind == Kind::Planet ? planet::height(p) - (scars ? scars->sample(dir*radius).depth : 0) : moon_height(p);
 }
 
 Climate Body::climate(const dvec3& dir) const {

@@ -40,7 +40,8 @@ Stones::Seen Stones::update(const Camera& cam, const Site* site) {
     const int level = int(std::ceil(std::log2(b.radius * 2 / 1.9)));
     const double wide = 2.0 / double(1ull << level);
     const terrain::Key key = terrain::under(index, up, level);
-    if (index != body_ || key.face != face_) {
+    if (index != body_ || key.face != face_ || scars_ != b.scars) {
+        scars_ = b.scars;
         body_ = index, face_ = key.face;
         std::fill(places_.begin(), places_.end(), Place{});
     }

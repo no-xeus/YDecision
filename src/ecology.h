@@ -45,9 +45,32 @@ public:
     WorldClock clock;
     std::optional<Weather> weather;
     Civilisation civilisation;
+    enum class Action : unsigned { Conflict=0, Crash=1, Path=2, Secure=3, PumpDelivered=4, PumpLost=5 };
+    // Mission producers share one ordered sequence. Retry rejected events at the simulated hour.
+    struct Event { uint64_t sequence, hour; Action kind; glm::dvec3 local; };
+    struct Record {
+        glm::dvec3 dir;
+        size_t region;
+        bool path;
+        uint64_t first, last=0, sequence=0, hits=0;
+        uint64_t crashes=0;
+        unsigned stage=0;
+    };
+    bool apply(const Event&);
+    uint64_t sequence() const { return lastEvent; }
+    const auto& records() const { return history; }
+    std::shared_ptr<const Scars> scars() const { return surface; }
     void save(std::ostream& out) const;
     bool load(std::istream& in);
 private:
+    static constexpr size_t maxSites=1024, maxPaths=256;
+    uint64_t lastEvent=0;
+    std::vector<Record> history;
+    std::shared_ptr<const Scars> surface;
+    void project();
+    void recover();
+    void writeHistory(std::ostream&) const;
+    bool readHistory(std::istream&);
     struct Node { Soil soil; uint64_t hour; };
     double radius_;
     struct Change { uint64_t start, duration; };

@@ -96,7 +96,9 @@ private:
     void visit(Node& n, const View& view, const glm::dvec3& local, std::vector<Draw>& out);
     bool free_some();
 
-    const World& world_;
+    const World& source_;
+    World world_; // worker snapshots are taken under lock_
+    std::unordered_set<uint64_t> dirty_;
     std::unordered_map<uint64_t, Node> nodes_;
     std::vector<uint32_t> free_;
     std::vector<Wish> wishes_;

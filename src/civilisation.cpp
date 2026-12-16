@@ -17,23 +17,31 @@ void evacuate(Civilisation::Settlement &t, double fraction) {
 }
 } // namespace
 
+size_t Weather::landRegion(glm::dvec3 d) const {
+  auto local = region(d);
+  if (!grid[local].sea) return local;
+  double best = -2;
+  d = glm::normalize(d);
+  for (size_t i = 0; i < grid.size(); ++i) {
+    double score = glm::dot(d,grid[i].d);
+    if (!grid[i].sea && score > best) {
+      best = score;
+      local = i;
+    }
+  }
+  return local;
+}
+
 void Civilisation::found(const Weather &w, glm::dvec3 railDirection) {
   if (active())
     return;
-  const auto local = w.region(railDirection);
-  hub = local;
+  hub = w.landRegion(railDirection);
   towns.resize(w.regions());
-  double closest = -2;
+
   for (size_t i = 0; i < towns.size(); ++i) {
     const auto &g = w.grid[i];
     if (g.sea)
       continue;
-    // Coastal sites may snap to a marine grid node.
-    double score = glm::dot(glm::normalize(railDirection), g.d);
-    if (w.grid[local].sea && score > closest) {
-      closest = score;
-      hub = i;
-    }
     auto &t = towns[i];
     t.influence = .5 + .4 * g.d.x;
     t.people = 2000 + std::min(18000., w.stock(i, R::Vegetation).capacity);
@@ -62,6 +70,17 @@ bool Civilisation::destroy(size_t i, double fraction, double flight) {
   t.safe = false;
   return true;
 }
+bool Civilisation::impact(size_t region, Weather &w, glm::dvec3 d, bool crash) {
+  if (!destroy(region, crash ? .25 : .45, crash ? .12 : .3))
+    return false;
+  w.manage(region, w.quality(region) * (crash ? .94 : .8));
+  w.extract(region, Weather::Resource::Vegetation, crash ? 2 : 5);
+  double spill = crash ? 350 : 150;
+  w.pollute(d, spill);
+  towns[region].emitted += spill;
+  return true;
+}
+
 bool Civilisation::secure(size_t i, const Weather &w) {
   if (i >= towns.size() || towns[i].safe)
     return false;

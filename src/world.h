@@ -1,6 +1,7 @@
 #pragma once
 // What exists and where. Everything is in metres and doubles, with the sun at the origin.
 #include "planet.h"
+#include "scars.h"
 #include <glm/glm.hpp>
 #include <memory>
 #include <vector>
@@ -32,6 +33,8 @@ struct Body {
     double low, high;   // bounds of height(), safe for hiding what is below the horizon
     double sea = 0;     // where the sea's surface will be, above the radius. Weather adds tides and waves
     std::shared_ptr<const Rivers> rivers;   // planets only
+
+    std::shared_ptr<const Scars> scars{};
 
     // Ground above the radius, in metres. The only source of terrain: pictures, camera and later physics all ask it.
     double height(const glm::dvec3& dir) const;

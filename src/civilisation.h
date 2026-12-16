@@ -23,10 +23,12 @@ public:
   // One durable pump dispatch. Queue against the world clock even during
   // catch-up.
   bool dispatch(bool success, uint64_t hour);
+  uint64_t pendingLoss() const { return outcome==2 ? due : 0; }
   bool supplied() const { return outcome == 1 && !due; }
   // P7 callers submit events at the simulated hour. Further damage restarts
   // work.
   bool destroy(size_t region, double fraction, double displacedFraction);
+  bool impact(size_t region, Weather&, glm::dvec3 d, bool crash);
   bool secure(size_t region, const Weather &);
   static double recoveryHours(const Weather &w) {
     return w.profile.year_days * 20 / 2;

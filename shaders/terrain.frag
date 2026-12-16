@@ -20,6 +20,7 @@ layout(location = 7) in vec4 hard;      // rock, moss, snow, silt
 layout(location = 8) in vec2 extra;     // moisture, trees
 layout(location = 9) flat in uint biome;
 layout(location = 10) in float channel;
+layout(location = 11) in vec2 scar;
 layout(location = 0) out vec4 color;
 
 // Value noise with its slope: x value -1..1, yzw slope. Repeats every `wrap` cells.
@@ -273,6 +274,10 @@ void main() {
         albedo = mix(vec3(0.11, 0.11, 0.115), vec3(0.24, 0.235, 0.225), smoothstep(-0.6, 0.6, broad + height * 2e-4));
         albedo *= mix(vec3(.76,.80,.89), vec3(1.12,1.095,1.05), smoothstep(-.9,.85,sediment));
         albedo = mix(albedo, vec3(0.27, 0.265, 0.26), rock * 0.6);
+    }
+    if (planet && scar.x > 0) {
+        vec3 soil = mix(vec3(.032,.024,.021), vec3(.32,.213,.123), min(1.,scar.y*2));
+        albedo = mix(albedo,soil*(.85+.22*broad),min(1.,scar.x*1.35));
     }
     n = normalize(n - bump * relief * (1 + 2 * slope) * (1 - 0.6 * pebble) - (lumps - up * dot(lumps, up) * 0.6) * 0.6);
     albedo *= clamp(1 + .15 * mottle + .125 * grit, .48, 1.65) * mix(1.04, .91, gravel) * mix(1, .77, pebble);

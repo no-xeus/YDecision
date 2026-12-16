@@ -5,6 +5,7 @@
 // own vertices, changed over towards its parent as the vertex shader does, so plants stand on the drawn ground.
 #include "common.glsl"
 #include "biome.glsl"
+#include "scars.glsl"
 #include "flora_hash.h"
 #include "reserve.glsl"
 layout(local_size_x = 64) in;
@@ -81,6 +82,12 @@ void main() {
         vec2 g = (vec2(cx, cy) + vec2(h & 0xffffu, h >> 16) / 65536.0) / float(side) * N;
         ivec2 s = min(ivec2(g), ivec2(N - 1));
         vec2 q = g - vec2(s);
+        ivec2 nearest = s + ivec2(step(vec2(.5),q));
+        Vertex sampleVertex = pc.vertices.v[fp.first + uint(nearest.y*(N+1)+nearest.x)];
+        uint mask = scarMask(sampleVertex.normal,sampleVertex.parent_normal);
+        float disturbance = float(mask&15u)/15.;
+        maturity *= 1.-smoothstep(grass ? .12 : .04, grass ? .82 : .48, disturbance);
+        if (maturity <= .03) continue;
         uint sa, sb, sc, sd;
         vec3 na, nb, nc, nd;
         vec3 a = corner(fp, s.x, s.y, sa, na), b = corner(fp, s.x + 1, s.y, sb, nb);

@@ -29,6 +29,7 @@ private:
     Gpu& gpu_;
     const World& world_;
     std::vector<Place> places_;
+    std::shared_ptr<const Scars> scars_;
     int body_ = -1, face_ = -1;
     Buffer buffer_[Gpu::FRAMES];
     std::vector<std::pair<uint32_t, bool>> drawn_;   // place, near

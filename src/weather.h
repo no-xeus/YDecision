@@ -58,6 +58,7 @@ public:
     size_t refuge = 0;
   };
   size_t regions() const { return grid.size(); }
+  size_t landRegion(glm::dvec3 d) const;
   size_t region(glm::dvec3 d) const;
   glm::dvec3 direction(size_t i) const { return grid.at(i).d; }
   Stock stock(size_t i, Resource r) const;

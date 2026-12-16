@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 #include "biome.glsl"
+#include "scars.glsl"
 
 layout(location = 0) out vec3 from_camera;
 layout(location = 1) out vec3 from_centre;
@@ -15,6 +16,7 @@ layout(location = 8) out vec2 extra;     // moisture, trees
 layout(location = 9) flat out uint biome;
 layout(location = 10) out float channel;
 
+layout(location = 11) out vec2 scar;
 void main() {
     Vertex v = pc.vertices.v[gl_VertexIndex];
     uint patchIndex = gl_InstanceIndex % 4096u;
@@ -27,6 +29,8 @@ void main() {
     grain = p.grain + at;
     normal = mix(unpack(v.normal), unpack(v.parent_normal), t);
     height = v.height;
+    uint mask = scarMask(v.normal,v.parent_normal);
+    scar = vec2(mask & 15u, mask>>4)/15.;
     instance = patchIndex;
     channel = -1;
     if (gl_InstanceIndex >= 4096) {

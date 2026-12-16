@@ -100,7 +100,12 @@ size_t Ecology::advance(uint64_t real_us, size_t budget) {
     size_t done = 0;
     while (weather && done < std::min<size_t>(budget,4) && weather->hour < clock.elapsed_us/hour_us) {
         weather->step();
-        if (civilisation.active()) civilisation.step(*weather);
+        if (civilisation.active()) {
+            bool loss = civilisation.pendingLoss()==weather->hour;
+            civilisation.step(*weather);
+            if (loss && !history.empty()) project();
+        }
+        if (!history.empty() && weather->hour%20==0) recover();
         ++done;
     }
     while (done < budget && !pending_.empty() && pending_.begin()->first < clock.elapsed_us/hour_us) {
@@ -118,7 +123,7 @@ size_t Ecology::advance(uint64_t real_us, size_t budget) {
 void Ecology::save(std::ostream& out) const {
     std::ostringstream data;
     data.imbue(std::locale::classic());
-    data << std::setprecision(17) << (weather ? (civilisation.active() ? "YDREG 6 " : "YDREG 5 ") : "YDREG 3 ") << radius_ << ' ' << clock.elapsed_us << ' '
+    data << std::setprecision(17) << (weather ? (civilisation.active() ? (lastEvent ? "YDREG 7 " : "YDREG 6 ") : "YDREG 5 ") : "YDREG 3 ") << radius_ << ' ' << clock.elapsed_us << ' '
          << clock.acceleration << ' ' << nodes_.size() << '\n';
     for (auto& [k,n] : nodes_) {
         auto& s = n.soil;
@@ -130,6 +135,7 @@ void Ecology::save(std::ostream& out) const {
         data << k[0] << ' ' << k[1] << ' ' << k[2] << ' ' << c.start << ' ' << c.duration << '\n';
     if (weather) weather->save(data);
     if (weather && civilisation.active()) civilisation.save(data,*weather);
+    if (lastEvent) writeHistory(data);
     out << data.str() << "END\n";
 }
 
@@ -140,7 +146,7 @@ bool Ecology::load(std::istream& in) {
     double radius;
     size_t count;
     if (!(in >> tag >> version >> radius >> next.clock.elapsed_us >> next.clock.acceleration >> count)
-        || tag != "YDREG" || (version < 1 || version > 6) || radius != radius_ || count > 6*256*256+2) return false;
+        || tag != "YDREG" || (version < 1 || version > 7) || radius != radius_ || count > 6*256*256+2) return false;
     for (size_t i = 0; i < count; ++i) {
         Key k;
         Node n;
@@ -161,13 +167,15 @@ bool Ecology::load(std::istream& in) {
         }
     }
     next.weather = weather;
+    if (next.weather) next.weather->body.scars.reset();
     if (version >= 4) {
         if (!next.weather || !next.weather->load(in,version == 4) || next.weather->hour > next.clock.elapsed_us/hour_us) return false;
     } else if (next.weather) {
         next.weather.emplace(weather->body);
         next.weather->hour = next.clock.elapsed_us/hour_us;
     }
-    if (version == 6 && !next.civilisation.load(in,*next.weather,next.clock.elapsed_us/hour_us)) return false;
+    if (version >= 6 && !next.civilisation.load(in,*next.weather,next.clock.elapsed_us/hour_us)) return false;
+    if (version == 7 && !next.readHistory(in)) return false;
     if (version >= 3 && (!(in >> tag) || tag != "END")) return false;
     in >> std::ws;
     if (!in.eof()) return false;
