@@ -29,6 +29,8 @@ CLASSES = {
     'prop': dict(density=512, max_size=2048, lod0_faces=20000, faces_per_m2=12000),
     'kit': dict(density=512, max_size=2048, lod0_faces=15000, faces_per_m2=3000),
     'scatter': dict(density=256, max_size=1024, lod0_faces=6000, faces_per_m2=6000),
+    # Spacecraft hulls (yda.hull): large trim-textured shells whose detail is in shared trim sheets and decals.
+    'hull': dict(density=256, max_size=2048, lod0_faces=200000, faces_per_m2=800),
 }
 RESERVED = {'name', 'shape', 'material', 'at', 'rot', 'scale', 'mirror', 'array', 'radial', 'ops', 'uv', 'smooth', 'collide',
             'detail', 'high', 'blender', 'file', 'select', 'units', 'up', 'materials'}
@@ -38,6 +40,7 @@ ID = re.compile(r'^[a-z][a-z0-9_]{2,47}$')
 def defaults(r):
     """A copy of the recipe with every default filled in. Raises ValueError naming the first problem."""
     r = dict(r)
+    if isinstance(r.get('parts'), list): r['parts'] = [dict(p) for p in r['parts']]
     for k in ('id', 'class', 'materials', 'parts'):
         if k not in r: raise ValueError('recipe needs %r' % k)
     if not ID.match(r['id']): raise ValueError('id %r: lowercase letters, digits and _, 3-48 long, starting with a letter' % r['id'])
@@ -51,6 +54,11 @@ def defaults(r):
     r.setdefault('pivot', 'origin' if r['class'] == 'kit' else 'bottom_center')
     r.setdefault('provenance', dict(source='procedural', author='yd-asset', licence='project'))
     r.setdefault('sockets', []); r.setdefault('description', '')
+    hulls = r.get('hulls', {})
+    for i, p in enumerate(r['parts']):
+        if p.get('shape') == 'hull' and 'of' in p:   # a part of a hull named once in "hulls"
+            if p['of'] not in hulls: raise ValueError('part %s: hull %r is not in hulls (%s)' % (p.get('name', i), p['of'], ', '.join(hulls) or 'none'))
+            q = dict(hulls[p['of']]); q.update({k: v for k, v in p.items() if k != 'of'}); r['parts'][i] = p = q
     for i, p in enumerate(r['parts']):
         if 'shape' not in p: raise ValueError('part %d needs a shape' % i)
         if p.get('material', next(iter(r['materials']))) not in r['materials']:

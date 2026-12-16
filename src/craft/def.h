@@ -109,6 +109,22 @@ struct DamageRegion {
 struct StructureMass { std::string id; Box box; double mass_kg = 0, hollow = 0; };
 struct AssetRef { std::string id, file, role = "exterior"; dvec3 at{0}; dquat rot{1, 0, 0, 0}; int sector = -1; };
 
+// The inside of a layered hull, from `yd-asset hull --rings` (ydhull/1): rings of the innermost surface along z, and the
+// hull's cutouts. Theta is measured about each ring's centre: 0 up (+y), 90 starboard (+x).
+struct HullRings {
+    std::string file;
+    std::vector<double> z;
+    std::vector<glm::dvec2> centre;
+    std::vector<std::vector<glm::dvec2>> points;
+    struct Cut { std::string name; double z0 = 0, z1 = 0, t0 = 0, t1 = 0; };
+    std::vector<Cut> cutouts;
+    double clearance = 0;
+    // How far p lies inside the inner surface (negative: outside), metres in the section plane; nullopt beyond the ends.
+    std::optional<double> inside(const dvec3& p) const;
+    double theta(const dvec3& p) const;      // degrees about the interpolated centre
+    const Cut* cutout_at(const dvec3& p, double slack) const;
+};
+
 struct Definition {
     std::string id, name, preset = "draft", provenance, role, environment, size_class, file;
     std::string faction, manufacturer;
@@ -129,6 +145,7 @@ struct Definition {
     std::vector<Connection> connections;
     std::vector<DamageRegion> regions;
     std::vector<AssetRef> assets;
+    std::optional<HullRings> hull;
     std::string digest;                          // of the canonical definition and every catalog, hex
 
     int find(const std::string& kind, const std::string& id) const;   // index or -1

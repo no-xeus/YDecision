@@ -1,0 +1,261 @@
+{
+  "id": "test_tug_hull",
+  "class": "hull",
+  "description": "Spacecraft SDK S2 fixture: the pressure hull of the ~22 m vacuum tug test ship, layered armour, structure, insulation and finish, with a cockpit window, a port airlock opening, frames and panel seams. Representative construction, not final art.",
+  "provenance": {
+    "source": "procedural",
+    "author": "yd-asset S2 fixture",
+    "licence": "project"
+  },
+  "materials": {
+    "armour": {
+      "preset": "painted_steel_blue",
+      "variation": 0.04,
+      "layers": [
+        {
+          "type": "tint",
+          "to": {
+            "albedo": [
+              0.62,
+              0.64,
+              0.66
+            ],
+            "rough": 0.45,
+            "metal": 0
+          },
+          "scale": 2.0,
+          "amount": 0.8
+        },
+        {
+          "type": "edge_wear",
+          "to": "bare_steel",
+          "width": 1.0,
+          "scale": 0.1,
+          "seed": 3
+        },
+        {
+          "type": "grime",
+          "to": "dirt",
+          "power": 1.4,
+          "scale": 0.5,
+          "amount": 0.35
+        }
+      ]
+    },
+    "finish": {
+      "preset": "painted_black",
+      "layers": [
+        {
+          "type": "tint",
+          "to": {
+            "albedo": [
+              0.36,
+              0.35,
+              0.33
+            ],
+            "rough": 0.7,
+            "metal": 0
+          },
+          "amount": 0.9
+        }
+      ]
+    },
+    "frame": {
+      "preset": "galvanized",
+      "layers": [
+        {
+          "type": "grime",
+          "to": "dirt",
+          "amount": 0.4
+        }
+      ]
+    },
+    "reveal": "rubber"
+  },
+  "hulls": {
+    "tug": {
+      "stations": [
+        {
+          "z": -9.0,
+          "section": {
+            "width": 3.6,
+            "top": 1.55,
+            "bottom": 1.35,
+            "y": 1.15,
+            "exponent_top": 2.6,
+            "exponent_bottom": 5
+          }
+        },
+        {
+          "z": -6.5,
+          "section": {
+            "width": 4.4,
+            "top": 1.75,
+            "bottom": 1.45,
+            "y": 1.1,
+            "exponent_top": 3.0,
+            "exponent_bottom": 6
+          }
+        },
+        {
+          "z": 1.0,
+          "section": {
+            "width": 4.8,
+            "top": 1.8,
+            "bottom": 1.45,
+            "y": 1.1,
+            "exponent_top": 3.4,
+            "exponent_bottom": 6
+          }
+        },
+        {
+          "z": 4.0,
+          "section": {
+            "port": 2.3,
+            "starboard": 2.3,
+            "top": 1.7,
+            "bottom": 1.4,
+            "y": 1.1,
+            "exponent_top": 3.2,
+            "exponent_bottom": 6
+          }
+        }
+      ],
+      "layers": [
+        {
+          "kind": "armour",
+          "thickness": 0.025
+        },
+        {
+          "kind": "structure",
+          "thickness": 0.012
+        },
+        {
+          "kind": "utility",
+          "thickness": 0.06
+        },
+        {
+          "kind": "insulation",
+          "thickness": 0.04
+        },
+        {
+          "kind": "finish",
+          "thickness": 0.008
+        }
+      ],
+      "seg": 64,
+      "step": 0.25,
+      "cutouts": [
+        {
+          "name": "canopy",
+          "z": [
+            -8.8,
+            -7.4
+          ],
+          "theta": [
+            -38,
+            38
+          ]
+        },
+        {
+          "name": "airlock",
+          "side": "port",
+          "z": [
+            -0.65,
+            0.25
+          ],
+          "y": [
+            0.05,
+            2.05
+          ]
+        }
+      ],
+      "frame_step": 1.25,
+      "seams": {
+        "z": [
+          -6.5,
+          -3.0,
+          1.0
+        ],
+        "theta": [
+          90,
+          270
+        ],
+        "width": 0.012,
+        "depth": 0.004
+      }
+    }
+  },
+  "parts": [
+    {
+      "name": "skin",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "skin",
+      "material": "armour"
+    },
+    {
+      "name": "interior",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "interior",
+      "material": "finish"
+    },
+    {
+      "name": "reveals",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "reveals",
+      "material": "reveal"
+    },
+    {
+      "name": "ends",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "ends",
+      "material": "frame"
+    },
+    {
+      "name": "frames",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "frames",
+      "material": "frame"
+    }
+  ],
+  "texture": {
+    "mode": "trim",
+    "size": 1024,
+    "density": 256,
+    "strips": {
+      "armour": [
+        0.0,
+        0.5
+      ],
+      "finish": [
+        0.5,
+        0.75
+      ],
+      "frame": [
+        0.75,
+        0.9
+      ],
+      "reveal": [
+        0.9,
+        1.0
+      ]
+    }
+  },
+  "lod": {
+    "ratios": [
+      1,
+      0.5,
+      0.25,
+      0.12
+    ]
+  },
+  "collision": {
+    "mode": "mesh"
+  },
+  "pivot": "origin"
+}

@@ -115,3 +115,41 @@ build/yd-craft state-check SHIP.json STATE.json
 Evidence (CPU): `craft` 59 checks pass, including the legacy fixture reproducing `ship::MASS` exactly, `ship::INERTIA`
 within 0.5 % and the per-direction thrust of `ship::thrusters()`; 18 malformed cases each give their code with a
 location; byte-identical state round trip, application after reordering and orphan carry-over. CTest 22/22.
+
+## S2 — layered hull construction
+
+`asset/yda/hull.py` adds the recipe shape `hull` (module docstring is the reference). A recipe names a hull once in
+`"hulls"` and each part takes one view of it with `"of"` and `"emit"`, so every surface comes from one editable
+source. Stations along z carry sections: super-ellipses with independent port/starboard/top/bottom halves and
+top/bottom exponents (asymmetric hulls), or explicit star-shaped points; parameters between stations follow a
+monotone cubic. All surfaces share one (z, theta) grid, so:
+
+* **Layers** (armour, structure, utility, insulation, finish; outside first, as damage regions) are inward offsets in
+  the section plane; `layer:<kind>` emits any of them. Total thickness over 45 % of a section's half size is refused.
+* **Cutouts** (`z` range with `theta` range, or `side` and `y` range) are exact grid holes; `reveals` join skin and
+  interior around them; `ends` close the layers at the end stations; `solid` (skin, interior, reveals, ends) is one
+  closed, consistently outward shell. `caps` are interior bulkheads.
+* **Frames** (`frames` list or `frame_step`) are closed ribs inside the innermost surface, interrupted at cutouts.
+  **Seams** (`seams.z`, `seams.theta`) are grooves in the skin. **Panels** (`panel`, default 1.8 m) split the UVs into
+  bands so trim strips keep their texel density on large hulls.
+* `"cut": {"axis", "keep", "at"}` trims any emit for cutaway pictures. Class `hull` (256 px/m trim, 200 k LOD 0 faces).
+  `hull.py` is part of the geometry cache key. Bespoke Blender or glTF geometry joins the same recipe through the
+  existing `import` shape (not yet exercised together with a hull).
+
+`yd-asset hull RECIPE [--hull NAME] [--rings OUT.json] [--every M]` reports size, bounds, grid, layers, thickness,
+interior volume, outer area, cutouts and closure (exit 1 if the shell is open) and writes `ydhull/1` interior rings
+with their centres and the cutouts. A ship definition's `"hull": {"rings", "clearance"}` makes `yd-craft` check that
+every room's box (corners and edges every 0.25 m) lies inside the inner surface with that clearance (HULL_FIT) and that
+every exterior opening is at a cutout (HULL_OPENING); the rings join the definition digest.
+
+Fixtures: `asset/recipes/ships/test_tug_hull.json` (13 m pressure hull of the tug: five layers, canopy and port airlock
+cutouts, 9 frames, seams) and `test_tug_hull_cutaway.json` (port half, a material per layer, inspection only);
+`craft/ships/test_tug.hull.json` is generated from the first and CTest checks it is current.
+
+Evidence (CPU): `test_hull.py` 12 tests (closure and orientation for symmetric, cut, seamed, asymmetric and point
+hulls; thickness exact; interior and shell volume within 0.3 % of a cylinder; cutouts exact, reveal area within 6 %
+of perimeter × thickness; frames closed; panel bands; errors name the key; deterministic). `craft` adds 12 fit checks.
+Full builds: `test_tug_hull` PASS 22/22 checks (27.5 k LOD 0 faces, 248 px/m median at 1024 px trim, 7 s with cached
+stages); cutaway WARN only for its intentionally open cut edges. The CPU preview (build/assets/ships/*.preview.png)
+shows the shell, cutouts, reveals, frames and layer rims. This is representative construction for tool testing:
+materials and form are not final art, and no Vulkan capture was made.

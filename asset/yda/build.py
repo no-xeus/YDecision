@@ -10,10 +10,11 @@ SHAPES and OPS map recipe names to yda.geom functions.
 """
 import hashlib, json, os, re, time
 import numpy as np
-from . import VERSION, geom, uv as uvm, mesh as M, lod, bake, material, texture, collision, export, spec
+from . import VERSION, geom, hull, uv as uvm, mesh as M, lod, bake, material, texture, collision, export, spec
 
 SHAPES = dict(box=geom.box, rounded_box=geom.rounded_box, cylinder=geom.cylinder, lathe=geom.lathe, loft=geom.loft,
-              sweep=geom.sweep, tube=geom.tube, icosphere=geom.icosphere, plane=geom.plane, corrugated=geom.corrugated)
+              sweep=geom.sweep, tube=geom.tube, icosphere=geom.icosphere, plane=geom.plane, corrugated=geom.corrugated,
+              hull=hull.shape)
 OPS = dict(subdivide=geom.subdivide, relax=geom.relax, displace=geom.displace, dent=geom.dent, flatten=geom.flatten,
            taper=geom.taper, bend=geom.bend)
 UV = dict(box=uvm.box_uv, cluster=uvm.cluster_uv, cylinder=uvm.cylinder_uv, planar=uvm.planar_uv)

@@ -5,6 +5,7 @@
   yd-asset info FILE.yda [--json]           header, chunks, groups, LODs and metadata
   yd-asset preview FILE.yda [-o OUT.png]    contact sheet
   yd-asset ops [--json]                     shapes, operations, material layers, presets, classes and their parameters
+  yd-asset hull RECIPE.json [--hull NAME] [--rings OUT.json]   layered hull facts; interior rings for yd-craft
 Exit status: 0 pass or warn, 1 fail, 2 bad input.
 """
 import argparse, inspect, json, os, sys
@@ -65,8 +66,28 @@ def main(argv=None):
     f.add_argument('-o', '--out', default='build/assets/family'); f.add_argument('--texture-max', type=int, default=512)
     f.add_argument('--jobs', type=int); f.add_argument('--reshape', type=int, default=4, help='every k-th variant changes shape too')
     f.add_argument('--seed', type=int, default=0); f.add_argument('--blender', action='store_true')
+    h = sub.add_parser('hull', help='facts of a layered hull (yda.hull): size, layers, cutouts, closure; interior rings for yd-craft')
+    h.add_argument('recipe', help='a recipe with "hulls", or a bare hull spec'); h.add_argument('--hull', help='which of the recipe\'s hulls')
+    h.add_argument('--rings', help='write the interior rings (JSON, ydhull/1) for the ship definition\'s "hull" key')
+    h.add_argument('--every', type=float, help='one ring per this many metres instead of every grid row')
     a = ap.parse_args(argv)
     try:
+        if a.cmd == 'hull':
+            from . import hull
+            r = json.load(open(a.recipe))
+            hs = r.get('hulls', {'hull': r} if 'stations' in r else {})
+            name = a.hull or (next(iter(hs)) if len(hs) == 1 else None)
+            if name not in hs: raise ValueError('choose --hull from: %s' % (', '.join(hs) or 'none in this file'))
+            H = hull.Hull(hs[name])
+            rep = dict(hull=name, recipe=r.get('id'), **H.report())
+            if a.rings:
+                json.dump(dict(format='ydhull/1', recipe=r.get('id'), hull=name, axes='ship: x right, y up, z back; metres', bounds=rep['bounds'],
+                               theta=H.theta.round(6).tolist(), cutouts=rep['cutouts'], layers=rep['layers'], thickness_m=rep['thickness']['declared'],
+                               rings=H.interior_rings(a.every)), open(a.rings, 'w'))
+                rep['rings'] = a.rings
+            print(json.dumps(rep))
+            closed = rep['solid']['open_edges'] == 0 and rep['solid']['nonmanifold_edges'] == 0
+            return 0 if closed else 1
         if a.cmd == 'build':
             from . import build, blender
             recipe = json.load(open(a.recipe))

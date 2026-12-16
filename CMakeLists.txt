@@ -141,6 +141,16 @@ target_include_directories(craft_test PRIVATE src)
 target_compile_options(craft_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_compile_definitions(craft_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
 add_test(NAME craft COMMAND craft_test)
+# The tug's hull rings are generated from its recipe: they must be current.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME craft_hull_rings COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1
+    "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/asset/yd-asset" hull "${CMAKE_SOURCE_DIR}/asset/recipes/ships/test_tug_hull.json"
+    --rings "${CMAKE_BINARY_DIR}/test_tug.hull.json" --every 0.25)
+  add_test(NAME craft_hull_rings_current COMMAND ${CMAKE_COMMAND} -E compare_files
+    "${CMAKE_BINARY_DIR}/test_tug.hull.json" "${CMAKE_SOURCE_DIR}/craft/ships/test_tug.hull.json")
+  set_tests_properties(craft_hull_rings_current PROPERTIES DEPENDS craft_hull_rings)
+endif()
 foreach(f legacy_utility test_tug)
   add_test(NAME craft_cli_${f} COMMAND yd-craft validate "${CMAKE_SOURCE_DIR}/craft/ships/${f}.ship.json")
 endforeach()

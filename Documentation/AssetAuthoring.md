@@ -57,6 +57,10 @@ are generated, PNG is an LFS type, and AGENTS.md asks for bakes to be staged sep
 * **Textures**: `atlas` (unique UVs, baked occlusion and wear) or `trim` (horizontal strips per material, u repeats,
   one sheet shared by a whole kit). Trim noise tiles along u, and occlusion goes into vertex colour.
 
+**Spacecraft hulls.** `"shape": "hull"` builds layered hulls from editable cross-sections, with exact cutouts, reveals,
+frames and seams; recipes name a hull once under `"hulls"` and parts emit views of it. See `yda/hull.py` and
+[SpacecraftSDK.md](SpacecraftSDK.md) S2.
+
 ## Imports, caching and assemblies
 
 Added in A6.2. Recipes without imports or assemblies build as before, and files from before tool 1.1 still read.

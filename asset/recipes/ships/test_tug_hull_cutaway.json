@@ -1,0 +1,347 @@
+{
+  "id": "test_tug_hull_cutaway",
+  "class": "hull",
+  "description": "Cutaway of test_tug_hull for inspection: port half, each layer in its own material. Not for the game.",
+  "provenance": {
+    "source": "procedural",
+    "author": "yd-asset S2 fixture",
+    "licence": "project"
+  },
+  "materials": {
+    "armour": {
+      "preset": "painted_steel_blue",
+      "variation": 0.04,
+      "layers": [
+        {
+          "type": "tint",
+          "to": {
+            "albedo": [
+              0.62,
+              0.64,
+              0.66
+            ],
+            "rough": 0.45,
+            "metal": 0
+          },
+          "scale": 2.0,
+          "amount": 0.8
+        },
+        {
+          "type": "edge_wear",
+          "to": "bare_steel",
+          "width": 1.0,
+          "scale": 0.1,
+          "seed": 3
+        },
+        {
+          "type": "grime",
+          "to": "dirt",
+          "power": 1.4,
+          "scale": 0.5,
+          "amount": 0.35
+        }
+      ]
+    },
+    "finish": {
+      "preset": "painted_black",
+      "layers": [
+        {
+          "type": "tint",
+          "to": {
+            "albedo": [
+              0.36,
+              0.35,
+              0.33
+            ],
+            "rough": 0.7,
+            "metal": 0
+          },
+          "amount": 0.9
+        }
+      ]
+    },
+    "frame": {
+      "preset": "galvanized",
+      "layers": [
+        {
+          "type": "grime",
+          "to": "dirt",
+          "amount": 0.4
+        }
+      ]
+    },
+    "reveal": "rubber",
+    "structure": "bare_steel",
+    "utility": "galvanized",
+    "insulation": {
+      "preset": "hazard_yellow"
+    }
+  },
+  "hulls": {
+    "tug": {
+      "stations": [
+        {
+          "z": -9.0,
+          "section": {
+            "width": 3.6,
+            "top": 1.55,
+            "bottom": 1.35,
+            "y": 1.15,
+            "exponent_top": 2.6,
+            "exponent_bottom": 5
+          }
+        },
+        {
+          "z": -6.5,
+          "section": {
+            "width": 4.4,
+            "top": 1.75,
+            "bottom": 1.45,
+            "y": 1.1,
+            "exponent_top": 3.0,
+            "exponent_bottom": 6
+          }
+        },
+        {
+          "z": 1.0,
+          "section": {
+            "width": 4.8,
+            "top": 1.8,
+            "bottom": 1.45,
+            "y": 1.1,
+            "exponent_top": 3.4,
+            "exponent_bottom": 6
+          }
+        },
+        {
+          "z": 4.0,
+          "section": {
+            "port": 2.3,
+            "starboard": 2.3,
+            "top": 1.7,
+            "bottom": 1.4,
+            "y": 1.1,
+            "exponent_top": 3.2,
+            "exponent_bottom": 6
+          }
+        }
+      ],
+      "layers": [
+        {
+          "kind": "armour",
+          "thickness": 0.025
+        },
+        {
+          "kind": "structure",
+          "thickness": 0.012
+        },
+        {
+          "kind": "utility",
+          "thickness": 0.06
+        },
+        {
+          "kind": "insulation",
+          "thickness": 0.04
+        },
+        {
+          "kind": "finish",
+          "thickness": 0.008
+        }
+      ],
+      "seg": 64,
+      "step": 0.25,
+      "cutouts": [
+        {
+          "name": "canopy",
+          "z": [
+            -8.8,
+            -7.4
+          ],
+          "theta": [
+            -38,
+            38
+          ]
+        },
+        {
+          "name": "airlock",
+          "side": "port",
+          "z": [
+            -0.65,
+            0.25
+          ],
+          "y": [
+            0.05,
+            2.05
+          ]
+        }
+      ],
+      "frame_step": 1.25,
+      "seams": {
+        "z": [
+          -6.5,
+          -3.0,
+          1.0
+        ],
+        "theta": [
+          90,
+          270
+        ],
+        "width": 0.012,
+        "depth": 0.004
+      }
+    }
+  },
+  "parts": [
+    {
+      "name": "skin",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "skin",
+      "material": "armour",
+      "cut": {
+        "axis": "x",
+        "keep": "below",
+        "at": 0
+      },
+      "panel": 0.75
+    },
+    {
+      "name": "interior",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "interior",
+      "material": "finish",
+      "cut": {
+        "axis": "x",
+        "keep": "below",
+        "at": 0
+      },
+      "panel": 0.75
+    },
+    {
+      "name": "reveals",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "reveals",
+      "material": "reveal",
+      "cut": {
+        "axis": "x",
+        "keep": "below",
+        "at": 0
+      },
+      "panel": 0.75
+    },
+    {
+      "name": "ends",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "ends",
+      "material": "frame",
+      "cut": {
+        "axis": "x",
+        "keep": "below",
+        "at": 0
+      },
+      "panel": 0.75
+    },
+    {
+      "name": "frames",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "frames",
+      "material": "frame",
+      "cut": {
+        "axis": "x",
+        "keep": "below",
+        "at": 0
+      },
+      "panel": 0.75
+    },
+    {
+      "name": "structure",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "layer:structure",
+      "material": "structure",
+      "cut": {
+        "axis": "x",
+        "keep": "below",
+        "at": 0
+      },
+      "panel": 0.75
+    },
+    {
+      "name": "utility",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "layer:utility",
+      "material": "utility",
+      "cut": {
+        "axis": "x",
+        "keep": "below",
+        "at": 0
+      },
+      "panel": 0.75
+    },
+    {
+      "name": "insulation",
+      "shape": "hull",
+      "of": "tug",
+      "emit": "layer:insulation",
+      "material": "insulation",
+      "cut": {
+        "axis": "x",
+        "keep": "below",
+        "at": 0
+      },
+      "panel": 0.75
+    }
+  ],
+  "texture": {
+    "mode": "trim",
+    "size": 2048,
+    "density": 256,
+    "strips": {
+      "armour": [
+        0.0,
+        0.3
+      ],
+      "finish": [
+        0.3,
+        0.45
+      ],
+      "frame": [
+        0.45,
+        0.55
+      ],
+      "reveal": [
+        0.55,
+        0.65
+      ],
+      "structure": [
+        0.65,
+        0.75
+      ],
+      "utility": [
+        0.75,
+        0.85
+      ],
+      "insulation": [
+        0.85,
+        1.0
+      ]
+    }
+  },
+  "lod": {
+    "ratios": [
+      1,
+      0.5,
+      0.25,
+      0.12
+    ]
+  },
+  "collision": {
+    "mode": "none"
+  },
+  "pivot": "origin"
+}

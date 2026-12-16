@@ -109,7 +109,7 @@ static void tug() {
     check(handle(d, "component", "reactor") == handle(d, "component", "reactor") && handle(d, "component", "reactor") != handle(d, "connection", "reactor"),
           "runtime handles are stable and kind-specific");
     const Compartment& er = d.compartments[size_t(d.find("compartment", "engine_room"))];
-    check(std::abs(er.volume() - (3.6 * 2.4 * 3.4 + 2.0 * 2.4 * 1.6)) < 1e-9, "compound compartment volume", er.volume());
+    check(std::abs(er.volume() - (3.7 * 2.2 * 3.3 + 2.05 * 2.2 * 1.6)) < 1e-9, "compound compartment volume", er.volume());
 }
 
 static void malformed() {
@@ -218,6 +218,37 @@ static void digest_and_state() {
           "damage needs one value per layer");
 }
 
+static void hull_fit() {
+    std::printf("-- Rooms inside the layered hull (S2)\n");
+    Loaded l = load(TUG);
+    check(l.ok() && l.def->hull && l.def->hull->z.size() > 40, "tug hull rings loaded", l.ok() && l.def->hull ? double(l.def->hull->z.size()) : 0);
+    if (!l.ok() || !l.def->hull) return;
+    const HullRings& h = *l.def->hull;
+    auto in = h.inside({0, 1.1, -3});
+    check(in && *in > 1.5 && *in < 2.2, "middle of the cabin well inside", in ? *in : 0);
+    auto out = h.inside({0, 3.5, -3});
+    check(out && *out < 0, "above the roof is outside", out ? *out : 0);
+    check(!h.inside({0, 1, -9.5}), "before the nose is beyond the hull");
+    check(h.cutout_at({-2.0, 1.0, -0.2}, 0.35) && h.cutout_at({-2.0, 1.0, -0.2}, 0.35)->name == "airlock", "the airlock door is at the airlock cutout");
+    check(!h.cutout_at({2.0, 1.0, -0.2}, 0.35), "no cutout on the starboard side there");
+    auto room = [](json::Value& v, const char* id) -> json::Value& {
+        for (auto& c : member(v, "compartments").items) if (c.get("id")->s == id) return member(c, "volumes").items[0];
+        return v;
+    };
+    Loaded a = mutate(TUG, [&](json::Value& v) { auto& b = room(v, "cabin"); member(member(b, "max"), "y").n = 0; member(b, "max").items[1] = number(2.9); });
+    check(has(a.diagnostics, "HULL_FIT"), "a room through the roof is refused");
+    Loaded b = mutate(TUG, [&](json::Value& v) { member(room(v, "cockpit"), "min").items[2] = number(-9.4); });
+    check(has(b.diagnostics, "HULL_FIT"), "a room beyond the nose is refused");
+    Loaded c = mutate(TUG, [&](json::Value& v) {
+        for (auto& o : member(v, "openings").items) if (o.get("id")->s == "lock_outer") member(o, "at").items[0] = number(2.0);
+    });
+    check(has(c.diagnostics, "HULL_OPENING"), "an exterior door where the hull has no cutout is refused");
+    Loaded d = mutate(TUG, [&](json::Value& v) { member(member(v, "hull"), "rings") = str("none.hull.json"); });
+    check(has(d.diagnostics, "HULL_FILE"), "missing rings reported");
+    Loaded e = mutate(TUG, [&](json::Value& v) { member(member(v, "hull"), "clearance") = number(0.5); });
+    check(has(e.diagnostics, "HULL_FIT"), "clearance is enforced");
+}
+
 static void discovery() {
     std::printf("-- Schema discovery\n");
     for (const char* s : {"", "ship", "type", "catalog", "state", "families", "networks", "sizes", "codes", "conventions"}) {
@@ -238,6 +269,7 @@ int main() {
     tug();
     malformed();
     digest_and_state();
+    hull_fit();
     discovery();
     std::printf(failed ? "%d FAILED\n" : "all good\n", failed);
     return failed ? 1 : 0;

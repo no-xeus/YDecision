@@ -19,7 +19,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 # What each stage's results are computed by. A change to any of these files is a change to the stage's key.
 CODE = {
-    'geometry': ('build.py', 'geom.py', 'mesh.py', 'uv.py', 'importers.py', 'blender.py', 'spec.py', '../blender/run.py', '../../models/kit.py'),
+    'geometry': ('build.py', 'geom.py', 'hull.py', 'mesh.py', 'uv.py', 'importers.py', 'blender.py', 'spec.py', '../blender/run.py', '../../models/kit.py'),
     'lod': ('lod.py', 'mesh.py', 'bake.py'),
     'collision': ('collision.py',),
     'high': ('bake.py', 'blender.py', 'transfer.py', 'nearest.py', 'raster.py', '../blender/run.py'),

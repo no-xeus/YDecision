@@ -307,6 +307,7 @@ struct Loader {
         duplicates();
         resolve(root);
         semantic(root);
+        if (auto h = root.get("hull"); h && h->is(Value::Object) && h->get("rings")) hull(*h, base);
 
         json::Writer cw;
         canon(cw, root);
@@ -403,6 +404,74 @@ struct Loader {
                 if (lookup("compartment", c) < 0) out.push_back({"UNRESOLVED", "types." + t.id + ".capabilities.covers", "no compartment '" + c + "'", walk.file, 0, 0, true});
     }
 
+    void hull(const Value& h, const std::string& base) {
+        HullRings r;
+        r.file = (fs::path(base) / h.get("rings")->s).lexically_normal().string();
+        r.clearance = num(h.get("clearance"), 0);
+        auto bad = [&](const std::string& m) { walk.add("HULL_FILE", "hull.rings", r.file + ": " + m, h.get("rings")); };
+        auto txt = json::read_file(r.file);
+        if (!txt) return bad("cannot read");
+        json::Error e;
+        auto v = json::parse(*txt, &e);
+        if (!v || !v->get("format") || v->get("format")->s != "ydhull/1") return bad(v ? "not ydhull/1" : e.message);
+        const Value* rings = v->get("rings");
+        if (!rings || !rings->is(Value::Array) || rings->items.size() < 2) return bad("needs two rings or more");
+        for (const auto& ring : rings->items) {
+            const Value* p = ring.get("points");
+            const Value* c = ring.get("centre");
+            if (!ring.get("z") || !p || !c || !p->is(Value::Array) || p->items.size() < 3 || c->items.size() != 2) return bad("ring without z, centre or points");
+            if (!r.z.empty() && ring.get("z")->n <= r.z.back()) return bad("rings must go aft (z increasing)");
+            if (!r.points.empty() && p->items.size() != r.points[0].size()) return bad("rings differ in point count");
+            r.z.push_back(ring.get("z")->n);
+            r.centre.push_back({c->items[0].n, c->items[1].n});
+            std::vector<glm::dvec2> pts;
+            for (const auto& q : p->items) pts.push_back({q.items.at(0).n, q.items.at(1).n});
+            r.points.push_back(std::move(pts));
+        }
+        if (auto cs = v->get("cutouts"))
+            for (const auto& c : cs->items)
+                r.cutouts.push_back({text(c.get("name")), c.get("z")->items[0].n, c.get("z")->items[1].n, c.get("theta")->items[0].n, c.get("theta")->items[1].n});
+        digest_input += "\nhull\n" + *txt;
+        d.hull = std::move(r);
+        const HullRings& H = *d.hull;
+        // Every room inside the inner surface: the corners of each volume box, and its edges every 0.25 m.
+        for (size_t i = 0; i < d.compartments.size(); ++i) {
+            const Compartment& c = d.compartments[i];
+            if (!c.pressurised && !c.walkable) continue;
+            for (size_t k = 0; k < c.volumes.size(); ++k) {
+                const Box& b = c.volumes[k];
+                double worst = 1e9;
+                dvec3 at(0);
+                bool beyond = false;
+                const int nz = std::max(2, int(std::ceil((b.max.z - b.min.z) / 0.25)) + 1);
+                for (int iz = 0; iz < nz; ++iz)
+                    for (double x : {b.min.x, b.max.x})
+                        for (double y : {b.min.y, b.max.y}) {
+                            const dvec3 p(x, y, b.min.z + (b.max.z - b.min.z) * iz / (nz - 1));
+                            auto in = H.inside(p);
+                            if (!in) { beyond = true; at = p; continue; }
+                            if (*in < worst) worst = *in, at = p;
+                        }
+                const std::string path = "compartments[" + std::to_string(i) + "].volumes[" + std::to_string(k) + "]";
+                char m[220];
+                if (beyond) {
+                    std::snprintf(m, sizeof m, "'%s' reaches z %.2f, beyond the hull (%.2f to %.2f)", c.id.c_str(), at.z, H.z.front(), H.z.back());
+                    walk.add("HULL_FIT", path, m, nullptr);
+                } else if (worst < H.clearance) {
+                    std::snprintf(m, sizeof m, "'%s' corner %.2f %.2f %.2f is %.3f m %s the inner surface (clearance %.3f m)", c.id.c_str(), at.x, at.y, at.z,
+                                  std::abs(worst), worst < 0 ? "outside" : "inside", H.clearance);
+                    walk.add("HULL_FIT", path, m, nullptr);
+                }
+            }
+        }
+        for (size_t i = 0; i < d.openings.size(); ++i) {
+            const Opening& o = d.openings[i];
+            if (o.between[0] != EXTERIOR && o.between[1] != EXTERIOR) continue;
+            if (!H.cutout_at(o.at, 0.35))
+                walk.add("HULL_OPENING", "openings[" + std::to_string(i) + "]", "'" + o.id + "' at the exterior has no hull cutout there", nullptr);
+        }
+    }
+
     void semantic(const Value& root) {
         auto at = [&](const char* arr, size_t i) -> const Value* { const auto& a = items(root, arr); return i < a.size() ? &a[i] : nullptr; };
         for (size_t i = 0; i < d.structure.size(); ++i) check_box(d.structure[i].box, "structure[" + std::to_string(i) + "].box", at("structure", i));
@@ -480,6 +549,60 @@ Loaded load(const std::string& path) {
         return r;
     }
     return load_text(*txt, path);
+}
+
+// ---- hull
+
+static double ray(const std::vector<glm::dvec2>& P, const glm::dvec2& c, const glm::dvec2& d) {
+    double best = -1;
+    for (size_t i = 0; i < P.size(); ++i) {
+        const glm::dvec2 a = P[i], e = P[(i + 1) % P.size()] - a, w = a - c;
+        const double den = d.x * e.y - d.y * e.x;
+        if (std::abs(den) < 1e-12) continue;
+        const double s = (w.x * e.y - w.y * e.x) / den, u = (w.x * d.y - w.y * d.x) / den;
+        if (s > 0 && u >= -1e-9 && u <= 1 + 1e-9 && (best < 0 || s < best)) best = s;
+    }
+    return best;
+}
+
+static void ring_at(const HullRings& h, double z, std::vector<glm::dvec2>& out, glm::dvec2& c) {
+    size_t k = size_t(std::upper_bound(h.z.begin(), h.z.end(), z) - h.z.begin());
+    k = std::clamp<size_t>(k, 1, h.z.size() - 1);
+    const double t = std::clamp((z - h.z[k - 1]) / (h.z[k] - h.z[k - 1]), 0.0, 1.0);
+    out.resize(h.points[k].size());
+    for (size_t i = 0; i < out.size(); ++i) out[i] = glm::mix(h.points[k - 1][i], h.points[k][i], t);
+    c = glm::mix(h.centre[k - 1], h.centre[k], t);
+}
+
+std::optional<double> HullRings::inside(const dvec3& p) const {
+    if (p.z < z.front() - 1e-9 || p.z > z.back() + 1e-9) return std::nullopt;
+    std::vector<glm::dvec2> r;
+    glm::dvec2 c;
+    ring_at(*this, p.z, r, c);
+    const glm::dvec2 q(p.x, p.y), v = q - c;
+    const double l = glm::length(v);
+    if (l < 1e-9) return ray(r, c, {0, 1});
+    const double reach = ray(r, c, v / l);
+    return reach < 0 ? -l : reach - l;
+}
+
+double HullRings::theta(const dvec3& p) const {
+    std::vector<glm::dvec2> r;
+    glm::dvec2 c;
+    ring_at(*this, std::clamp(p.z, z.front(), z.back()), r, c);
+    const double t = glm::degrees(std::atan2(p.x - c.x, p.y - c.y));
+    return t < 0 ? t + 360 : t;
+}
+
+const HullRings::Cut* HullRings::cutout_at(const dvec3& p, double slack) const {
+    const double t = theta(p);
+    for (const auto& c : cutouts) {
+        if (p.z < c.z0 - slack || p.z > c.z1 + slack) continue;
+        const double a0 = std::fmod(c.t0 + 360, 360), span = c.t1 - c.t0, rel = std::fmod(t - a0 + 720, 360);
+        // A few degrees of slack, as the opening sits at the reveal's middle.
+        if (rel <= span + 5 || rel >= 355) return &c;
+    }
+    return nullptr;
 }
 
 // ---- mass
