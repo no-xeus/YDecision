@@ -45,7 +45,7 @@ Risks:
 * With no SDK ship aboard, the person and legacy-craft paths are as before: the changes are `!in_craft()` guards and the room-space selection.
 * Ship pieces are added to `Assets` and never removed while the game runs (bounded by the four dressings).
 
-Evidence and numbers: SpacecraftSDK.md, last section.
+Evidence and numbers: SpacecraftSDK.md, last section. Stabilization pass (2026-12-17): vegetation collision (src/vegetation.*), AO NaN fix in asset/yda/bake.py, Prop::hold, aircraft damage regions; risk: Flora::readable makes the plant buffers host-visible (bench only), and held pieces keep a ship's assets resident.
 
 ## Character verification, 2026-12-15
 

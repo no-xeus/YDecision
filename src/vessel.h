@@ -15,6 +15,7 @@
 #include "craft/flight.h"
 #include "craft/runtime.h"
 #include "craft_jolt.h"
+#include "vegetation.h"
 #include "world.h"
 
 #include <memory>
@@ -27,7 +28,8 @@ struct VesselPiece {                // one asset instance to draw
     glm::dvec3 pos{0};              // pivot, world
     glm::dquat rot{1, 0, 0, 0};
     float glow = 0;                 // > 0: inside, lit by the cabin lamps
-    bool required = false;          // visible and near: must be drawn (residency never drops it)
+    bool required = false;          // visible and near: must be drawn
+    bool hold = false;              // not drawn: kept on the card for a sudden view (Prop::hold)
 };
 
 struct VesselFlame { glm::dvec3 pos{0}; glm::dquat rot{1, 0, 0, 0}; glm::vec3 half{0}; double burn = 0; };
@@ -71,6 +73,12 @@ public:
     bool piloted = false;                           // someone sits at the helm: the helm's inputs are heard
 
     void step(const World& w, double dt);           // the game's fixed step
+    // Trees (src/vegetation.h): when set, trunks near the ground push on the hull, and one pushed harder than it holds is
+    // felled (the ecology remembers it). Leaves and shrubs give way. Null: no trees (the moon, tests without ecology).
+    Vegetation* vegetation = nullptr;
+    struct TreeContacts { int touching = 0; size_t felled = 0, near = 0; double force_n = 0; std::string last; } trees;
+    // Trees inside the hull's outline where it stands now (spawning on a clear spot).
+    std::vector<Tree> trees_inside(Vegetation& veg) const;
     std::string take_arrival();                     // ARRIVED or DROPPED, once
     glm::dvec3 felt(const glm::dvec3& local) const; // m/s2, ship axes, at a ship-local place
     bool landed() const { return contacts_ > 2; }
@@ -124,7 +132,10 @@ public:
     std::vector<VesselPiece> pieces(const glm::dvec3& eye, double fov_y, double screen_h, double between = 1) const;
     std::vector<VesselFlame> flames(double between = 1) const;
     std::vector<VesselMark> marks(double between = 1) const;
-    struct DrawStats { size_t pieces = 0, required = 0, rooms = 0, proxies = 0, sets = 0; bool exterior = false; std::string eye_room; };
+    // Held: every other piece of the ship, while the eye is within HOLD_M of its hull, kept on the card (not drawn), so
+    // a sudden view (a cut, a turn, a jump of the camera) finds what it requires drawable at once.
+    static constexpr double HOLD_M = 1500;
+    struct DrawStats { size_t pieces = 0, required = 0, rooms = 0, proxies = 0, sets = 0, held = 0; bool exterior = false; std::string eye_room; };
     mutable DrawStats drawn;
 
     std::string save() const;                       // ydship-state/1
@@ -134,6 +145,8 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> m_;
+    void trees_step(Impl& m, craft::State::Motion& mo, const craft::Forces& f, const glm::dmat3& R, const Body& b, double dt,
+                    glm::dvec3& F, glm::dvec3& T, glm::dvec3& knock);
     int contacts_ = 0;
     bool parked_ = false;
 };

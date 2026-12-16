@@ -12,7 +12,7 @@ Flora::Flora(Gpu& gpu, VkPipelineLayout layout) : gpu_(gpu) {
     for (int i = 0; i < Gpu::FRAMES; ++i) {
         block_[i] = gpu.make_buffer(sizeof(Head) + sizeof(Patch) * MOST,
                                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
-        plants_[i] = gpu.make_buffer(VkDeviceSize(PLANT_BYTES) * FLORA_PLANTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false);
+        plants_[i] = gpu.make_buffer(VkDeviceSize(PLANT_BYTES) * FLORA_PLANTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, readable);
     }
     const VkShaderModule m = gpu.shader(FLORA_COMP);
     VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
@@ -31,6 +31,7 @@ Flora::~Flora() {
 
 VkDeviceAddress Flora::prepare(const std::vector<Patch>& patches, const Ecology* ecology) {
     count_ = uint32_t(std::min<size_t>(patches.size(), MOST));
+    last_ = gpu_.frame;
     if (!count_) return 0;
     // The card has finished with this frame's buffer: Gpu::begin waited for it.
     auto* head = static_cast<Head*>(block_[gpu_.frame].mapped);
@@ -79,4 +80,22 @@ void Flora::draw(VkCommandBuffer cmd) const {
     gpu_.mark(cmd, 2, false);
     for (uint32_t k = 0; k < 4; ++k) vkCmdDrawIndirect(cmd, block_[gpu_.frame].buffer, k * 16, 1, 16);
     gpu_.mark(cmd, 2, true);
+}
+
+std::vector<Flora::Drawn> Flora::trees() const {
+    std::vector<Drawn> out;
+    if (!readable || !count_ || !plants_[last_].mapped) return out;
+    const auto* head = static_cast<const Head*>(block_[last_].mapped);
+    const auto* bytes = static_cast<const char*>(plants_[last_].mapped);
+    for (int k = 2; k < 4; ++k)   // trees near, far (shrubs among them)
+        for (uint32_t i = 0; i < std::min(head->draws[k][1], FLORA_CAP[k]); ++i) {
+            const char* p = bytes + size_t(FLORA_BASE[k] + i) * PLANT_BYTES;
+            Drawn d;
+            memcpy(&d.pos, p, 12), memcpy(&d.size, p + 12, 4);
+            uint32_t look;
+            memcpy(&look, p + 32, 4);
+            d.kind = look & 15u;
+            out.push_back(d);
+        }
+    return out;
 }

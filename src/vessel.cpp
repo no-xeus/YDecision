@@ -58,6 +58,11 @@ struct Vessel::Impl {
     std::map<std::string, Leaf> leaves;
     std::map<std::string, dvec3> offsets;       // asset file -> its origin in ship axes (rooms, plating, stand-ins)
     std::vector<dvec3> feet;                        // lowest hull points that touch the ground, ship axes
+    std::vector<Box> hull;                          // what hits trees: structure and large outside parts, ship axes
+    double radius = 1;                              // of the hull about the origin
+    std::vector<Tree> trees;                        // near the ship at the last look
+    dvec3 trees_at{1e30};
+    double trees_age = 0;
     State::Motion was;                              // the step before
     Forces f;                                       // the last step's, ground included
     Medium air;
@@ -139,6 +144,15 @@ std::unique_ptr<Vessel> Vessel::open(const std::string& ship, const std::string&
         for (double x : {b.min.x, b.mid().x, b.max.x})
             for (double z : {b.min.z, b.mid().z, b.max.z}) m.feet.push_back({x, b.min.y, z});
     }
+    m.hull = lows;
+    for (const auto& c : d.components) {   // wings, fins, engines, radiators: as tools/craft_assets.py's silhouette parts
+        const auto& t = d.type_of(c);
+        if (c.compartment >= 0 || std::max({t.size.x, t.size.y, t.size.z}) < 1.5) continue;
+        m.hull.push_back({c.at - dvec3(t.size.x / 2, 0, t.size.z / 2), c.at + dvec3(t.size.x / 2, t.size.y, t.size.z / 2)});
+    }
+    for (const Box& b : m.hull)
+        for (int k = 0; k < 8; ++k)
+            m.radius = std::max(m.radius, glm::length(dvec3(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z)));
     for (size_t i = 0; i < d.components.size(); ++i) {
         const auto& t = d.type_of(d.components[i]);
         if (t.family == "reaction_wheel") ++m.wheels;
@@ -228,6 +242,107 @@ static void cycle(Systems& sys, const Definition& d, std::string& cycling) {
     cycling.clear();
 }
 
+// A region open to the outside: a breach into its room, or (no room behind it) its structure layer gone.
+static bool holed(const Definition& d, const State& st, const DamageRegion& r) {
+    for (const auto& b : st.breaches) if (b.id == "dmg_" + r.id) return true;
+    if (r.compartment >= 0) return false;
+    const auto it = st.damage.find(r.id);
+    if (it == st.damage.end()) return false;
+    for (size_t k = 0; k < r.layers.size() && k < it->second.size(); ++k)
+        if (r.layers[k].kind == "structure" && it->second[k] <= 0) return true;
+    (void)d;
+    return false;
+}
+
+// The point of a box nearest `p` (ship axes), and the way out of it: inside, through the nearest face.
+static double box_contact(const Box& b, const dvec3& p, dvec3& at, dvec3& out) {
+    at = glm::clamp(p, b.min, b.max);
+    const dvec3 d = p - at;
+    const double l = glm::length(d);
+    if (l > 1e-9) { out = d / l; return l; }
+    double best = 1e30;
+    for (int a = 0; a < 3; ++a)
+        for (int sd : {-1, 1}) {
+            const double depth = sd > 0 ? b.max[a] - p[a] : p[a] - b.min[a];
+            if (depth < best) best = depth, out = dvec3(0), out[a] = sd;
+        }
+    return -best;
+}
+
+// Trunks against the hull: each tree's trunk (a cylinder from its root along its up) pushes on the hull box it reaches
+// into, with a stiff spring and damper; pushed past what it holds (Tree::breaks_at), it is felled, and the ship loses
+// the speed that breaking it took (40 MPa wood, 0.3 m of fracture travel: test presets).
+void Vessel::trees_step(Impl& m, State::Motion& mo, const Forces& f, const glm::dmat3& R, const Body& b, double dt,
+                        dvec3& F, dvec3& T, dvec3& knock) {
+    trees.touching = 0, trees.force_n = 0;
+    if (!vegetation || b.kind != Kind::Planet) { trees.near = 0; return; }
+    if (b.altitude(mo.pos) - m.radius > 40) { m.trees.clear(), m.trees_at = dvec3(1e30), trees.near = 0; return; }
+    m.trees_age += dt;
+    if (glm::length(mo.pos - m.trees_at) > 3 || m.trees_age > 2) {
+        m.trees = vegetation->near(mo.pos, m.radius + 4);
+        m.trees.erase(std::remove_if(m.trees.begin(), m.trees.end(), [](const Tree& t) { return !t.solid(); }), m.trees.end());
+        m.trees_at = mo.pos, m.trees_age = 0;
+    }
+    trees.near = m.trees.size();
+    const double mass = f.mass.mass_kg, k = mass * 400, damp = 2 * std::sqrt(k * mass) * 0.7;
+    const glm::dmat3 Rt = glm::transpose(R);
+    for (size_t i = 0; i < m.trees.size();) {
+        const Tree& t = m.trees[i];
+        double pen = 0;
+        dvec3 at{0}, out{0};
+        const dvec3 a = Rt * (t.root - mo.pos), dir = Rt * t.up;
+        for (const Box& h : m.hull)
+            for (int s = 0; s <= 8; ++s) {
+                dvec3 c, o;
+                const dvec3 p = a + dir * (t.trunk * s / 8);
+                const double d = box_contact(h, p, c, o);
+                if (t.radius - d > pen) pen = t.radius - d, at = c, out = o;
+            }
+        if (pen <= 0) { ++i; continue; }
+        // `out` points from the hull to the trunk (ship axes); the hull is pushed the other way.
+        const dvec3 n = R * out, r = at - f.mass.com;
+        const dvec3 v = mo.vel + R * glm::cross(mo.omega, r);
+        const double vn = glm::dot(v, n);   // the hull's speed into the trunk
+        const double push = std::max(0.0, k * pen + damp * vn);
+        const double up_trunk = glm::dot(mo.pos + R * at - t.root, t.up);
+        const double holds = t.breaks_at(up_trunk);
+        if (push > holds) {
+            const double energy = holds * 0.3;
+            if (vn > 0) knock -= n * std::min(vn, energy / (mass * vn));
+            ++trees.felled;
+            char note[128];
+            std::snprintf(note, sizeof note, "felled a %.0f m tree (%.0f kN against %.0f kN)", t.height, push / 1e3, holds / 1e3);
+            trees.last = note;
+            vegetation->fell(t);
+            m.trees.erase(m.trees.begin() + long(i));
+            continue;
+        }
+        ++trees.touching;
+        trees.force_n += push;
+        F -= n * push;
+        T += glm::cross(r, Rt * (-n * push));
+        ++i;
+    }
+}
+
+std::vector<Tree> Vessel::trees_inside(Vegetation& veg) const {
+    std::vector<Tree> out;
+    const State::Motion& mo = m_->motion();
+    const glm::dmat3 Rt = glm::transpose(glm::dmat3(glm::mat3_cast(mo.rot)));
+    for (const Tree& t : veg.near(mo.pos, m_->radius + 4)) {
+        if (!t.solid()) continue;
+        const dvec3 a = Rt * (t.root - mo.pos), dir = Rt * t.up;
+        bool in = false;
+        for (const Box& h : m_->hull)
+            for (int s = 0; s <= 8 && !in; ++s) {
+                dvec3 c, o;
+                in = box_contact(h, a + dir * (t.trunk * s / 8), c, o) < t.radius + 0.5;
+            }
+        if (in) out.push_back(t);
+    }
+    return out;
+}
+
 void Vessel::step(const World& w, double dt) {
     const auto t0 = std::chrono::steady_clock::now();
     Impl& m = *m_;
@@ -301,12 +416,15 @@ void Vessel::step(const World& w, double dt) {
             F += world_force;
             T += glm::cross(r, glm::transpose(R) * world_force);
         }
+        dvec3 knock{0};   // speed lost felling trees this step
+        trees_step(m, mo, f, R, b, dt, F, T, knock);
         f.force += F;
         f.accel = f.force / f.mass.mass_kg;
         f.torque += T;
         f.alpha += T / glm::max(f.mass.inertia, dvec3(1));
         if (contacts_ > 0) f.alpha -= mo.omega * 2.0;   // the ground's own damping of rocking (test preset)
         integrate(mo, f, dt, !in_transit(sys.state()));
+        mo.vel += knock;
         m.f = f;
         // At rest on the ground with nothing pushing: parked, so a standing ship does not jitter.
         if (contacts_ > 2 && glm::length(mo.vel) < 0.05 && glm::length(mo.omega) < 0.01 && c.throttle < 0.01) parked_ = true;
@@ -487,7 +605,50 @@ Vessel::Use Vessel::reach(const dvec3& eye, const dvec3& look, bool outside) con
     double nearest = 2.2;
     char text[192];
     if (outside) {
-        const int oi = nearest_exterior(eye - dvec3(0, 1.6, 0), 3.5);
+        // What is looked at on the hull first: a part mounted outside, or damage (serviced from the ground); else a door.
+        const auto poses = joint_poses(d, st);
+        double hit_at = 3.0;
+        int part = -1, region = -1;
+        for (size_t i = 0; i < d.components.size(); ++i) {
+            if (d.components[i].compartment >= 0) continue;
+            const Aabb a = posed_box(d, poses, int(i));
+            const double t = ray_box(eye, look, {a.min, a.max});
+            if (t >= 0 && t < hit_at) hit_at = t, part = int(i);
+        }
+        for (size_t i = 0; i < d.regions.size(); ++i) {
+            const double t = ray_box(eye, look, d.regions[i].box);
+            if (t < 0 || t > 3.0) continue;
+            bool hole = false, burst = false;
+            hole = holed(d, st, d.regions[i]);
+            for (int c : d.regions[i].connections) burst |= st.broken.count(d.connections[size_t(c)].id) > 0;
+            if (hole || burst) region = int(i), hit_at = std::min(hit_at, t);
+        }
+        // A door one stands at, nearer than what is looked at, still comes first.
+        const int door = nearest_exterior(eye - dvec3(0, 1.6, 0), 3.5);
+        const double door_d = door >= 0 ? glm::length(d.openings[size_t(door)].at - eye) : 1e30;
+        if (hit_at > door_d) part = region = -1;
+        if (region >= 0) {
+            const DamageRegion& r = d.regions[size_t(region)];
+            bool hole = false, burst = false;
+            hole = holed(d, st, r);
+            for (int c : r.connections) burst |= st.broken.count(d.connections[size_t(c)].id) > 0;
+            best = {Use::Region, region, ""};
+            snprintf(text, sizeof text, "%s%s%s   R  %s", r.id.c_str(), hole ? ": breach" : "", burst ? ", lines burst" : "", hole ? "patch the breach (15 min)" : "reconnect (10 min)");
+            best.hint = text;
+            return best;
+        }
+        if (part >= 0) {
+            const Component& k = d.components[size_t(part)];
+            const auto& t = d.type_of(k);
+            const auto& p = st.components.at(k.id);
+            const bool worn = p.condition < 0.999;
+            best = {Use::Part, part, ""};
+            snprintf(text, sizeof text, "%s %s: %s, %.0f%%   E  switch %s%s", t.family.c_str(), k.id.c_str(), p.on ? "on" : "off", p.condition * 100, p.on ? "off" : "on",
+                     worn ? "   R  replace" : "");
+            best.hint = text;
+            return best;
+        }
+        const int oi = door;
         if (oi < 0) return best;
         const Opening& o = d.openings[size_t(oi)];
         best.kind = open_share(st, o) > 0.85 ? Use::Exit : Use::Opening;
@@ -548,7 +709,7 @@ Vessel::Use Vessel::reach(const dvec3& eye, const dvec3& look, bool outside) con
         const double t = ray_box(eye, look, r.box);
         if (t < 0 || t > 3) continue;
         bool hole = false, burst = false;
-        for (const auto& b : st.breaches) hole |= b.id == "dmg_" + r.id;
+        hole = holed(d, st, r);
         for (int c : r.connections) burst |= st.broken.count(d.connections[size_t(c)].id) > 0;
         if (!hole && !burst) continue;
         best = {Use::Region, int(i), ""};
@@ -621,9 +782,7 @@ std::string Vessel::repair(const Use& u, double& worked) {
     if (u.kind == Use::Region) {
         const DamageRegion& r = d.regions[size_t(u.index)];
         DamageTuning t;
-        bool hole = false;
-        for (const auto& b : m.sys->state().breaches) hole |= b.id == "dmg_" + r.id;
-        if (hole) {
+        if (holed(d, m.sys->state(), r)) {
             const std::string why = patch(*m.sys, r.id, t);
             if (why.empty()) worked = t.patch_s;
             return why.empty() ? r.id + ": breach patched" : r.id + ": " + why;
@@ -773,6 +932,34 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
     }
     ds.pieces = out.size();
     ds.sets = sets.size();
+    if (dist(m.comp.lod[0].bounds, eye) < HOLD_M) {
+        // Everything else, held: rooms and their parts, plating, stand-ins and leaves (shut), at their places.
+        std::set<uint32_t> shown;
+        for (const auto& p : out) shown.insert(p.key);
+        const size_t first = out.size();
+        auto hold = [&](const std::string& file, const std::string& key, const dvec3& local, const dquat& rot) {
+            if (file.empty() || shown.count(key_of(key))) return;
+            const auto o = m.offsets.find(file);
+            const dvec3 at = o == m.offsets.end() ? local : local + rot * o->second;
+            VesselPiece p{file, key_of(key), fr.to_world(at), fr.rot * rot, 0, false};
+            p.hold = true;
+            out.push_back(p);
+        };
+        for (const auto& room : d.compartments)
+            if (auto it = m.rooms.find(room.id); it != m.rooms.end()) hold(it->second, "room:" + room.id, dvec3(0), dquat(1, 0, 0, 0));
+        for (size_t ci = 0; ci < d.components.size(); ++ci) {
+            const Component& k = d.components[ci];
+            auto it = m.types.find(d.types[size_t(k.type)].id);
+            if (it == m.types.end()) continue;
+            const Pose p = part_pose(d, poses, int(ci));
+            hold(it->second, "part:" + k.id, p.apply(k.at), p.rot * k.rot);
+        }
+        for (const auto& [node, files] : m.exterior) for (const auto& f : files) hold(f, "exterior:" + f, dvec3(0), dquat(1, 0, 0, 0));
+        for (const auto& [node, files] : m.standins) for (const auto& f : files) hold(f, "standin:" + f, dvec3(0), dquat(1, 0, 0, 0));
+        for (const auto& f : m.whole) hold(f, "whole:" + f, dvec3(0), dquat(1, 0, 0, 0));
+        for (const auto& [oid, leaf] : m.leaves) hold(leaf.file, "leaf:" + oid, leaf.box.mid(), dquat(1, 0, 0, 0));
+        ds.held = out.size() - first;
+    }
     drawn = ds;
     return out;
 }

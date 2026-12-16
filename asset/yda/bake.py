@@ -107,6 +107,10 @@ class Voxels:
     def ao(self, points, normals, reach, rays=32, steps=14):
         H = _hemisphere(rays)
         out = np.ones(len(points))
+        # Rays start 1.5 voxels off the surface. On a mesh so large that a voxel is a third of the reach or more, the
+        # reach cannot be resolved: measure at the grid's own scale instead (otherwise the march runs backwards,
+        # occlusion exceeds 1 and powers of 1 - ao go NaN). Meshes up to about 44 m are unchanged.
+        reach = max(reach, 3 * self.h)
         t = self.h * 1.5 + (reach - self.h * 1.5) * (np.linspace(0, 1, steps) ** 1.6)
         for s in range(0, len(points), 4096):
             p, n = points[s:s + 4096], normals[s:s + 4096]
@@ -119,7 +123,7 @@ class Voxels:
             for tk in t:
                 occ = self.occupied(start[:, None] + d * tk)
                 hit = np.where(occ & np.isinf(hit), tk, hit)
-            vis = np.where(np.isinf(hit), 1.0, (hit / reach) ** 0.6)
+            vis = np.where(np.isinf(hit), 1.0, np.clip(hit / reach, 0, 1) ** 0.6)
             out[s:s + 4096] = vis.mean(1)
         return out
 

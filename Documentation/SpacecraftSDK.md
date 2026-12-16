@@ -700,3 +700,38 @@ Not done or limited (open):
 * Docking, and the ship's own exterior seen through a cockpit window (the shell window shows the world but not your own hull).
 * Production art, collision with ecology trees (the SDK ship ignores them; they are drawn only), and more than one SDK ship at once.
 * An in-window live play session was not recorded. The bench drives the same code paths offscreen, and the game build runs the same `CraftPlay`.
+
+## Stabilization pass (2026-12-17)
+
+* **Vegetation collision.** `src/vegetation.*` (CPU, no Vulkan) finds the trees that `shaders/flora.comp` draws, from the same inputs:
+  * the cell hash;
+  * cover, slope and scars at the finest terrain patch;
+  * the soil's productivity;
+  * the ecology's edits.
+
+  `Vessel` makes trunks solid against the hull boxes (structure and large outside parts) with a stiff spring and damper. A trunk pushed past its bending strength (40 MPa wood, test preset) is felled through `Ecology::disturb`, so it is also gone from the picture and from the ecology save. Leaves and shrubs give way. Spawning looks for a spot with no trunk inside the hull and clears its own spot only if none is found within about 200 m.
+  * CPU (vessel_test):
+    * 91 trees within 40 m of a temperate wood, found in 3.9 ms (0.13 ms from the cache);
+    * a fresh finder gives the same trees;
+    * a felled tree is gone;
+    * the light aircraft under 35 % throttle is held by a trunk, at 2.0 m and 0 m/s;
+    * the 94 t hybrid at 25 m/s fells two trees.
+  * GPU parity (the bench reads back the plants the card drew; `Flora::readable`, bench only): 11 of 11 drawn trees within 45 m matched the CPU to 0.000 m with the same height and kind, and 5 of 5 CPU trees in view were drawn.
+  * Exact agreement holds on the finest patches, within about 60 m of the camera. Further off, trees drawn on coarser, changing-over patches can shift.
+* **Cavity/AO NaN on large surfaces.** In `asset/yda/bake.py`, once a voxel was a third of the AO reach or coarser (meshes over about 44 m), the march ran backwards. AO then exceeded 1, and the grime layer's `(1-ao)**power` went NaN.
+  * The reach is now at least 3 voxels, and visibility is clamped. `material.Ctx` clamps AO to 0..1.
+  * Meshes up to about 44 m bake exactly as before (`asset/tests/test_bake.py`).
+  * The benchmark dressing's "no grime over 30 m" workaround is removed, and all 297 benchmark assets build and validate with grime.
+* **Streaming under sudden views.** `Prop::hold` keeps an asset on the card at the LOD its distance asks for, without drawing it or casting its shadow. While the eye is within 1.5 km of a ship, `Vessel::pieces` holds every piece not on screen.
+  * `--craft-bench` adds three passes:
+    * 200 random cuts inside and outside (two frames each);
+    * a run down the length inside at 15 m/s;
+    * a pass along the hull outside at six lengths in two s, which is 1.2 km/s past the capital.
+  * Each pass, the walkthrough and the summary record the frames in which a required piece (visible, within 30 m) could not be drawn.
+  * Aircraft: 0 such frames in all three passes.
+* **test_aircraft damage.** Two regions, `tank_bay` and `engine_bay`, with light test layers and the shared test catalog. A region with no room has no breach: its hole is the lost structure layer (`damage_view`), and `patch` mends it.
+  * Outside, `reach` now finds hull-mounted parts and damage looked at, while a door one stands at still comes first. E, R and K work from the ground.
+  * CPU: a 25 MJ hit opens 0.88 m² and bursts the feed; patching and reconnecting from the ground takes 25 min of ship time.
+  * The bench services the aircraft from the ground (maintenance, damage and repair scenes).
+
+Not re-run in this pass: the validated five-run bench, and the bench with the aircraft serviced from the ground (stopped before it finished). The aircraft tree, parity and stress numbers above come from an unvalidated aircraft-only run made before that change. CTest 45/45 passed after all changes.

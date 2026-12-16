@@ -1353,6 +1353,7 @@ static void craft_bench(const Options& o, const World& world) {
     FILE* out = fopen((o.craft_bench + "/craft_bench.jsonl").c_str(), "w");
     if (!out) throw std::runtime_error("cannot write in " + o.craft_bench);
     const auto spots = places(world);
+    Flora::readable = true;   // the trees each frame drew, to check against the processor's (src/vegetation.h)
     struct Run { int which; uint32_t sets; const char* tag; };
     std::vector<Run> runs;
     for (int i = 0; i < 4; ++i) runs.push_back({i, 256, ""});
@@ -1380,12 +1381,32 @@ static void craft_bench(const Options& o, const World& world) {
         printf("%s: %zu benchmark assets, %.1f MiB on disk, %u texture-set slots\n", name.c_str(), files, disk / 1048576.0, run.sets);
 
         Sim sim(world);
+        Ecology eco(world.bodies[0].radius);   // fresh: no save is read; trees felled here are remembered here only
+        Vegetation veg(world, &eco);
         CraftPlay cp;
         cp.ships = std::string(YD_CRAFT) + "/ships", cp.dressings = o.assets + "/craft";
+        cp.vegetation = &veg;
         const bool vacuum = run.which == 1 || run.which == 3, capital = run.which == 3;
         Camera stand = spots[run.which == 1 ? 5 : 7].cam;   // the tug on the moon, the rest near the planet's transit district
-        if (run.which != 1) {
-            // Open ground without trees (grass, savanna, sand, stone), searched outwards, so the pictures show the ship.
+        const Body& ground = world.nearest(stand.pos);
+        dvec3 up0 = glm::normalize(stand.pos - ground.pos);
+        // A clear run for the take-off: no trunk within the ship's half span (and 2 m) of its track for 2 km.
+        auto runway_clear = [&](Vessel& vs, size_t& in_way) {
+            const craft::ShipFrame f = vs.frame();
+            const craft::Box hb = vs.compiled().lod[0].bounds;
+            const double half = std::max(std::abs(hb.min.x), std::abs(hb.max.x)) + 2;
+            std::set<Ecology::Cell> hit;
+            for (double z = hb.max.z; z > -2000; z -= 40)
+                for (const Tree& t : veg.near(f.to_world(dvec3(0, 0, z)), half + 30)) {
+                    const dvec3 l = f.to_local(t.root);
+                    if (t.solid() && std::abs(l.x) < half + t.radius && l.z < hb.max.z + 2 && l.z > -2000) hit.insert(t.cell);
+                }
+            in_way = hit.size();
+            return hit.empty();
+        };
+        std::string where;
+        if (run.which != 1 && !capital) {
+            // Open ground (grass, savanna, sand, stone), searched outwards, with a clear run ahead for the take-off.
             const Body& p = world.bodies[0];
             const dvec3 home = glm::normalize(stand.pos - p.pos), east = glm::normalize(glm::cross(dvec3(0, 1, 0), home)), north = glm::cross(home, east);
             auto open = [&](const dvec3& dir) {
@@ -1394,23 +1415,40 @@ static void craft_bench(const Options& o, const World& world) {
                 return clear(b.a) && (b.blend < 0.05 || clear(b.b)) && p.height(dir) > 20;
             };
             bool found = false;
-            for (int ring = 0; ring < 60 && !found; ++ring)
+            int tried = 0;
+            for (int ring = 0; ring < 80 && !found; ++ring)
                 for (int k = 0; k < 8 * std::max(ring, 1) && !found; ++k) {
                     const double a = 6.2831853 * k / (8 * std::max(ring, 1)), r = ring * 2000.0 / p.radius;
                     const dvec3 dir = glm::normalize(home + (east * std::cos(a) + north * std::sin(a)) * r);
                     if (!open(dir)) continue;
-                    stand = camera_at(p, level(p, dir, 300), 1.7, north, 0.05);
-                    found = true;
-                    printf("  open ground %.0f km from the transit district (%s)\n", ring * 2.0, biome_name(p.biomes(dir).a));
+                    const dvec3 lv = level(p, dir, 300);
+                    for (int h = 0; h < 4 && !found; ++h) {
+                        const dvec3 head = h == 0 ? north : h == 1 ? east : h == 2 ? -north : -east;
+                        stand = camera_at(p, lv, 1.7, head, 0.05);
+                        up0 = glm::normalize(stand.pos - p.pos);
+                        sim.put_craft(nullptr);
+                        sim.enter(stand.pos - up0 * Sim::EYES, stand.forward());
+                        for (int i = 0; i < 30; ++i) sim.step();
+                        if (!cp.spawn(sim, world, run.which, false, stand, 0)) throw std::runtime_error("craft bench: " + cp.said);
+                        size_t in_way = 0;
+                        ++tried;
+                        if (run.which == 2 && !runway_clear(*sim.craft(), in_way)) continue;
+                        if (run.which == 0 && !runway_clear(*sim.craft(), in_way)) continue;
+                        found = true;
+                        char t[200];
+                        snprintf(t, sizeof t, "open ground %.0f km from the transit district (%s), a clear 2 km run (%d places tried)", ring * 2.0, biome_name(p.biomes(dir).a), tried);
+                        where = t;
+                        printf("  %s\n", t);
+                    }
                 }
+            if (!found) throw std::runtime_error("craft bench: no clear run for the take-off");
+        } else {
+            if (!capital) {
+                sim.enter(stand.pos - up0 * Sim::EYES, stand.forward());
+                for (int i = 0; i < 60; ++i) sim.step();
+            }
+            if (!cp.spawn(sim, world, run.which, capital, stand, 0)) throw std::runtime_error("craft bench: " + cp.said);
         }
-        const Body& ground = world.nearest(stand.pos);
-        const dvec3 up0 = glm::normalize(stand.pos - ground.pos);
-        if (!capital) {
-            sim.enter(stand.pos - up0 * Sim::EYES, stand.forward());
-            for (int i = 0; i < 60; ++i) sim.step();
-        }
-        if (!cp.spawn(sim, world, run.which, capital, stand, 0)) throw std::runtime_error("craft bench: " + cp.said);
         Vessel* v = sim.craft();
         for (int i = 0; i < 240; ++i) sim.step();   // two seconds: the systems see the air outside
         const craft::Definition& d = v->def();
@@ -1431,18 +1469,21 @@ static void craft_bench(const Options& o, const World& world) {
         uint64_t peak_resident = 0, peak_device = 0;
         size_t peak_sets = 0, peak_draws = 0, peak_unready = 0;
         auto prev = Clock::now();
+        size_t missing_frames = 0, missing_pieces = 0, worst_missing = 0;   // frames with a required piece not drawable
         double simt = 0;   // seconds the simulation has run in this run
         size_t instant = 0;
         auto draw = [&](const Camera& view, double sim_dt, std::vector<double>& fr, std::vector<double>& cpu, std::vector<double>& card, std::array<std::vector<double>, Gpu::PASSES>& pass) {
             if (sim_dt > 0) sim.advance(sim_dt), simt += sim_dt;
             const double c0 = thread_ms();
             Scene s{view, sim.things()};
+            s.ecology = &eco;
             cp.marks(sim, s.things);
             s.flames = sim.flames();
             cp.flames(sim, s.flames);
             s.ship = sim.ship();
             cp.props(as, sim, view, gpu.size, s.props);
             r.draw(s, [](VkCommandBuffer) {});
+            if (cp.frame.unready) ++missing_frames, missing_pieces += cp.frame.unready, worst_missing = std::max(worst_missing, cp.frame.unready);
             const auto now = Clock::now();
             cpu.push_back(thread_ms() - c0);
             fr.push_back(std::chrono::duration<double, std::milli>(now - prev).count());
@@ -1563,7 +1604,7 @@ static void craft_bench(const Options& o, const World& world) {
         if (capital) {
             for (double far : {6000.0, 2000.0, 700.0, 250.0}) scene("exterior_" + std::to_string(int(far)) + "m", outside(0.7, 0.25, far), 6, 0, "in orbit, vacuum");
         } else {
-            scene("exterior", outside(0.75, 0.18, std::max(14.0, length * 1.1)), 6, 0, vacuum ? "on the moon, vacuum" : "on the planet, in air");
+            scene("exterior", outside(0.75, 0.18, std::max(14.0, length * 1.1)), 6, 0, vacuum ? "on the moon, vacuum" : "on the planet, in air; " + where);
             scene("exterior_far", outside(2.3, 0.12, std::max(60.0, length * 6)), 6, 0, "LOD at distance");
         }
         char note[300];
@@ -1661,8 +1702,48 @@ static void craft_bench(const Options& o, const World& world) {
             sim.sit_craft(helm);
             scene("cockpit", eyes, 6, 1 / 60.0, "at the helm");
         }
-        // 5. Maintenance, damage and repair, where the ship has a damage region (the 12 m aircraft has none).
-        if (!d.regions.empty()) {
+        // 5. Maintenance, damage and repair. A region with no room behind it (the 12 m aircraft's bays) is worked on from
+        // the ground beside the hull, as one services a small aircraft.
+        if (!d.regions.empty() && d.regions[0].compartment < 0) {
+            const craft::DamageRegion& g = d.regions[0];
+            const double side = g.box.mid().x <= 0 ? -1 : 1;
+            sim.stand_up();
+            sim.leave_craft(door);
+            const dvec3 feet_l(side * (bounds.max.x * 0 + std::max(std::abs(g.box.max.x), std::abs(g.box.min.x)) + 1.4), bounds.min.y, g.box.mid().z);
+            const craft::ShipFrame f = v->frame();
+            sim.enter(f.to_world(feet_l), f.dir_to_world(glm::normalize(dvec3(-side, 0, 0))));
+            pass_time(1.0);
+            const Person me = sim.person_now();
+            const dvec3 eye = v->frame().to_local(me.eyes), at = g.box.mid() - dvec3(0, 0.1, 0);
+            auto watch = looking(eye, at);
+            std::string work;
+            if (!g.components.empty()) {
+                const craft::Component& k = d.components[size_t(g.components[0])];
+                const auto u = v->reach(eye, glm::normalize(k.at - eye), true);
+                work = u.kind == Vessel::Use::Part ? v->use(u) + "; " + v->use(u) : "part out of reach (" + u.hint + ")";
+            }
+            scene("maintenance", watch, 30, 1 / 60.0, "from the ground: " + work);
+            const std::string hit = v->hit(at, 2.5e7);
+            pass_time(1.0);
+            scene("damage_outside", outside(side < 0 ? -1.3 : 1.3, 0.1, std::max(9.0, length * 0.6), at), 30, 1 / 60.0, hit);
+            scene("damage_inside", watch, 30, 1 / 60.0, hit + " (seen up close from the ground)");
+            std::string fixed;
+            double worked = 0;
+            for (int i = 0; i < 6; ++i) {
+                const auto u = v->reach(eye, glm::normalize(at - eye), true);
+                if (u.kind != Vessel::Use::Region && u.kind != Vessel::Use::Part) break;
+                double w = 0;
+                const std::string what = v->repair(u, w);
+                if (w <= 0) break;
+                worked += v->pass(world, w);
+                fixed += (fixed.empty() ? "" : "; ") + what;
+            }
+            snprintf(note, sizeof note, " (%.0f min of work, from the ground)", worked / 60);
+            scene("repair_inside", watch, 30, 1 / 60.0, fixed + note);
+            scene("repair_outside", outside(side < 0 ? -1.3 : 1.3, 0.1, std::max(9.0, length * 0.6), at), 30, 1 / 60.0, fixed + note);
+            sim.board_craft(door);
+            if (helm >= 0) sim.sit_craft(helm);
+        } else if (!d.regions.empty()) {
             const craft::DamageRegion& g = d.regions[0];
             const craft::Compartment& room = d.compartments[size_t(g.compartment)];
             craft::Box vol = room.volumes[0];
@@ -1706,6 +1787,104 @@ static void craft_bench(const Options& o, const World& world) {
             snprintf(note, sizeof note, " (%.0f min of work)", worked / 60);
             scene("repair_inside", watch, 30, 1 / 60.0, fixed + note);
             scene("repair_outside", outside(g.box.mid().x < 0 ? -1.3 : 1.3, 0.15, std::max(9.0, std::min(length * 0.35, 60.0)), at), 30, 1 / 60.0, fixed + note);
+            if (helm >= 0) sim.sit_craft(helm);
+        }
+        // 5b. Trees, on the planet: where the card draws them the processor finds them (parity, read back from the card), and
+        // a trunk ahead of the ship holds it (the light aircraft under thrust) or is felled (the 40 m hybrid at 25 m/s).
+        if (run.which == 0 || run.which == 2) {
+            const craft::ShipFrame home = v->frame();
+            const Body& p = world.bodies[0];
+            const dvec3 home_dir = glm::normalize(home.pos - p.pos);
+            const dvec3 home_ground = p.pos + home_dir * (p.radius + p.height(home_dir)), home_fwd = home.dir_to_world(dvec3(0, 0, -1));
+            const double gap = run.which == 0 ? 2.0 : 3.0;
+            Tree target;
+            bool placed = false;
+            dvec3 spot{0};
+            const dvec3 east = glm::normalize(glm::cross(dvec3(0, 1, 0), home_dir)), north = glm::cross(home_dir, east);
+            for (int ring = 0; ring < 120 && !placed; ++ring)
+                for (int k = 0; k < 8 * std::max(ring, 1) && !placed; ++k) {
+                    const double a = 6.2831853 * k / (8 * std::max(ring, 1)), rr = ring * 1500.0 / p.radius;
+                    const dvec3 dir = glm::normalize(home_dir + (east * std::cos(a) + north * std::sin(a)) * rr);
+                    const Biomes bi = p.biomes(dir);
+                    if (bi.a != Biome::Savanna || p.height(dir) < 20) continue;
+                    const dvec3 lv = level(p, dir, 80);
+                    spot = p.pos + lv * (p.radius + p.height(lv));
+                    for (const Tree& t : veg.near(spot, 60)) {
+                        if (!t.solid() || t.height < 8) continue;
+                        const dvec3 fwd = glm::normalize(glm::cross(t.up, glm::cross(dvec3(0, 0, 1), t.up)));
+                        const dvec3 g = t.root + t.up * 0.15 - fwd * (-bounds.min.z + gap + t.radius);
+                        const dvec3 gd = glm::normalize(g - p.pos);
+                        v->set_down(world, p.pos + gd * (p.radius + p.height(gd)), fwd);
+                        if (v->trees_inside(veg).empty()) { target = t; placed = true; break; }
+                    }
+                }
+            if (placed) {
+                for (int i = 0; i < 30; ++i) sim.step();
+                const dvec3 side = glm::normalize(glm::cross(target.up, v->frame().dir_to_world(dvec3(0, 0, -1))));
+                // From beside the nose, looking across at the trunk.
+                const dvec3 cam_at = target.root + target.up * 4.0 + side * (std::max(bounds.max.x, 4.0) + 10) + v->frame().dir_to_world(dvec3(0, 0, 1)) * 6.0;
+                auto at_tree = [=, &world]() {
+                    Camera c;
+                    c.pos = cam_at;
+                    const Body& b = world.nearest(c.pos);
+                    c.look_along(target.root + target.up * 3.0 - c.pos, glm::normalize(c.pos - b.pos));
+                    return c;
+                };
+                // Parity: the trees the card drew this frame against the processor's, within 45 m of the camera.
+                scene("trees", at_tree, 30, 0, "trees as drawn, against src/vegetation.cpp");
+                {
+                    const auto gpu_trees = r.trees_drawn();
+                    const Camera c = at_tree();
+                    const auto cpu_trees = veg.near(c.pos, 60);
+                    size_t gpu_n = 0, gpu_matched = 0, cpu_n = 0, cpu_matched = 0;
+                    double worst = 0;
+                    for (const auto& g : gpu_trees) {
+                        if (glm::length(g.root - c.pos) > 45) continue;
+                        ++gpu_n;
+                        double best = 1e9;
+                        const Tree* bt = nullptr;
+                        for (const Tree& t : cpu_trees) if (double dd = glm::length(t.root - g.root); dd < best) best = dd, bt = &t;
+                        if (bt && best < 0.25 && std::abs(bt->height - g.size) < 0.02 * g.size + 0.01 && int(bt->kind) == int(g.kind)) ++gpu_matched;
+                        worst = std::max(worst, best);
+                    }
+                    const dvec3 fwd = c.forward();
+                    for (const Tree& t : cpu_trees) {
+                        const dvec3 to = t.root + t.up * (t.height * 0.5) - c.pos;
+                        if (glm::length(t.root - c.pos) > 40 || glm::dot(glm::normalize(to), fwd) < std::cos(0.45)) continue;   // well inside the picture
+                        ++cpu_n;
+                        for (const auto& g : gpu_trees) if (glm::length(g.root - t.root) < 0.25) { ++cpu_matched; break; }
+                    }
+                    fprintf(out, R"({"ship":"%s","run":"%s","scene":"tree_parity","gpu_trees_near":%zu,"gpu_matched":%zu,"cpu_trees_in_view":%zu,"cpu_matched":%zu,"worst_m":%.3f,"gpu_total":%zu})" "\n",
+                            ship.c_str(), name.c_str(), gpu_n, gpu_matched, cpu_n, cpu_matched, worst, gpu_trees.size());
+                    printf("  %-22s %zu of %zu drawn trees within 45 m found by the processor (worst %.3f m); %zu of %zu of its trees in view drawn\n", "tree parity", gpu_matched, gpu_n,
+                           worst, cpu_matched, cpu_n);
+                }
+                const size_t felled0 = v->trees.felled;
+                if (run.which == 0) {
+                    v->piloted = true, v->helm.throttle = 0.35;
+                    int touching = 0;
+                    double most = 0;
+                    const dvec3 from = v->frame().pos;
+                    for (int i = 0; i < 6 * 60; ++i) sim.advance(1 / 60.0), simt += 1 / 60.0, touching = std::max(touching, v->trees.touching), most = std::max(most, v->trees.force_n);
+                    snprintf(note, sizeof note, "throttle 35%% towards a %.0f m trunk %.1f m ahead: moved %.2f m, %d touching, %.0f kN at most, %zu felled, %.2f m/s, %zu trees near",
+                             target.height, gap, glm::length(v->frame().pos - from), touching, most / 1e3, v->trees.felled - felled0, v->readings(world).speed, v->trees.near);
+                    scene("tree_held", at_tree, 30, 1 / 60.0, note);
+                    v->helm.throttle = 0;
+                } else {
+                    v->piloted = true, v->helm.throttle = 0.05;
+                    sim.advance(1 / 60.0);
+                    v->helm.throttle = 0;
+                    v->systems().state_for_flight().motion->vel = v->frame().dir_to_world(dvec3(0, 0, -25));
+                    for (int i = 0; i < 3 * 60; ++i) sim.advance(1 / 60.0), simt += 1 / 60.0;
+                    snprintf(note, sizeof note, "into the trees at 25 m/s: %zu felled (%s), now %.1f m/s", v->trees.felled - felled0, v->trees.last.c_str(), v->readings(world).speed);
+                    scene("tree_felled", at_tree, 30, 1 / 60.0, note);
+                }
+                v->piloted = false;
+            } else {
+                fprintf(out, R"({"ship":"%s","run":"%s","scene":"tree_parity","skipped":"no savanna with a tree ahead found"})" "\n", ship.c_str(), name.c_str());
+            }
+            v->set_down(world, home_ground, home_fwd);   // back on the clear run
+            for (int i = 0; i < 60; ++i) sim.step();
             if (helm >= 0) sim.sit_craft(helm);
         }
         // 6. Flight: down the ground and away on wings, or a burn in orbit with the attitude wheels.
@@ -1766,7 +1945,7 @@ static void craft_bench(const Options& o, const World& world) {
         {
             std::vector<double> wfr, wcpu, wcard;
             std::array<std::vector<double>, Gpu::PASSES> wpass;
-            const size_t lat0 = latency.size();
+            const size_t lat0 = latency.size(), wm0 = missing_frames;
             prev = Clock::now();
             const int frames = capital ? 1800 : 600;
             const double z0 = bounds.max.z - 1, z1 = bounds.min.z + 1;
@@ -1785,21 +1964,84 @@ static void craft_bench(const Options& o, const World& world) {
             std::vector<double> lat(latency.begin() + long(lat0), latency.end());
             const auto& a = as.stats;
             fprintf(out,
-                    R"({"ship":"%s","run":"%s","scene":"walkthrough","frames":%zu,"frame_ms":[%.2f,%.2f,%.2f,%.2f],"cpu_ms":[%.3f,%.3f,%.3f,%.3f],"gpu_ms":[%.3f,%.3f,%.3f,%.3f],"latency_ms":[%.1f,%.1f,%.1f],"woken":%zu,"sets_taken":%zu,"sets_given":%zu,"evicted":%zu,"validation_messages":%d})"
+                    R"({"ship":"%s","run":"%s","scene":"walkthrough","missing_frames":%zu,"frames":%zu,"frame_ms":[%.2f,%.2f,%.2f,%.2f],"cpu_ms":[%.3f,%.3f,%.3f,%.3f],"gpu_ms":[%.3f,%.3f,%.3f,%.3f],"latency_ms":[%.1f,%.1f,%.1f],"woken":%zu,"sets_taken":%zu,"sets_given":%zu,"evicted":%zu,"validation_messages":%d})"
                     "\n",
-                    ship.c_str(), name.c_str(), wfr.size(), percentile(wfr, 50), percentile(wfr, 95), percentile(wfr, 99), percentile(wfr, 100), percentile(wcpu, 50), percentile(wcpu, 95),
+                    ship.c_str(), name.c_str(), missing_frames - wm0, wfr.size(), percentile(wfr, 50), percentile(wfr, 95), percentile(wfr, 99), percentile(wfr, 100), percentile(wcpu, 50), percentile(wcpu, 95),
                     percentile(wcpu, 99), percentile(wcpu, 100), percentile(wcard, 50), percentile(wcard, 95), percentile(wcard, 99), percentile(wcard, 100), percentile(lat, 50),
                     percentile(lat, 95), percentile(lat, 100), lat.size(), a.sets_taken, a.sets_given, a.evicted, Gpu::complaints - complaints);
             printf("  %-22s %4zu frames; frame %5.2f / %5.2f / %5.2f ms (p50/p99/max), CPU %.2f / %.2f, card %.2f / %.2f; %zu sets taken, %zu given back\n", "walkthrough", wfr.size(),
                    percentile(wfr, 50), percentile(wfr, 99), percentile(wfr, 100), percentile(wcpu, 50), percentile(wcpu, 99), percentile(wcard, 50), percentile(wcard, 99),
                    a.sets_taken, a.sets_given);
         }
+        // 8. Streaming under stress: sudden cuts between random places inside and outside (two frames each, the first the
+        // cut), then fast passes: down the length inside at 10x walking pace, and past the hull outside at up to 1.2 km/s.
+        // Counted: frames in which a required piece (visible, within 30 m) could not be drawn.
+        {
+            std::mt19937 rng(7);
+            std::uniform_real_distribution<double> u(0, 1);
+            std::vector<int> walk_rooms;
+            for (size_t i = 0; i < d.compartments.size(); ++i)
+                if (d.compartments[i].walkable && !d.compartments[i].volumes.empty()) walk_rooms.push_back(int(i));
+            auto stress = [&](const char* label, int frames, auto&& view_at) {
+                std::vector<double> sfr, scpu, scard;
+                std::array<std::vector<double>, Gpu::PASSES> spass;
+                const size_t m0 = missing_frames, p0 = missing_pieces;
+                worst_missing = 0;
+                size_t required = 0;
+                prev = Clock::now();
+                for (int i = 0; i < frames; ++i) {
+                    draw(view_at(i), 0, sfr, scpu, scard, spass);
+                    required = std::max(required, cp.frame.required);
+                }
+                const auto& a = as.stats;
+                fprintf(out,
+                        R"({"ship":"%s","run":"%s","scene":"%s","frames":%d,"missing_frames":%zu,"missing_piece_frames":%zu,"worst_missing":%zu,"most_required":%zu,"held":%zu,"frame_ms":[%.2f,%.2f,%.2f,%.2f],"cpu_ms":[%.3f,%.3f,%.3f],"gpu_ms":[%.3f,%.3f,%.3f],"resident_mib":%.2f,"sets":%zu,"validation_messages":%d})"
+                        "\n",
+                        ship.c_str(), name.c_str(), label, frames, missing_frames - m0, missing_pieces - p0, worst_missing, required, cp.frame.held, percentile(sfr, 50), percentile(sfr, 95),
+                        percentile(sfr, 99), percentile(sfr, 100), percentile(scpu, 50), percentile(scpu, 99), percentile(scpu, 100), percentile(scard, 50), percentile(scard, 99),
+                        percentile(scard, 100), (a.resident + a.retiring) / 1048576.0, a.sets, Gpu::complaints - complaints);
+                fflush(out);
+                printf("  %-22s %4d frames; %zu with a required piece missing (%zu piece-frames, worst %zu of up to %zu); frame p99 %.2f ms, max %.1f; %zu held\n", label, frames,
+                       missing_frames - m0, missing_pieces - p0, worst_missing, required, percentile(sfr, 99), percentile(sfr, 100), cp.frame.held);
+            };
+            std::vector<Camera> cuts;
+            for (int i = 0; i < 200; ++i) {
+                if (i % 2 == 0 && !walk_rooms.empty()) {
+                    const auto& room = d.compartments[size_t(walk_rooms[size_t(u(rng) * walk_rooms.size()) % walk_rooms.size()])];
+                    const craft::Box& vol = room.volumes[size_t(u(rng) * room.volumes.size()) % room.volumes.size()];
+                    const dvec3 lo = vol.min + dvec3(0.4, 0, 0.4), hi = vol.max - dvec3(0.4, 0, 0.4);
+                    const dvec3 eye(glm::mix(lo.x, hi.x, u(rng)), vol.min.y + std::min(Sim::EYES, vol.size().y - 0.15), glm::mix(lo.z, hi.z, u(rng)));
+                    const double yaw = u(rng) * 6.283;
+                    cuts.push_back(looking(eye, eye + dvec3(std::sin(yaw), -0.1, -std::cos(yaw)))());
+                } else {
+                    cuts.push_back(outside(u(rng) * 6.283, 0.05 + u(rng) * 0.6, glm::mix(0.55, 2.5, u(rng)) * std::max(length, 12.0))());
+                }
+            }
+            stress("cuts", int(cuts.size()) * 2, [&](int i) { return cuts[size_t(i / 2)]; });
+            const double z0 = bounds.max.z - 1, z1 = bounds.min.z + 1;
+            std::vector<double> floors;
+            for (const auto& c : d.compartments)
+                if (c.walkable && !c.volumes.empty()) floors.push_back(c.volumes[0].min.y);
+            const double y = (floors.empty() ? bounds.mid().y : percentile(floors, 50)) + Sim::EYES;
+            const int inside_frames = std::max(30, int((z0 - z1) / (15.0 / 60)));   // 15 m/s at 60 frames a second
+            stress("fast_inside", inside_frames, [&](int i) {
+                const double z = glm::mix(z0, z1, double(i) / (inside_frames - 1));
+                return looking(dvec3(0, y, z), dvec3(0, y, z - 5))();
+            });
+            const double pass_len = std::max(length, 12.0) * 6;
+            const int past_frames = 120;   // 6 lengths in two seconds: 1.2 km/s past the capital, 72 m/s past the aircraft
+            stress("fast_past", past_frames, [&](int i) {
+                const double s = double(i) / (past_frames - 1);
+                const dvec3 at(bounds.max.x + std::max(4.0, bounds.size().x * 0.4), bounds.mid().y + 2, bounds.mid().z + (0.5 - s) * pass_len);
+                return looking(at, at + dvec3(-0.4, -0.1, -1))();
+            });
+        }
         const auto& a = as.stats;
         const auto [used, total] = gpu.budget();
         fprintf(out,
-                R"({"ship":"%s","run":"%s","summary":true,"instant_ready":%zu,"assets":%zu,"disk_mib":%.1f,"set_slots":%u,"frames":%zu,"frame_ms":[%.2f,%.2f,%.2f,%.2f],"cpu_ms":[%.3f,%.3f,%.3f],"gpu_ms":[%.3f,%.3f,%.3f],"latency_ms":[%.1f,%.1f,%.1f],"woken":%zu,"peak_resident_mib":%.1f,"peak_device_mib":%.1f,"device_mib_at_start":%.1f,"device_offered_mib":%.0f,"peak_sets":%zu,"texture_sets":%zu,"sets_taken":%zu,"sets_given":%zu,"peak_draws":%zu,"peak_unready_required":%zu,"evicted":%zu,"read_mib":%.1f,"gpu":"%s","size":[%u,%u],"validation_messages":%d})"
+                R"({"ship":"%s","run":"%s","summary":true,"missing_frames":%zu,"missing_piece_frames":%zu,"instant_ready":%zu,"assets":%zu,"disk_mib":%.1f,"set_slots":%u,"frames":%zu,"frame_ms":[%.2f,%.2f,%.2f,%.2f],"cpu_ms":[%.3f,%.3f,%.3f],"gpu_ms":[%.3f,%.3f,%.3f],"latency_ms":[%.1f,%.1f,%.1f],"woken":%zu,"peak_resident_mib":%.1f,"peak_device_mib":%.1f,"device_mib_at_start":%.1f,"device_offered_mib":%.0f,"peak_sets":%zu,"texture_sets":%zu,"sets_taken":%zu,"sets_given":%zu,"peak_draws":%zu,"peak_unready_required":%zu,"evicted":%zu,"read_mib":%.1f,"gpu":"%s","size":[%u,%u],"validation_messages":%d})"
                 "\n",
-                ship.c_str(), name.c_str(), instant, files, disk / 1048576.0, run.sets, all_frame.size(), percentile(all_frame, 50), percentile(all_frame, 95), percentile(all_frame, 99),
+                ship.c_str(), name.c_str(), missing_frames, missing_pieces, instant, files, disk / 1048576.0, run.sets, all_frame.size(), percentile(all_frame, 50), percentile(all_frame, 95), percentile(all_frame, 99),
                 percentile(all_frame, 100), percentile(all_cpu, 50), percentile(all_cpu, 95), percentile(all_cpu, 99), percentile(all_gpu, 50), percentile(all_gpu, 95),
                 percentile(all_gpu, 99), percentile(latency, 50), percentile(latency, 95), percentile(latency, 100), latency.size(), peak_resident / 1048576.0, peak_device / 1048576.0,
                 base_used / 1048576.0, offered / 1048576.0, peak_sets, a.texture_sets, a.sets_taken, a.sets_given, peak_draws, peak_unready, a.evicted, a.read / 1048576.0,
@@ -2190,6 +2432,8 @@ static void play(const Options& o, World& world) {
     craft_play.saves = folder ? std::string(folder) + "craft" : "";   // files of their own; no older save is touched
     Ecology ecology(world.bodies.front().radius);
     ecology.weather.emplace(world.bodies.front());
+    Vegetation vegetation(world, &ecology, &sites);   // trees the SDK ships hit; a felled one stays in the ecology
+    craft_play.vegetation = &vegetation;
     const std::string regional = folder ? std::string(folder) + "ecology.txt" : "";
     bool solar_trial = false;
     bool writable = !regional.empty();
@@ -2413,6 +2657,7 @@ static void play(const Options& o, World& world) {
         const uint64_t before_us = uint64_t(time * 1e6);
         time += dt;
         ecology.advance(uint64_t(time * 1e6) - before_us, 128);
+        if (planet.scars != ecology.scars()) vegetation.forget();   // new scars: trees found again where they lie
         planet.scars = ecology.scars();
         kick *= std::exp(-dt * 9);
         auto axis = [&](SDL_Scancode plus, SDL_Scancode minus) { return double(k[plus]) - double(k[minus]); };

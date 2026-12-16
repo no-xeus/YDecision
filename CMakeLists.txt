@@ -108,7 +108,7 @@ if(YD_FIT_WARDROBE)
   endif()
 endif()
 set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS BODY_MESH="${body_mesh}" OBJECT_DEPENDS "${body_mesh}")
-add_library(sim STATIC src/sim.cpp src/vessel.cpp src/proxy.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp src/farm.cpp)
+add_library(sim STATIC src/sim.cpp src/vessel.cpp src/vegetation.cpp src/proxy.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp src/farm.cpp)
 target_compile_options(sim PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(sim PUBLIC world yda craft_jolt PRIVATE Jolt)
 # An SDK ship's interior and exterior in Jolt (S9), beside the legacy craft.

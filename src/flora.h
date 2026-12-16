@@ -30,6 +30,11 @@ public:
     void make(VkCommandBuffer cmd) const;    // the compute pass, and a barrier before the plants are drawn
     void draw(VkCommandBuffer cmd) const;    // with the pipeline for plants bound
     uint32_t patches() const { return count_; }
+    // Checks only (yd --craft-bench): the plants' buffer readable by the processor, and the trees the last frame made,
+    // as the shader wrote them (root from the camera, tall, kind). Call with the card idle.
+    static inline bool readable = false;
+    struct Drawn { glm::vec3 pos; float size; uint32_t kind; };
+    std::vector<Drawn> trees() const;
 
 private:
     struct Head {                        // as FloraBlock
@@ -45,4 +50,5 @@ private:
     Buffer changes_[Gpu::FRAMES];
     size_t capacity_[Gpu::FRAMES]{};
     uint32_t count_ = 0;
+    int last_ = 0;
 };

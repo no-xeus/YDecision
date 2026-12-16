@@ -41,6 +41,7 @@ bool CraftPlay::spawn(Sim& sim, const World& w, int which, bool orbit, const Cam
     ahead = ahead - up * glm::dot(ahead, up);
     ahead = glm::length(ahead) > 1e-6 ? glm::normalize(ahead) : glm::normalize(glm::cross(up, dvec3(1, 0, 0)));
     const dvec3 right = glm::cross(ahead, up);
+    size_t cleared = 0;
     if (orbit) {
         v->put_in_orbit(w, from, ahead, std::max(150e3, orbit_height(body)));
     } else {
@@ -49,10 +50,22 @@ bool CraftPlay::spawn(Sim& sim, const World& w, int which, bool orbit, const Cam
         double gap = 12 + b.max.x;
         const ShipState legacy = sim.ship_now();
         if (legacy.mass > 0 && glm::length(legacy.pos - from) < 300) base = legacy.pos, gap += 6;
-        const dvec3 at = base + right * gap + ahead * (b.max.z * 0.2);
-        const dvec3 dir = level(body, glm::normalize(at - body.pos), std::max(40.0, b.max.z));
-        v->set_down(w, body.pos + dir * (body.radius + body.height(dir)), ahead);
+        // Where no trunk stands inside the hull: further out to the side, then along, up to some 200 m.
+        size_t inside = 0;
+        for (int k = 0; k < 24; ++k) {
+            const double out = (k % 6) * (b.max.x - b.min.x + 6), along = (k / 6) * (b.max.z - b.min.z + 6) * (k / 6 % 2 ? 1 : -1);
+            const dvec3 at = base + right * (gap + out) + ahead * (b.max.z * 0.2 + along);
+            const dvec3 dir = level(body, glm::normalize(at - body.pos), std::max(40.0, b.max.z));
+            v->set_down(w, body.pos + dir * (body.radius + body.height(dir)), ahead);
+            if (!vegetation || body.kind != Kind::Planet) break;
+            const auto in = v->trees_inside(*vegetation);
+            inside = in.size();
+            if (!inside) break;
+            if (k == 23) for (const Tree& t : in) vegetation->fell(t);   // nowhere clear: the landing clears its own spot
+        }
+        cleared = inside;
     }
+    v->vegetation = vegetation;
     Vessel* h = v.get();
     sim.put_craft(std::move(v));
     which_ = which;
@@ -70,7 +83,8 @@ bool CraftPlay::spawn(Sim& sim, const World& w, int which, bool orbit, const Cam
         sim.board_craft(lock);
         if (seat >= 0) sim.sit_craft(seat);
     }
-    say(std::string(LABEL[which]) + (orbit ? " in orbit, you at the helm" : " on the ground beside you") + ". Benchmark geometry, not final art.", now);
+    say(std::string(LABEL[which]) + (orbit ? " in orbit, you at the helm" : " on the ground beside you") +
+        (cleared ? " (" + std::to_string(cleared) + " trees cleared for it)" : "") + ". Benchmark geometry, not final art.", now);
     return true;
 }
 
@@ -111,6 +125,7 @@ bool CraftPlay::resume(Sim& sim, const World& w, int which, double now) {
     if (!v || !v->restore(text, why)) return say("cannot resume: " + why, now, 8), false;
     (void)w;
     Vessel* h = v.get();
+    v->vegetation = vegetation;
     sim.put_craft(std::move(v));
     which_ = which;
     std::ifstream p(saves + "/" + std::string(BENCH[which]) + ".aboard.txt");
@@ -193,10 +208,28 @@ bool CraftPlay::key(Sim& sim, const World& w, SDL_Scancode k, bool& outside, dou
     }
     const Person me = sim.person_now();
     if (!sim.in_craft()) {
-        if (k != SDL_SCANCODE_E || me.seated) return false;
+        // On foot beside the ship: doors, and what is on or in the hull's outside (parts, damage), from the ground.
+        if (me.seated) return false;
         const auto u = v->reach(v->frame().to_local(me.eyes), glm::inverse(v->frame().rot) * (me.rot * dvec3(0, 0, -1)), true);
-        if (u.kind == Vessel::Use::Exit) { sim.board_craft(u.index); say("aboard " + v->def().id, now, 2); return true; }
-        if (u.kind == Vessel::Use::Opening) { say(v->use(u), now, 3); return true; }
+        if (k == SDL_SCANCODE_E) {
+            if (u.kind == Vessel::Use::Exit) { sim.board_craft(u.index); say("aboard " + v->def().id, now, 2); return true; }
+            if (u.kind == Vessel::Use::Opening || u.kind == Vessel::Use::Part) { say(v->use(u), now, 3); return true; }
+            return false;
+        }
+        if (k == SDL_SCANCODE_R && (u.kind == Vessel::Use::Part || u.kind == Vessel::Use::Region)) {
+            double worked = 0;
+            const std::string what = v->repair(u, worked);
+            if (worked > 0) slept = v->pass(w, worked);
+            say(what + (worked > 0 ? " after " + clock(worked) + " of work" : ""), now, 5);
+            return true;
+        }
+        if (k == SDL_SCANCODE_K) {   // a test hit on the hull where one looks, within 4 m
+            const dvec3 dir = me.rot * dvec3(0, 0, -1);
+            const double share = sim.ray(me.eyes, me.eyes + dir * 4.0);
+            if (share >= 1) return say("nothing within 4 m to hit", now, 2), true;
+            say(v->hit(v->frame().to_local(me.eyes + dir * (4 * share + 0.15)), 4e8), now, 5);
+            return true;
+        }
         return false;
     }
     const dvec3 eye = sim.craft_eyes(), look = sim.craft_look();
@@ -263,7 +296,7 @@ void CraftPlay::props(Assets& as, const Sim& sim, const Camera& view, VkExtent2D
     for (const VesselPiece& p : pieces) {
         auto it = ids_.find(p.file);
         if (it == ids_.end()) it = ids_.emplace(p.file, as.add(p.file)).first;
-        out.push_back({it->second, p.key | 0x80000000u, p.pos, p.rot, 1.0f, p.glow});
+        out.push_back({it->second, p.key | 0x80000000u, p.pos, p.rot, 1.0f, p.glow, p.hold});
         if (p.required && !as.ready(it->second)) {
             ++frame.unready;
             if (frame.waiting.size() < 8) frame.waiting.push_back(p.file + " " + as.error(it->second));
@@ -273,7 +306,7 @@ void CraftPlay::props(Assets& as, const Sim& sim, const Camera& view, VkExtent2D
         for (const VesselPiece& p : pieces)
             fprintf(stderr, "piece %s ready=%d required=%d at %.0f m: %s\n", p.file.substr(p.file.rfind('/') + 1).c_str(), as.ready(ids_[p.file]), p.required,
                     glm::length(p.pos - view.pos), as.error(ids_[p.file]).c_str());
-    frame.pieces = pieces.size();
+    frame.pieces = v->drawn.pieces, frame.held = v->drawn.held;
     frame.required = v->drawn.required, frame.sets = v->drawn.sets, frame.rooms = v->drawn.rooms;
     frame.step_ms = v->step_ms;
 }

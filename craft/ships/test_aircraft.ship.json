@@ -3,13 +3,14 @@
  "id": "test_aircraft",
  "name": "Atmosphere-only aircraft (SDK S6 fixture)",
  "preset": "test",
- "provenance": "Spacecraft SDK S6 flight fixture: a 12 m winged craft for the simplified aerodynamic model. Not a design; no faction or manufacturer.",
+ "provenance": "Spacecraft SDK S6 flight fixture: a 12 m winged craft for the simplified aerodynamic model. Not a design; no faction or manufacturer. Damage regions (tank and engine bays, light test layers) added for the stabilization pass, serviced from outside.",
  "role": "flight_test",
  "environment": "atmosphere",
  "size_class": "small",
  "dimensions": {"length": 12, "width": 11, "height": 3.2},
  "aero": {"front_m2": 1.6, "side_m2": 8, "top_m2": 10, "cd_front": 0.25, "cd_side": 0.9, "cd_top": 1.0},
  "crew": {"min": 1, "max": 1},
+ "catalogs": ["../catalog/test_parts.json"],
  "types": [
   {
    "id": "ac_wing",
@@ -74,5 +75,31 @@
   {"id": "engine", "type": "ac_engine", "at": [0, 0.1, 3.6]},
   {"id": "tank", "type": "ac_tank", "at": [0, -0.5, 0.5]}
  ],
- "connections": [{"id": "feed", "network": "propellant", "from": "tank.out", "to": "engine.propellant"}]
+ "connections": [{"id": "feed", "network": "propellant", "from": "tank.out", "to": "engine.propellant"}],
+ "damage_regions": [
+  {
+   "id": "tank_bay",
+   "box": {"min": [-0.8, -0.7, -0.6], "max": [0.8, 0.1, 1.6]},
+   "layers": [
+    {"kind": "armour", "material": "test_plate", "thickness_m": 0.004},
+    {"kind": "structure", "material": "test_alloy", "thickness_m": 0.008},
+    {"kind": "utility", "material": "test_routing", "thickness_m": 0.06},
+    {"kind": "finish", "material": "test_panel", "thickness_m": 0.005}
+   ],
+   "components": ["tank"],
+   "connections": ["feed"]
+  },
+  {
+   "id": "engine_bay",
+   "box": {"min": [-0.8, -0.6, 2.6], "max": [0.8, 1.0, 4.6]},
+   "layers": [
+    {"kind": "armour", "material": "test_plate", "thickness_m": 0.004},
+    {"kind": "structure", "material": "test_alloy", "thickness_m": 0.008},
+    {"kind": "utility", "material": "test_routing", "thickness_m": 0.06},
+    {"kind": "finish", "material": "test_panel", "thickness_m": 0.005}
+   ],
+   "components": ["engine"],
+   "connections": ["feed"]
+  }
+ ]
 }
