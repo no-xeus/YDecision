@@ -524,9 +524,179 @@ agree); `yd --validate --shots DIR --only ship --size 800x450`: seven legacy-cra
 technician aboard), no validation messages, the craft drawn as before. Earlier notes that Vulkan could not run here
 were wrong: `vulkaninfo` is missing, the driver and validation layer are present.
 
-Not done, and why: SDK ships are not in the playable game (pending the S9 decision), so there are no exterior,
+Superseded by the S6b/S9/S10 integration below. At the time: SDK ships were not in the playable game (pending the S9 decision), so there are no exterior,
 cockpit, interior, cutaway, maintenance, breach/repair or atmospheric/vacuum/jump captures of SDK ships, no frame
 p50/p95/p99, per-pass GPU, VRAM, draw count or streaming latency for them, and no live-gameplay test of boarding,
 walking during manoeuvres, docking or route continuity in the running game. Those are CPU-tested in the libraries
 (route continuity and reload, felt acceleration, rebasing, persistence, articulation, repairs). Texture-set pressure
 at capital scale needs built assets for the fixtures. The plan pictures are diagrams for checking layout, not art.
+
+## S6b, S9 part 3, S10 part 2: SDK ships in the playable game (2026-12-16)
+
+The request to integrate the SDK ships beside the legacy craft settled the S9 decision. The legacy craft (`ship.h`, `sim.cpp` room, `hull.cpp`, its saves and keys) is untouched. One SDK ship exists at a time, beside it.
+
+**Simulation, CPU** (`src/vessel.*`, `Sim::put_craft` …; no Vulkan):
+* A `Vessel` owns one ship's definition, compiled data, `Systems`, route, joints, damage and its `CraftBody` interior. On the game's fixed 120 Hz step it runs, in order: air and gravity from `World`, the helm (throttle, stick, flaps, assist as rate damping), `Systems::step`, `travel`, `forces`, ground contact, then `integrate`. Positions are world doubles. The ground is `Body::altitude`, the same function the pictures and physics use, pressed on by the hull's lowest box corners with a stiff spring and damper. Friction is 0.8; with lifting surfaces and the throttle open, ships roll lengthwise at 0.03. A ship at rest with nothing pushing parks, so it does not jitter.
+* Attitude in vacuum: the new family `reaction_wheel` (`torque_nm`, `momentum_nms`) answers `Controls::attitude`. Each has a catalog type `test_reaction_wheel`; the tug, hybrid and capital fixtures each carry one (flight_test: pitch, yaw and roll signs, no linear push, no propellant).
+* The exterior is a kinematic Jolt body in the game's world (`craft_ext`, layer MOVING). It teleports for jumps of more than 50 m. People inside walk in the ship's own Jolt space (`CraftBody`), anchored to the deck, with felt gravity from `craft::felt` (planet, acceleration, turn, and the room's artificial field).
+* Boarding: E in an open exterior opening (`board_craft`/`leave_craft`). Airlocks cycle: the lock's other doors shut, then the door opens through its valve. Other sealing doors keep the interlock until a second E, then equalise through the opening.
+* Interactions (`Vessel::reach/use/repair/hit`): seats, the helm, beds, openings, parts (on and off), damage regions (patch, reconnect), worn parts (replace). Work passes ship time (`Vessel::pass`), and the world's ecology clock goes on by as much.
+* Sleep is allowed parked, underway on a route (spool, transit, cruise) or coasting out of the air with the engine quiet, and stops early at an arrival. It is refused under power or in air without a route.
+* Jumps: `plan_jump` to the other body. The drive spools for 20 s, then transit and arrival happen in real time, with no loading screen (tug, hybrid and capital: 21.9–22.0 s from the key to arrival).
+* Instruments (`Vessel::readings`): speed and vertical speed over the nearest body, clearance, airspeed, AoA, q, mass, thrust, propellant, power, battery, felt g at the helm, gravity generator, envelope and alerts, and the route view. All are read from the state and the last step, never invented.
+* Saves: `craft/<id>.state.json` (`ydship-state/1`, byte-identical on reload) and `craft/<id>.aboard.txt` (where the person stands) in the pref folder. These are new files; `person.txt`, the ecology and the other saves are not touched.
+
+**Benchmark geometry, art and pipeline** (`tools/craft_assets.py`, target `craft_assets`, in ALL):
+* From each compiled ship, yd-asset recipes and `.yda` files go to `build/assets/craft/<ship>/` with `dressing.json` (`ydship-dressing/1`). They are rooms from the compiled collision slabs, exterior plating per sector, merged stand-ins per sector and for the whole ship (in pieces of 200 m or less), component types, and door leaves.
+* Asset counts and sizes: aircraft 12 (4.6 MiB), tug 33 (15 MiB, its own authored hull recipe), hybrid 46 (14 MiB), capital 206 (63 MiB).
+* Ship-space pieces are built round their own middle, placed back through `offsets`. The runtime refuses vertices more than 200 m from an asset's origin, and small coordinates keep float precision.
+* Cockpit and bridge shells have a window band in the forward wall. This is visual only: the collision stays whole.
+* Materials are flat painted colours with 5 % albedo noise. Grime is dropped on surfaces over 30 m, where yd-asset's cavity term goes NaN.
+* **It is benchmark geometry, not production art.** It shows scale, layout and streaming, and lives in the build tree, apart from authored art.
+* Interiors are lit by cabin lamps (`Prop::glow`, a branch in `asset.frag`): 1.0 with power, 0.06 dark. The sun and sky do not reach through the hull.
+* Damage is drawn with the engine's own boxes (`Vessel::marks`): a dark hole through the plating, inside and out, scorch, a pale patch after repair, venting air while the room holds pressure, and a red lamp on a failed part.
+
+**Hierarchical LOD and compartment streaming** (`Vessel::pieces`):
+* Portal visibility from the eye's room (doors by their state) chooses the rooms drawn, and `select_lod` chooses the exterior: the whole-ship stand-in, sector stand-ins or sector plating.
+* Pieces within 30 m of the eye, by their own boxes, are *required*. The bench waits for them before each picture.
+* The ship and the person are drawn at the same interpolated moment (`Sim::blend`, `frame_between`). Otherwise the eye is 130 m out of an orbiting ship for a frame.
+* Capital counts:
+
+  | Distance | Pieces | Sets |
+  |---|---|---|
+  | 6 km | 2 (the stand-in) | 2 |
+  | 2 km | 13 | 10 |
+  | 700 m | 35 | 14 |
+  | 250 m | 40 | 21 |
+  | From the fore corridor | 324–343 | 108–118 |
+
+**Captures and measurements** (`yd --validate --craft-bench DIR`, RX 9070 XT, RADV, 1600×900):
+* Every ship is placed through the same path as play (`CraftPlay`, `Sim`, the asset stream) and taken through these scenes:
+  * exterior near and far (capital: 6000/2000/700/250 m)
+  * boarding through an exterior door, the airlock, walking the deck for 2 s
+  * sleep in a bed, the helm view
+  * maintenance (a part switched off and on), a hit through the structure (inside and outside), repair (inside and outside)
+  * flight or a burn, landing (the last 8 m onto the springs: planet for aircraft and hybrid, moon for the tug)
+  * jump spool and arrival (outside and at the helm)
+  * a walkthrough along the length at eye height, then round the outside, closing from 3× to 0.6× its length
+* The capital runs twice: with the normal 256 texture-set slots, and with 64 (`Assets::limit_sets`) for descriptor pressure.
+* Results go to `DIR/craft_bench.jsonl`. Each scene records:
+  * timing: frame, CPU (thread time) and GPU percentiles, and the GPU passes (terrain, flora compute, flora, water, assets)
+  * drawing: draws, calls, triangles, pieces (and required), rooms, sets
+  * memory and streaming: resident and retiring MiB, device memory, streaming latency
+  * the instrument readings
+* The aircraft fixture has no damage region, so its damage and repair are not pictured. The flight instruments are ImGui and are not in the offscreen pictures; their readings are in the JSON.
+
+| run | assets / disk | frame p50 / p95 / p99 / max (ms) | CPU p50 / p99 | GPU p50 / p99 | peak resident | device (start → peak) | peak sets | peak draws | latency p50 / p95 / max (n) |
+|---|---|---|---|---|---|---|---|---|---|
+| test_aircraft | 12 / 4.6 MiB | 3.48 / 8.60 / 10.28 / 13.3 | 2.60 / 4.22 | 3.46 / 9.78 | 4.5 MiB | 1364 → 1452 MiB | 10 of 256 | 12 | 16 / 23 / 23 (10) |
+| test_tug | 33 / 15.0 MiB | 2.87 / 4.76 / 6.26 / 9.5 | 2.60 / 4.00 | 2.45 / 5.12 | 18.9 MiB | 1364 → 1453 MiB | 30 of 256 | 19 | 18 / 2009 / 2562 (59) |
+| bench_hybrid_40 | 46 / 14.3 MiB | 2.87 / 6.73 / 8.75 / 14.2 | 2.05 / 3.73 | 2.22 / 8.48 | 15.9 MiB | 1364 → 1453 MiB | 38 of 256 | 46 | 23 / 26 / 26 (38) |
+| bench_capital_400 | 206 / 63.1 MiB | 1.84 / 3.56 / 5.12 / 10.9 | 0.39 / 2.04 | 1.56 / 4.66 | 31.6 MiB | 1364 → 1453 MiB | 73 of 256 | 106 | 383 / 3487 / 44492 (424) |
+| bench_capital_400_cap64 | 206 / 63.1 MiB | 1.84 / 3.59 / 4.52 / 10.3 | 0.37 / 2.15 | 1.52 / 4.60 | 29.1 MiB | 1364 → 1453 MiB | 64 of 64 | 106 | 416 / 3472 / 44502 (489) |
+
+| run | walkthrough frames | frame p50 / p95 / p99 / max | CPU p50 / p99 / max | GPU p50 / p99 / max | sets taken / given back |
+|---|---|---|---|---|---|
+| test_aircraft | 1200 | 3.07 / 3.58 / 3.73 / 4.9 | 2.58 / 3.04 / 4.17 | 3.05 / 3.58 / 3.60 | 10 / 1 |
+| test_tug | 1200 | 1.48 / 3.76 / 4.02 / 5.4 | 0.28 / 0.54 / 0.96 | 1.47 / 3.78 / 4.86 | 59 / 29 |
+| bench_hybrid_40 | 1200 | 1.02 / 1.83 / 2.03 / 2.5 | 0.25 / 0.44 / 1.14 | 1.01 / 1.98 / 2.61 | 38 / 2 |
+| bench_capital_400 | 3600 | 0.91 / 1.63 / 1.77 / 3.9 | 0.44 / 0.67 / 2.77 | 0.90 / 1.76 / 3.64 | 183 / 124 |
+| bench_capital_400_cap64 | 3600 | 0.93 / 1.64 / 1.80 / 3.9 | 0.44 / 0.73 / 2.97 | 0.90 / 1.76 / 3.51 | 228 / 169 |
+
+| run | scene | ready ms | frame p99 | GPU p50 | passes p50 terrain/flora-c/flora/water/assets | draws | pieces (req) | rooms | sets | resident | note |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| test_aircraft | exterior | 433 | 8.45 | 5.60 | 2.71/0.50/0.56/0.00/0.07 | 8 | 10 (10) | 0 | 8 | 3.6 | on the planet, in air |
+| test_aircraft | exterior_far | 307 | 8.70 | 6.89 | 4.11/0.22/0.59/0.00/0.02 | 8 | 10 (0) | 0 | 8 | 3.6 | LOD at distance |
+| test_aircraft | boarding | 306 | 5.91 | 5.14 | 3.21/0.21/0.49/0.00/0.19 | 5 | 12 (12) | 1 | 10 | 4.4 | E at canopy: canopy opening (open after 1.4 s) |
+| test_aircraft | interior | 3 | 3.62 | 3.15 | 1.11/0.18/0.36/0.00/0.17 | 8 | 12 (12) | 1 | 10 | 4.4 | walked 0.18 m on the deck in 2 s |
+| test_aircraft | cockpit | 303 | 3.67 | 3.46 | 1.22/0.24/0.41/0.00/0.28 | 3 | 12 (12) | 1 | 10 | 4.4 | at the helm |
+| test_aircraft | flight | 311 | 10.67 | 6.83 | 4.62/0.19/0.62/0.00/0.03 | 9 | 12 (12) | 1 | 9 | 4.3 | takeoff on the wings, throttle full |
+| test_aircraft | flight_cockpit | 302 | 2.90 | 1.83 | 0.68/0.13/0.02/0.00/0.15 | 3 | 12 (12) | 1 | 9 | 4.3 | at the helm in climb |
+| test_aircraft | landing | 303 | 6.88 | 2.98 | 1.50/0.13/0.34/0.00/0.03 | 9 | 12 (12) | 1 | 9 | 4.3 | touchdown from 8 m at 2.5 m/s |
+| test_tug | exterior | 356 | 9.34 | 3.35 | 2.16/0.00/0.00/0.00/0.08 | 14 | 17 (17) | 0 | 14 | 3.3 | on the moon, vacuum |
+| test_tug | exterior_far | 307 | 6.47 | 4.77 | 3.75/0.00/0.00/0.00/0.02 | 11 | 14 (0) | 0 | 14 | 3.3 | LOD at distance |
+| test_tug | boarding | 311 | 4.17 | 2.61 | 1.33/0.00/0.00/0.00/0.29 | 15 | 18 (18) | 1 | 16 | 10.8 | E at lock_outer: lock_outer: cycling the airlock (open after 1.4 s) |
+| test_tug | airlock | 319 | 4.42 | 2.04 | 0.70/0.00/0.00/0.00/0.40 | 8 | 19 (19) | 4 | 30 | 15.7 | lock_inner: cycling the airlock (lock_outer shutting first); through after 2.9 s |
+| test_tug | interior | 6 | 3.07 | 1.88 | 0.59/0.00/0.00/0.00/0.36 | 16 | 19 (19) | 4 | 30 | 16.4 | walked 4.33 m on the deck in 2 s |
+| test_tug | sleep | 305 | 3.01 | 1.97 | 0.64/0.00/0.00/0.00/0.40 | 5 | 19 (19) | 4 | 17 | 6.1 | slept 8 h (ship clock 8 h on) |
+| test_tug | cockpit | 303 | 4.34 | 3.46 | 2.27/0.00/0.00/0.00/0.09 | 2 | 19 (19) | 4 | 17 | 6.1 | at the helm |
+| test_tug | maintenance | 4 | 3.68 | 1.81 | 0.61/0.00/0.00/0.00/0.27 | 8 | 19 (19) | 4 | 17 | 6.1 | reactor switched off; reactor switched on |
+| test_tug | damage_inside | 7 | 3.66 | 1.84 | 0.61/0.00/0.00/0.00/0.29 | 8 | 20 (20) | 4 | 18 | 6.2 | hit engine_room_port: through the structure, hole 2.3400 m2, 2 parts, 3 lines |
+| test_tug | damage_outside | 315 | 4.72 | 2.64 | 1.43/0.00/0.00/0.00/0.20 | 14 | 17 (17) | 0 | 30 | 15.7 | hit engine_room_port: through the structure, hole 2.3400 m2, 2 parts, 3 lines |
+| test_tug | repair_inside | 4 | 3.61 | 1.94 | 0.75/0.00/0.00/0.00/0.25 | 6 | 10 (10) | 1 | 30 | 15.7 | engine_room_port: breach patched; engine_room_port: 3 connections restored (45 min of work |
+| test_tug | repair_outside | 4 | 3.62 | 2.56 | 1.44/0.00/0.00/0.00/0.11 | 14 | 17 (17) | 0 | 28 | 14.9 | engine_room_port: breach patched; engine_room_port: 3 connections restored (45 min of work |
+| test_tug | landing | 304 | 4.32 | 3.58 | 2.59/0.00/0.00/0.00/0.06 | 14 | 17 (17) | 0 | 23 | 12.9 | moon touchdown from 8 m at 1.5 m/s |
+| test_tug | burn | 16 | 1.18 | 0.87 | 0.04/0.00/0.00/0.00/0.04 | 14 | 17 (17) | 0 | 23 | 12.9 | in orbit: main engine at 60%, wheels pitching |
+| test_tug | jump_spool | 1 | 1.58 | 1.24 | 0.02/0.00/0.00/0.00/0.06 | 14 | 17 (17) | 0 | 14 | 9.7 | jump drive spooling |
+| test_tug | jump_arrival | 76 | 7.49 | 4.84 | 2.44/0.00/0.00/0.00/0.05 | 14 | 17 (17) | 0 | 14 | 3.6 | ARRIVED after 21.9 s of real time, now over Planet |
+| test_tug | jump_arrival_cockpit | 302 | 4.57 | 4.11 | 2.54/0.00/0.00/0.00/0.09 | 2 | 11 (11) | 3 | 23 | 6.9 | ARRIVED after 21.9 s of real time, now over Planet |
+| bench_hybrid_40 | exterior | 429 | 7.29 | 5.48 | 2.71/0.43/0.47/0.00/0.10 | 14 | 20 (0) | 0 | 14 | 5.0 | on the planet, in air |
+| bench_hybrid_40 | exterior_far | 102 | 11.26 | 8.66 | 5.80/0.50/0.46/0.00/0.02 | 12 | 19 (0) | 0 | 15 | 5.4 | LOD at distance |
+| bench_hybrid_40 | boarding | 305 | 9.32 | 4.03 | 1.49/0.24/0.21/0.00/0.84 | 35 | 72 (55) | 10 | 38 | 12.5 | E at ramp: ramp opening (open after 1.4 s) |
+| bench_hybrid_40 | interior | 72 | 2.91 | 2.52 | 0.60/0.51/0.03/0.00/0.46 | 10 | 72 (72) | 10 | 38 | 15.1 | walked 6.02 m on the deck in 2 s |
+| bench_hybrid_40 | sleep | 20 | 4.54 | 2.43 | 0.61/0.24/0.09/0.00/0.55 | 9 | 72 (72) | 10 | 36 | 15.3 | slept 8 h (ship clock 8 h on) |
+| bench_hybrid_40 | cockpit | 304 | 3.70 | 2.04 | 0.61/0.24/0.03/0.00/0.24 | 3 | 72 (66) | 10 | 36 | 12.7 | at the helm |
+| bench_hybrid_40 | maintenance | 9 | 4.55 | 2.21 | 0.62/0.21/0.03/0.00/0.40 | 10 | 72 (72) | 10 | 36 | 14.6 | reactor_b switched off; reactor_b switched on |
+| bench_hybrid_40 | damage_inside | 4 | 3.49 | 2.31 | 0.62/0.21/0.04/0.00/0.44 | 10 | 72 (72) | 10 | 36 | 14.6 | hit engine_room_starboard: through the structure, hole 2.3400 m2, 1 parts, 1 lines |
+| bench_hybrid_40 | damage_outside | 304 | 4.09 | 3.27 | 1.00/0.21/0.14/0.00/0.55 | 35 | 72 (71) | 10 | 36 | 14.6 | hit engine_room_starboard: through the structure, hole 2.3400 m2, 1 parts, 1 lines |
+| bench_hybrid_40 | repair_inside | 305 | 3.50 | 2.36 | 0.62/0.21/0.04/0.00/0.51 | 10 | 72 (72) | 10 | 36 | 14.0 | engine_room_starboard: breach patched; engine_room_starboard: 1 connections restored (25 m |
+| bench_hybrid_40 | repair_outside | 304 | 4.32 | 3.27 | 1.00/0.21/0.14/0.00/0.55 | 35 | 72 (71) | 10 | 36 | 14.0 | engine_room_starboard: breach patched; engine_room_starboard: 1 connections restored (25 m |
+| bench_hybrid_40 | flight | 308 | 10.12 | 6.25 | 3.24/0.23/1.28/0.00/0.08 | 35 | 72 (0) | 10 | 36 | 12.4 | takeoff on the wings, throttle full |
+| bench_hybrid_40 | flight_cockpit | 305 | 3.35 | 1.73 | 0.35/0.19/0.01/0.00/0.35 | 3 | 72 (66) | 10 | 36 | 11.2 | at the helm in climb |
+| bench_hybrid_40 | landing | 304 | 11.09 | 4.51 | 2.54/0.17/0.33/0.00/0.07 | 36 | 72 (0) | 10 | 36 | 11.2 | touchdown from 8 m at 2.5 m/s |
+| bench_hybrid_40 | burn | 27 | 2.66 | 2.02 | 0.89/0.00/0.00/0.00/0.03 | 35 | 72 (0) | 10 | 36 | 11.2 | in orbit: main engine at 60%, wheels pitching |
+| bench_hybrid_40 | jump_spool | 1 | 2.69 | 1.69 | 0.70/0.00/0.00/0.00/0.03 | 35 | 72 (0) | 10 | 36 | 9.8 | jump drive spooling |
+| bench_hybrid_40 | jump_arrival | 66 | 3.25 | 0.90 | 0.06/0.00/0.00/0.00/0.05 | 36 | 72 (1) | 10 | 36 | 10.5 | ARRIVED after 22.0 s of real time, now over Moon |
+| bench_hybrid_40 | jump_arrival_cockpit | 306 | 3.18 | 1.36 | 0.12/0.00/0.00/0.00/0.34 | 3 | 72 (66) | 10 | 36 | 11.8 | ARRIVED after 22.0 s of real time, now over Moon |
+| bench_capital_400 | exterior_6000m | 81 | 9.75 | 3.25 | 1.20/0.00/0.00/0.00/0.01 | 2 | 2 (0) | 0 | 2 | 0.8 | in orbit, vacuum |
+| bench_capital_400 | exterior_2000m | 8 | 4.11 | 3.22 | 1.56/0.00/0.00/0.00/0.01 | 10 | 13 (0) | 0 | 10 | 1.3 | in orbit, vacuum |
+| bench_capital_400 | exterior_700m | 12 | 4.70 | 3.19 | 1.51/0.00/0.00/0.00/0.02 | 11 | 35 (0) | 0 | 14 | 5.5 | in orbit, vacuum |
+| bench_capital_400 | exterior_250m | 16 | 4.16 | 3.18 | 1.50/0.00/0.00/0.00/0.05 | 16 | 40 (0) | 0 | 21 | 9.6 | in orbit, vacuum |
+| bench_capital_400 | boarding | 304 | 3.64 | 3.27 | 1.09/0.00/0.00/0.00/0.67 | 5 | 41 (3) | 1 | 23 | 10.1 | E at lock_fore_outer: lock_fore_outer: cycling the airlock (open after 1.4 s) |
+| bench_capital_400 | airlock | 37 | 10.92 | 1.34 | 0.04/0.00/0.00/0.00/0.42 | 86 | 265 (69) | 88 | 61 | 23.9 | lock_fore_inner: cycling the airlock (lock_fore_outer shutting first); through after 2.9 s |
+| bench_capital_400 | interior | 2 | 1.44 | 1.36 | 0.02/0.00/0.00/0.00/0.47 | 18 | 265 (100) | 88 | 57 | 23.0 | walked 6.02 m on the deck in 2 s |
+| bench_capital_400 | sleep | 64 | 5.12 | 1.34 | 0.03/0.00/0.00/0.00/0.30 | 7 | 214 (37) | 70 | 39 | 13.6 | slept 8 h (ship clock 8 h on) |
+| bench_capital_400 | cockpit | 307 | 3.50 | 1.90 | 0.31/0.00/0.00/0.00/0.41 | 7 | 239 (42) | 75 | 39 | 14.5 | at the helm |
+| bench_capital_400 | maintenance | 23 | 6.73 | 1.30 | 0.03/0.00/0.00/0.00/0.38 | 59 | 192 (99) | 67 | 60 | 21.8 | in engine_port |
+| bench_capital_400 | damage_inside | 2 | 2.59 | 1.40 | 0.03/0.00/0.00/0.00/0.42 | 59 | 192 (99) | 67 | 60 | 21.8 | hit engine_port_outboard: through the structure, hole 9.3400 m2, 0 parts, 0 lines |
+| bench_capital_400 | damage_outside | 15 | 3.85 | 1.35 | 0.01/0.00/0.00/0.00/0.17 | 11 | 40 (4) | 0 | 73 | 29.4 | hit engine_port_outboard: through the structure, hole 9.3400 m2, 0 parts, 0 lines |
+| bench_capital_400 | repair_inside | 56 | 5.92 | 1.62 | 0.18/0.00/0.00/0.00/0.40 | 59 | 192 (99) | 67 | 42 | 14.4 | engine_port_outboard: breach patched (15 min of work) |
+| bench_capital_400 | repair_outside | 11 | 4.01 | 1.81 | 0.47/0.00/0.00/0.00/0.13 | 11 | 40 (4) | 0 | 56 | 21.9 | engine_port_outboard: breach patched (15 min of work) |
+| bench_capital_400 | burn | 4 | 2.18 | 0.92 | 0.00/0.00/0.00/0.00/0.04 | 15 | 40 (0) | 0 | 56 | 21.9 | in orbit: main engine at 60%, wheels pitching |
+| bench_capital_400 | jump_spool | 2 | 2.27 | 0.91 | 0.00/0.00/0.00/0.00/0.04 | 15 | 40 (0) | 0 | 56 | 21.9 | jump drive spooling |
+| bench_capital_400 | jump_arrival | 67 | 3.39 | 1.03 | 0.07/0.00/0.00/0.00/0.04 | 16 | 38 (0) | 0 | 15 | 7.6 | ARRIVED after 22.0 s of real time, now over Moon |
+| bench_capital_400 | jump_arrival_cockpit | 311 | 5.59 | 1.77 | 0.48/0.00/0.00/0.00/0.43 | 7 | 239 (42) | 75 | 46 | 19.4 | ARRIVED after 22.0 s of real time, now over Moon |
+| bench_capital_400_cap64 | exterior_6000m | 81 | 9.87 | 3.24 | 1.25/0.00/0.00/0.00/0.01 | 2 | 2 (0) | 0 | 2 | 0.8 | in orbit, vacuum |
+| bench_capital_400_cap64 | exterior_2000m | 7 | 3.74 | 3.21 | 1.54/0.00/0.00/0.00/0.01 | 10 | 13 (0) | 0 | 10 | 1.3 | in orbit, vacuum |
+| bench_capital_400_cap64 | exterior_700m | 15 | 4.43 | 3.19 | 1.51/0.00/0.00/0.00/0.02 | 11 | 35 (0) | 0 | 14 | 5.5 | in orbit, vacuum |
+| bench_capital_400_cap64 | exterior_250m | 16 | 4.25 | 3.21 | 1.52/0.00/0.00/0.00/0.05 | 16 | 40 (0) | 0 | 21 | 9.6 | in orbit, vacuum |
+| bench_capital_400_cap64 | boarding | 304 | 3.85 | 3.28 | 1.09/0.00/0.00/0.00/0.68 | 5 | 41 (3) | 1 | 23 | 10.1 | E at lock_fore_outer: lock_fore_outer: cycling the airlock (open after 1.4 s) |
+| bench_capital_400_cap64 | airlock | 39 | 10.33 | 1.36 | 0.04/0.00/0.00/0.00/0.42 | 86 | 265 (69) | 88 | 61 | 23.9 | lock_fore_inner: cycling the airlock (lock_fore_outer shutting first); through after 2.9 s |
+| bench_capital_400_cap64 | interior | 2 | 1.43 | 1.36 | 0.02/0.00/0.00/0.00/0.48 | 18 | 265 (100) | 88 | 57 | 23.0 | walked 6.02 m on the deck in 2 s |
+| bench_capital_400_cap64 | sleep | 60 | 4.98 | 1.34 | 0.03/0.00/0.00/0.00/0.30 | 7 | 214 (37) | 70 | 39 | 13.6 | slept 8 h (ship clock 8 h on) |
+| bench_capital_400_cap64 | cockpit | 308 | 3.65 | 1.90 | 0.31/0.00/0.00/0.00/0.41 | 7 | 239 (42) | 75 | 39 | 14.5 | at the helm |
+| bench_capital_400_cap64 | maintenance | 24 | 6.23 | 1.29 | 0.03/0.00/0.00/0.00/0.37 | 59 | 192 (99) | 67 | 60 | 21.8 | in engine_port |
+| bench_capital_400_cap64 | damage_inside | 2 | 2.56 | 1.40 | 0.03/0.00/0.00/0.00/0.42 | 59 | 192 (99) | 67 | 60 | 21.8 | hit engine_port_outboard: through the structure, hole 9.3400 m2, 0 parts, 0 lines |
+| bench_capital_400_cap64 | damage_outside | 15 | 3.18 | 1.03 | 0.01/0.00/0.00/0.00/0.13 | 11 | 40 (4) | 0 | 64 | 26.0 | hit engine_port_outboard: through the structure, hole 9.3400 m2, 0 parts, 0 lines |
+| bench_capital_400_cap64 | repair_inside | 56 | 6.44 | 1.63 | 0.20/0.00/0.00/0.00/0.41 | 59 | 192 (99) | 67 | 42 | 14.4 | engine_port_outboard: breach patched (15 min of work) |
+| bench_capital_400_cap64 | repair_outside | 11 | 4.01 | 1.81 | 0.47/0.00/0.00/0.00/0.13 | 11 | 40 (4) | 0 | 56 | 21.9 | engine_port_outboard: breach patched (15 min of work) |
+| bench_capital_400_cap64 | burn | 4 | 1.76 | 0.92 | 0.00/0.00/0.00/0.00/0.04 | 15 | 40 (0) | 0 | 56 | 21.9 | in orbit: main engine at 60%, wheels pitching |
+| bench_capital_400_cap64 | jump_spool | 2 | 1.82 | 0.91 | 0.00/0.00/0.00/0.00/0.04 | 15 | 40 (0) | 0 | 56 | 21.9 | jump drive spooling |
+| bench_capital_400_cap64 | jump_arrival | 68 | 3.50 | 1.05 | 0.07/0.00/0.00/0.00/0.04 | 16 | 38 (0) | 0 | 15 | 7.6 | ARRIVED after 22.0 s of real time, now over Moon |
+| bench_capital_400_cap64 | jump_arrival_cockpit | 311 | 4.88 | 1.77 | 0.48/0.00/0.00/0.00/0.43 | 7 | 239 (42) | 75 | 46 | 19.4 | ARRIVED after 22.0 s of real time, now over Moon |
+
+Pictures (a selection), the full JSON and the log: [evidence/spacecraft-sdk-bench](evidence/spacecraft-sdk-bench/). Regenerate them with `./build/yd --validate --craft-bench build/craft-bench`.
+
+What the numbers say:
+* **Readiness.** Every required piece was drawable within 433 ms of a new scene (most within 310 ms), in every scene and both capital runs. No scene ended with a required piece missing. 0 validation messages.
+* **Frame time.** The capital costs less per frame than the small ships, because its interior views are portal-limited and its exterior is stand-ins. The aircraft's 3 ms walkthrough is dominated by terrain and flora in open air.
+* **Texture-set pressure at capital scale.** Up to 73 of 256 slots are used at once. With 64 slots the stream recycles (228 taken, 169 given back in the walkthrough), and frame tails and readiness are unchanged.
+* **VRAM** grows by about 89 MiB of device memory over the empty renderer for every ship, the same for all sizes. Ship assets resident peak at 4.5 / 19 / 16 / 32 MiB.
+* **Streaming latency**, from first asked to drawable as the game sees it:
+  * p50 is tens of milliseconds for the small ships and about 0.4 s for the capital.
+  * The long p95 and max (seconds) are pieces asked for while out of view or far away, which the stream rightly serves last. They are not required pieces.
+
+Not done or limited (open):
+* Docking, and the ship's own exterior seen through a cockpit window (the shell window shows the world but not your own hull).
+* Production art, collision with ecology trees (the SDK ship ignores them; they are drawn only), and more than one SDK ship at once.
+* An in-window live play session was not recorded. The bench drives the same code paths offscreen, and the game build runs the same `CraftPlay`.

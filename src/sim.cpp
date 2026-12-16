@@ -1490,6 +1490,8 @@ Person Sim::person_now() const {
     return breathes(in_->world, p);
 }
 
+double Sim::blend() const { return in_->left / STEP; }
+
 Person Sim::person() const {
     Person p = in_->is;
     const double t = in_->left / STEP;
@@ -1574,6 +1576,18 @@ void Sim::board_craft(int opening) {
     const glm::dvec3 at = in.craft->inside_of(opening);
     const craft::ShipFrame f = in.craft->frame();
     const Person was = present() ? person_now() : Person{};
+    // Facing into the room, away from the opening.
+    dvec3 look = glm::conjugate(f.rot) * (was.rot * dvec3(0, 0, -1));
+    const dvec3 into_room = at - in.craft->def().openings[size_t(opening)].at;
+    if (glm::length(glm::dvec2(into_room.x, into_room.z)) > 1e-3) look = glm::normalize(dvec3(into_room.x, 0, into_room.z));
+    stand_in_craft(at, look);
+}
+
+void Sim::stand_in_craft(const glm::dvec3& at, const glm::dvec3& facing) {
+    Impl& in = *in_;
+    if (!in.craft) return;
+    const craft::ShipFrame f = in.craft->frame();
+    dvec3 look = facing;
     if (in.seated && !in.in_craft) in.stand_up();
     in.seated = false;
     in.hold.id = 0;
@@ -1582,10 +1596,6 @@ void Sim::board_craft(int opening) {
     in.in_craft = true;
     in.drift_with(dvec3(0));
     in.follow(f.pos);
-    // Facing into the room, away from the opening.
-    dvec3 look = glm::conjugate(f.rot) * (was.rot * dvec3(0, 0, -1));
-    const dvec3 into_room = at - in.craft->def().openings[size_t(opening)].at;
-    if (glm::length(glm::dvec2(into_room.x, into_room.z)) > 1e-3) look = glm::normalize(dvec3(into_room.x, 0, into_room.z));
     const dvec3 g = in.craft->felt(at + dvec3(0, 0.9, 0));
     const dvec3 up = glm::length(g) > 1e-3 ? -glm::normalize(g) : dvec3(0, 1, 0);
     in.ahead = glm::normalize(look - up * glm::dot(look, up));

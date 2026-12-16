@@ -47,14 +47,39 @@ HULL_UPPER, HULL_UNDER = (0.6, 0.63, 0.66), (0.17, 0.19, 0.22)   # quiet silver 
 
 
 def painted(tint, rough=0.55, base="painted_steel_blue", grime=0.25):
-    return {"preset": base, "layers": [
-        {"type": "tint", "to": {"albedo": [round(c, 3) for c in tint], "rough": rough, "metal": 0}, "amount": 0.92},
+    """A flat painted colour with a little albedo noise and grime in the corners. (A "tint" layer would blend the
+    colour into the preset through a broad noise mask: blotches like clouds across a wall.) `base` names the preset
+    only for its own keys; the albedo, roughness and metal given here replace them."""
+    return {"preset": base, "albedo": [round(c, 3) for c in tint], "rough": rough, "metal": 0, "variation": 0.05, "scale": 0.8, "layers": [
         {"type": "grime", "to": "dirt", "power": 1.4, "scale": 0.5, "amount": grime}]}
 
 
 def plain(mats):
     """Without grime: yd-asset's cavity term goes non-finite on surfaces tens of metres across (ALBEDO_RANGE fails)."""
-    return {k: {"preset": v["preset"], "layers": [l for l in v["layers"] if l["type"] != "grime"]} for k, v in mats.items()}
+    return {k: dict({x: y for x, y in v.items() if x != "layers"}, layers=[l for l in v["layers"] if l["type"] != "grime"]) for k, v in mats.items()}
+
+
+WINDOWED = ("cockpit", "bridge")   # rooms whose forward wall has a window band (visual only: the collision stays whole)
+
+
+def window_cut(slabs, volumes):
+    """The forward wall of a cockpit or bridge, less a window band from 0.95 m over its floor to 0.12 m under its
+    ceiling, across all but its edges. Returns (slabs, cut): the glazing is left open in the benchmark shell."""
+    front = min(v["min"][2] for v in volumes)
+    out, cut = [], False
+    for s in slabs:
+        b = s["box"]
+        thin_z = (b["max"][2] - b["min"][2]) < 0.2 and (b["max"][0] - b["min"][0]) > 0.5
+        if not thin_z or abs(b["max"][2] - front) > 0.05:
+            out.append(s)
+            continue
+        lo_y, hi_y = b["min"][1], b["max"][1]
+        hole = {"min": [b["min"][0] + 0.12, lo_y + min(0.95, 0.45 * (hi_y - lo_y)), b["min"][2] - 1],
+                "max": [b["max"][0] - 0.12, hi_y - 0.12, b["max"][2] + 1]}
+        for k, r in enumerate(subtract(b, hole)):
+            out.append(dict(s, id=f"{s['id']}w{k}", box=r))
+        cut = True
+    return out, cut
 
 
 def extent(boxes):
@@ -78,7 +103,10 @@ def box_part(name, b, material, rounded=0.0, inset=0.0005):
 
 
 def recipe(rid, cls, desc, materials, parts, lods=(1, 0.5)):
-    return {"id": rid, "class": cls, "description": desc,
+    # Ship-space pieces (rooms, plating, stand-ins) keep the ship's origin; component types sit on their bottom middle,
+    # where the definition puts a component's `at`. (yd-asset's default for all but kits is bottom_center: plating
+    # and stand-ins would all be moved onto the ship's origin.)
+    return {"id": rid, "class": cls, "description": desc, "pivot": "bottom_center" if cls == "prop" else "origin",
             "provenance": {"source": "procedural", "author": "tools/craft_assets.py (benchmark)", "licence": "project"},
             "materials": materials, "parts": parts, "lod": {"ratios": list(lods)}, "collision": {"mode": "none"}}
 
@@ -137,9 +165,18 @@ def ship_recipes(ship_path, compiled_dir, out_dir, texture_max):
     types = load_types(ship_path, d)
     lod = m["lod"]
     jobs, dressing = [], {"format": "ydship-dressing/1", "ship": sid, "definition": m["definition"], "benchmark": True, "note": BENCH_NOTE,
-                          "rooms": {}, "types": {}, "leaves": {}, "exterior": {}, "standins": {}, "whole_exterior": []}
+                          "rooms": {}, "types": {}, "leaves": {}, "exterior": {}, "standins": {}, "whole_exterior": [], "offsets": {}}
 
     def add(name, rec, tmax=texture_max):
+        # Ship-space pieces are built round their own middle and placed back by an offset (dressing "offsets"): the
+        # runtime refuses vertices more than 200 m from an asset's origin, and small coordinates keep float precision.
+        if rec.get("pivot") == "origin" and rec.get("parts") and all("at" in p and "size" in p for p in rec["parts"]):
+            lo = [min(p["at"][i] - p["size"][i] / 2 for p in rec["parts"]) for i in range(3)]
+            hi = [max(p["at"][i] + p["size"][i] / 2 for p in rec["parts"]) for i in range(3)]
+            mid = [round((lo[i] + hi[i]) / 2 * 2) / 2 for i in range(3)]   # to half a metre: stable across rebuilds
+            if any(mid):
+                rec = dict(rec, parts=[dict(p, at=rnd([p["at"][i] - mid[i] for i in range(3)])) for p in rec["parts"]])
+                dressing["offsets"][name + ".yda"] = mid
         jobs.append((name, rec, tmax))
         return name + ".yda"
 
@@ -149,9 +186,12 @@ def ship_recipes(ship_path, compiled_dir, out_dir, texture_max):
         for s in ch["collision"]:
             if s["kind"] == "wall": by_room.setdefault(s["id"].rsplit(".", 1)[0], []).append(s)
     kind = {c["id"]: c.get("kind", "corridor") for c in d["compartments"]}
+    vols = {c["id"]: c["volumes"] for c in d["compartments"]}
     for room in sorted(by_room):
         parts = []
-        for s in sorted(by_room[room], key=lambda x: x["id"]):
+        slabs = sorted(by_room[room], key=lambda x: x["id"])
+        if kind.get(room) in WINDOWED: slabs, _ = window_cut(slabs, vols[room])
+        for s in slabs:
             b = s["box"]
             thin_y = (b["max"][1] - b["min"][1]) < 0.2 and (b["max"][0] - b["min"][0]) > 0.3 and (b["max"][2] - b["min"][2]) > 0.3
             floor = thin_y and any(abs(b["max"][1] - v["min"][1]) < 0.05 for c in d["compartments"] if c["id"] == room for v in c["volumes"])
@@ -159,7 +199,7 @@ def ship_recipes(ship_path, compiled_dir, out_dir, texture_max):
         tint = ROOM_TINT.get(kind.get(room, ""), (0.5, 0.5, 0.5))
         big_room = extent([(0, x["box"]) for x in by_room[room]]) > 30
         mats = {"wall": painted(tint), "floor": painted((0.09, 0.09, 0.1), 0.8, "rubber", 0.35),
-                "ceiling": painted(tuple(min(1, c * 1.25 + 0.1) for c in tint), 0.6)}
+                "ceiling": painted(tuple(min(0.78, c * 1.25 + 0.1) for c in tint), 0.6)}
         if big_room: mats = plain(mats)
         if kind.get(room) == "airlock": mats["wall"]["layers"].append({"type": "stripes", "to": "hazard_yellow", "direction": [0, 1, 0], "width": 0.3})
         dressing["rooms"][room] = add(f"{sid}_room_{room}", recipe(f"{sid}_room_{room}", "kit", f"{sid}: compartment {room} ({kind.get(room)}). {BENCH_NOTE}", mats, parts), min(texture_max, 256))
@@ -180,7 +220,7 @@ def ship_recipes(ship_path, compiled_dir, out_dir, texture_max):
         sz = t.get("size", [0, 0, 0])
         if c.get("compartment") or max(sz) < 1.5: continue
         big.append((c["id"], {"min": [c["at"][0] - sz[0] / 2, c["at"][1], c["at"][2] - sz[2] / 2], "max": [c["at"][0] + sz[0] / 2, c["at"][1] + sz[1], c["at"][2] + sz[2] / 2]}))
-    hull_mats = {"hull": painted(HULL_UPPER, 0.42, grime=0.18), "under": painted(HULL_UNDER, 0.6), "band": painted((0.32, 0.34, 0.37), 0.5, grime=0.1)}
+    hull_mats = {"hull": painted(HULL_UPPER, 0.6, grime=0.18), "under": painted(HULL_UNDER, 0.6), "band": painted((0.32, 0.34, 0.37), 0.5, grime=0.1)}
     stand_mats = {"hull": painted(HULL_UPPER, 0.5, grime=0.1), "under": painted(HULL_UNDER, 0.6, grime=0.1), "band": painted(HULL_UPPER, 0.5, grime=0.1)}
     own_exterior = [a for a in d.get("assets", []) if a.get("role", "exterior") == "exterior" and a["file"].endswith(".json")]
     for node in lod:
@@ -299,7 +339,7 @@ def main():
         dpath = os.path.join(sdir, "dressing.json")
         if not os.path.exists(dpath) or open(dpath).read() != text: open(dpath, "w").write(text)
         report["ships"].append({"ship": sid, "assets": len(jobs), "built": sum(s == "built" for _, s, _ in results),
-                                "unchanged": sum(s == "unchanged" for _, s, _ in results), "failed": [n for n, _ in bad],
+                                "unchanged": sum(s == "unchanged" for _, s, _ in results), "failed": [n for n, _ in bad], "why": {n: w[-300:] for n, w in bad},
                                 "rooms": len(dressing["rooms"]), "types": len(dressing["types"]), "leaves": len(dressing["leaves"]),
                                 "standins": len(dressing["standins"])})
         for n, why in bad: print(f"{n}: {why}", file=sys.stderr)

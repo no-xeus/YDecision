@@ -2290,5 +2290,21 @@
   {"id": "main_bus_nanotech", "network": "power", "from": "main_bus.out", "to": "nanotech.power"},
   {"id": "main_bus_attitude_wheels", "network": "power", "from": "main_bus.out", "to": "attitude_wheels.power"},
   {"id": "data_bus", "network": "data", "from": "flight_computer.data", "to": "main_bus.data"}
+ ],
+ "damage_regions": [
+  {
+   "id": "engine_port_outboard",
+   "box": {"min": [-9.6, 0, 156], "max": [-8.6, 3, 176]},
+   "compartment": "engine_port",
+   "layers": [
+    {"kind": "armour", "material": "test_plate", "thickness_m": 0.02},
+    {"kind": "structure", "material": "test_alloy", "thickness_m": 0.012},
+    {"kind": "utility", "material": "test_routing", "thickness_m": 0.1},
+    {"kind": "insulation", "material": "test_foam", "thickness_m": 0.05},
+    {"kind": "finish", "material": "test_panel", "thickness_m": 0.01}
+   ],
+   "components": [],
+   "connections": []
+  }
  ]
 }

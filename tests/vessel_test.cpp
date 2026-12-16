@@ -167,7 +167,18 @@ int main() {
         const Body& moon = world.bodies[1];
         const dvec3 target = moon.pos + glm::normalize(planet.pos - moon.pos) * (moon.radius + moon.high + 30e3);
         std::string why;
-        check(t->sleep(world, 60, why) == 0 && !why.empty(), "no sleep while drifting without a route", 0);
+        {   // under power with nobody's hands off the throttle: refused; coasting in orbit with the engine quiet: allowed
+            const bool was = t->piloted;
+            const double throttle = t->helm.throttle;
+            t->piloted = true, t->helm.throttle = 0.5;
+            check(t->sleep(world, 60, why) == 0 && !why.empty(), "no sleep while flying under power without a route", 0);
+            t->helm.throttle = 0;
+            const dvec3 before = t->frame().pos;
+            const double slept = t->sleep(world, 60, why);
+            const double moved = glm::length(t->frame().pos - before);
+            check(slept == 60 && moved > 60 * 1000, "sleep while coasting in orbit, and the orbit goes on (m)", moved);
+            t->piloted = was, t->helm.throttle = throttle;
+        }
         check(t->jump(target).empty(), "jump planned", 0);
         run(s, 5);
         // Save mid-spool, reload into a fresh ship, and go on.

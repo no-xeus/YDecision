@@ -15,6 +15,7 @@ ship to fly, land and walk about in, air, clouds and shadows of mountains, custo
     ./build/yd --asset-assembly <x.yds> <folder>   # an assembly (`cmake --build build --target assemblies`) on the ground
     ./build/yd --asset-diverse <folder> # distinct assets against instances, mesh shadows against boxes; `asset/yd-asset inspect <folder>`
     ./build/yd --shots <folder> --only combined   # the benchmark assets in the eight weather scenes, with frame-time tails
+    ./build/yd --craft-bench <folder> [--craft-only <ship>]   # the four SDK benchmark ships in the engine: captures and timings
 
 Needs clang or gcc, CMake, glslc and SDL3; the other libraries are fetched at the versions in `CMakeLists.txt`.
 `--validate` checks every Vulkan call and needs the package `Vulkan-ValidationLayers`.
@@ -98,6 +99,19 @@ needed to change it). What one bumps into are the boxes in `src/ship.cpp`: **cha
 (a map of 1 cm per point seen from the sun), `shaders/ship.*` hold paint, metal, glass and screens. The screens show live speed, terrain clearance, flight assist, engine switch, gear and inner door state. See Documentation/Spacecraft.md.
 Inside is a second Jolt world in the axes of the ship, with its own 9.81 m/s2. People and things change worlds at the ramp.
 Not there yet: damage, fuel, cabin air.
+
+### SDK benchmark ships (Spacecraft SDK S6b/S9/S10)
+
+Beside the legacy craft, which is unchanged, the info window's "Benchmark spacecraft (SDK)" section spawns any of the four test vessels:
+`test_aircraft` (12 m), `test_tug` (22 m), `bench_hybrid_40` (40 m) and `bench_capital_400` (400 m). Each goes on the ground beside you
+or in orbit with you at the helm, and can be saved to, or resumed from, its own `craft/<id>.state.json` in the pref folder. One SDK ship
+exists at a time. What you see is **benchmark geometry** built by `tools/craft_assets.py` with yd-asset (`cmake --build build --target craft_assets`):
+boxes for rooms, plating, stand-ins and parts that show scale, layout and streaming. It is not production art.
+On foot: E on an exterior door opens it. Airlocks cycle; other sealed doors ask for a second E before they equalise. E in the open door boards
+or leaves; E on a seat, helm or bed sits or sleeps; E on a part switches it on or off. R on a worn part replaces it, and R on a damaged region
+patches and reconnects it; both take ship time. K is a test hit on the wall in front of you.
+At the helm: W S throttle, mouse pitch and yaw, A D yaw, Q E roll, C assist, F flaps, G artificial gravity, J jump (moon and back), T outside view, X stand up.
+The instruments read the ship's own state.
 
 ## The person
 

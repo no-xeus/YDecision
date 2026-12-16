@@ -265,5 +265,21 @@
    "capabilities": {"area_m2": 16, "normal": [0, 1, 0], "set_deg": -3, "control": "pitch", "control_deg": 20, "aspect_ratio": 4}
   }
  ],
- "aero": {"front_m2": 30, "side_m2": 120, "top_m2": 300, "cd_front": 0.3, "cd_side": 0.9, "cd_top": 1.1}
+ "aero": {"front_m2": 30, "side_m2": 120, "top_m2": 300, "cd_front": 0.3, "cd_side": 0.9, "cd_top": 1.1},
+ "damage_regions": [
+  {
+   "id": "engine_room_starboard",
+   "box": {"min": [3.5, 0, -5.5], "max": [4.1, 2.6, 5.5]},
+   "compartment": "engine_room",
+   "layers": [
+    {"kind": "armour", "material": "test_plate", "thickness_m": 0.02},
+    {"kind": "structure", "material": "test_alloy", "thickness_m": 0.012},
+    {"kind": "utility", "material": "test_routing", "thickness_m": 0.1},
+    {"kind": "insulation", "material": "test_foam", "thickness_m": 0.05},
+    {"kind": "finish", "material": "test_panel", "thickness_m": 0.01}
+   ],
+   "components": ["battery"],
+   "connections": ["battery_bus"]
+  }
+ ]
 }

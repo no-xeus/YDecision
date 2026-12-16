@@ -31,6 +31,15 @@ struct VesselPiece {                // one asset instance to draw
 };
 
 struct VesselFlame { glm::dvec3 pos{0}; glm::dquat rot{1, 0, 0, 0}; glm::vec3 half{0}; double burn = 0; };
+// What damage looks like on the benchmark hull, drawn with the engine's own boxes (no art): a dark hole through the
+// plating, scorched finish, a pale patch over a repaired breach, air venting out of a hole, a red lamp on a failed part.
+struct VesselMark {
+    enum Kind { Hole, Scorch, Patch, Vent, Fault } kind = Hole;
+    glm::dvec3 pos{0};
+    glm::dquat rot{1, 0, 0, 0};
+    glm::vec3 half{0};
+    double strength = 1;
+};
 
 class Vessel {
 public:
@@ -47,6 +56,8 @@ public:
     // Standing on the ground at `ground` (world), nose along `forward`; every switch as built, gravity generator off.
     void set_down(const World& w, const glm::dvec3& ground, const glm::dvec3& forward);
     // Free in space: in a circular orbit `height` above the nearest body's ground, gravity generator on.
+    // In the air `height` over the ground at `ground`, sinking at `sink` m/s, level: the last moments of a landing.
+    void set_above(const World& w, const glm::dvec3& ground, const glm::dvec3& forward, double height, double sink);
     void put_in_orbit(const World& w, const glm::dvec3& over, const glm::dvec3& forward, double height);
     craft::ShipFrame frame() const;                 // after the last step
     craft::ShipFrame frame_between(double t) const; // between the last two steps, 0..1
@@ -96,6 +107,9 @@ public:
     std::string hit(const glm::dvec3& at, double energy_j);
     // Sleep up to `seconds`: refused while flying by hand. Stops early at an arrival. Returns the seconds slept.
     double sleep(const World& w, double seconds, std::string& why);
+    // The ship's time goes on by `seconds` as in sleep (systems on coarse steps, the route, free flight), without asking.
+    // Stops early at an arrival. Returns the seconds passed.
+    double pass(const World& w, double seconds);
 
     // Seats and beds: where a person sits (feet, eyes, ship axes) and where they stand up.
     struct Seat { glm::dvec3 feet{0}, eyes{0}, exit{0}; bool helm = false; };
@@ -106,8 +120,10 @@ public:
     int nearest_exterior(const glm::dvec3& local, double reach) const;   // open or not; -1 none
 
     // This frame's pieces from the camera's eye (world). `set_cap` is the stream's texture-set cap.
-    std::vector<VesselPiece> pieces(const glm::dvec3& eye, double fov_y, double screen_h) const;
-    std::vector<VesselFlame> flames() const;
+    // `between`: the moment drawn, 0..1 between the last two steps (Sim::blend), so the ship and the person agree.
+    std::vector<VesselPiece> pieces(const glm::dvec3& eye, double fov_y, double screen_h, double between = 1) const;
+    std::vector<VesselFlame> flames(double between = 1) const;
+    std::vector<VesselMark> marks(double between = 1) const;
     struct DrawStats { size_t pieces = 0, required = 0, rooms = 0, proxies = 0, sets = 0; bool exterior = false; std::string eye_room; };
     mutable DrawStats drawn;
 

@@ -62,6 +62,14 @@ class Ship:
         self.d['components'].append(c)
         return i
 
+    def damage(self, i, room, a, b, components=(), connections=()):
+        """A damage region with the tug's layer stack (test materials), so hits, breaches and repairs can be shown."""
+        layers = [{'kind': 'armour', 'material': 'test_plate', 'thickness_m': 0.02}, {'kind': 'structure', 'material': 'test_alloy', 'thickness_m': 0.012},
+                  {'kind': 'utility', 'material': 'test_routing', 'thickness_m': 0.1}, {'kind': 'insulation', 'material': 'test_foam', 'thickness_m': 0.05},
+                  {'kind': 'finish', 'material': 'test_panel', 'thickness_m': 0.01}]
+        self.d.setdefault('damage_regions', []).append({'id': i, 'box': self.box(a, b), 'compartment': room, 'layers': layers,
+                                                        'components': list(components), 'connections': list(connections)})
+
     def link(self, i, net, a, b, **kw):
         k = {'id': i, 'network': net, 'from': a, 'to': b}
         k.update(kw)
@@ -163,6 +171,7 @@ def hybrid():
     s.part('o2_recycler', 'test_o2_recycler', [-3.2, 2.8, 0.4], 'mess')
     s.part('nanotech', 'test_nanotech', [1.6, 0, -5.4], 'engine_room')
     s.part('attitude_wheels', 'test_reaction_wheel', [-3, 4.4, 12], params={'torque_nm': 1.5e6})
+    s.damage('engine_room_starboard', 'engine_room', [3.5, 0, -5.5], [4.1, 2.6, 5.5], ['battery'], ['battery_bus'])
     for p in ('flight_computer', 'jump_drive', 'gravity', 'o2_recycler', 'nanotech', 'attitude_wheels'): powered(s, 'bus', p)
     s.link('data_bus', 'data', 'flight_computer.data', 'bus.data')
     for b in ('quarters_port', 'quarters_starboard'):
@@ -257,6 +266,7 @@ def capital():
     s.part('jump_drive', 'test_jump_drive', [0, 15, 150])
     s.part('nanotech', 'test_nanotech', [0, 15, 140])
     s.part('attitude_wheels', 'test_reaction_wheel', [0, 15, 130], params={'torque_nm': 4e9})
+    s.damage('engine_port_outboard', 'engine_port', [-9.6, 0, 156], [-8.6, 3, 176])
     for p in ('flight_computer', 'jump_drive', 'nanotech', 'attitude_wheels'): powered(s, 'main_bus', p)
     s.link('data_bus', 'data', 'flight_computer.data', 'main_bus.data')
     return s

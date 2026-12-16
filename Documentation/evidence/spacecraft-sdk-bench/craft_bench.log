@@ -1,0 +1,102 @@
+test_aircraft: 12 benchmark assets, 4.6 MiB on disk, 256 texture-set slots
+  open ground 50 km from the transit district (savanna)
+  exterior                 95 frames, ready    433 ms; frame  5.68 /  8.45 ms (p50/p99), CPU 3.41, card 5.60 ms;    8 draws,   10 pieces,   8 sets,    3.6 MiB; on the planet, in air
+  exterior_far             53 frames, ready    307 ms; frame  7.16 /  8.70 ms (p50/p99), CPU 3.86, card 6.89 ms;    8 draws,   10 pieces,   8 sets,    3.6 MiB; LOD at distance
+  boarding                 71 frames, ready    307 ms; frame  5.15 /  5.91 ms (p50/p99), CPU 2.72, card 5.14 ms;    5 draws,   12 pieces,  10 sets,    4.4 MiB; E at canopy: canopy opening (open after 1.4 s)
+  interior                 12 frames, ready      3 ms; frame  3.25 /  3.62 ms (p50/p99), CPU 2.65, card 3.15 ms;    8 draws,   12 pieces,  10 sets,    4.4 MiB; walked 0.18 m on the deck in 2 s
+  cockpit                  98 frames, ready    303 ms; frame  3.48 /  3.67 ms (p50/p99), CPU 2.65, card 3.46 ms;    3 draws,   12 pieces,  10 sets,    4.4 MiB; at the helm
+  flight                  120 frames, ready    311 ms; frame  6.82 / 10.67 ms (p50/p99), CPU 1.05, card 6.84 ms;    9 draws,   12 pieces,   9 sets,    4.3 MiB; takeoff on the wings, throttle full
+  flight_cockpit          167 frames, ready    302 ms; frame  1.86 /  2.90 ms (p50/p99), CPU 0.54, card 1.83 ms;    3 draws,   12 pieces,   9 sets,    4.3 MiB; at the helm in climb
+  landing                 150 frames, ready    303 ms; frame  2.99 /  6.88 ms (p50/p99), CPU 2.60, card 2.98 ms;    9 draws,   12 pieces,   9 sets,    4.3 MiB; touchdown from 8 m at 2.5 m/s
+  walkthrough            1200 frames; frame  3.07 /  3.73 /  4.93 ms (p50/p99/max), CPU 2.58 / 3.04, card 3.05 / 3.58; 10 sets taken, 1 given back
+  summary: peak 4.5 MiB resident, device 1452 MiB (from 1364), 10 sets at most, 12 draws at most, latency 16 / 23 ms (p50/p95); 0 validation messages
+test_tug: 33 benchmark assets, 15.0 MiB on disk, 256 texture-set slots
+  exterior                101 frames, ready    357 ms; frame  3.55 /  9.34 ms (p50/p99), CPU 3.41, card 3.36 ms;   14 draws,   17 pieces,  14 sets,    3.3 MiB; on the moon, vacuum
+  exterior_far             73 frames, ready    307 ms; frame  4.81 /  6.47 ms (p50/p99), CPU 2.76, card 4.77 ms;   11 draws,   14 pieces,  14 sets,    3.3 MiB; LOD at distance
+  boarding                118 frames, ready    311 ms; frame  2.88 /  4.17 ms (p50/p99), CPU 2.75, card 2.61 ms;   15 draws,   18 pieces,  16 sets,   10.8 MiB; E at lock_outer: lock_outer: cycling the airlock (open after 1.4 s)
+  airlock                 124 frames, ready    319 ms; frame  2.73 /  4.42 ms (p50/p99), CPU 2.62, card 2.04 ms;    8 draws,   19 pieces,  30 sets,   15.7 MiB; lock_inner: cycling the airlock (lock_outer shutting first); through after 2.9 s
+  interior                 13 frames, ready      6 ms; frame  2.74 /  3.07 ms (p50/p99), CPU 2.73, card 1.88 ms;   16 draws,   19 pieces,  30 sets,   16.4 MiB; walked 4.33 m on the deck in 2 s
+  sleep                   123 frames, ready    305 ms; frame  2.71 /  3.01 ms (p50/p99), CPU 2.60, card 1.97 ms;    5 draws,   19 pieces,  17 sets,    6.1 MiB; slept 8 h (ship clock 8 h on)
+  cockpit                  98 frames, ready    303 ms; frame  3.47 /  4.34 ms (p50/p99), CPU 2.65, card 3.46 ms;    2 draws,   19 pieces,  17 sets,    6.1 MiB; at the helm
+  maintenance              30 frames, ready      4 ms; frame  2.98 /  3.68 ms (p50/p99), CPU 2.86, card 1.81 ms;    8 draws,   19 pieces,  17 sets,    6.1 MiB; reactor switched off; reactor switched on
+  damage_inside            30 frames, ready      7 ms; frame  2.95 /  3.66 ms (p50/p99), CPU 2.84, card 1.84 ms;    8 draws,   20 pieces,  18 sets,    6.2 MiB; hit engine_room_port: through the structure, hole 2.3400 m2, 2 parts, 3 lines
+  damage_outside          117 frames, ready    315 ms; frame  2.89 /  4.72 ms (p50/p99), CPU 2.77, card 2.64 ms;   14 draws,   17 pieces,  30 sets,   15.7 MiB; hit engine_room_port: through the structure, hole 2.3400 m2, 2 parts, 3 lines
+  repair_inside            30 frames, read
+y      4 ms; frame  2.93 /  3.61 ms (p50/p99), CPU 2.83, card 1.94 ms;    6 draws,   10 pieces,  30 sets,   15.7 MiB; engine_room_port: breach patched; engine_room_port: 3 connections restored (45 min of work)
+  repair_outside           30 frames, ready      4 ms; frame  2.88 /  3.62 ms (p50/p99), CPU 2.77, card 2.56 ms;   14 draws,   17 pieces,  28 sets,   14.9 MiB; engine_room_port: breach patched; engine_room_port: 3 connections restored (45 min of work)
+  landing                 180 frames, ready    304 ms; frame  3.61 /  4.32 ms (p50/p99), CPU 2.54, card 3.58 ms;   14 draws,   17 pieces,  23 sets,   12.9 MiB; moon touchdown from 8 m at 1.5 m/s
+  burn                    120 frames, ready     16 ms; frame  0.87 /  1.18 ms (p50/p99), CPU 0.20, card 0.87 ms;   14 draws,   17 pieces,  23 sets,   12.9 MiB; in orbit: main engine at 60%, wheels pitching
+  jump_spool              300 frames, ready      1 ms; frame  1.24 /  1.58 ms (p50/p99), CPU 0.19, card 1.24 ms;   14 draws,   17 pieces,  14 sets,    9.7 MiB; jump drive spooling
+  jump_arrival             30 frames, ready     76 ms; frame  4.85 /  7.49 ms (p50/p99), CPU 0.54, card 4.84 ms;   14 draws,   17 pieces,  14 sets,    3.6 MiB; ARRIVED after 21.9 s of real time, now over Planet
+  jump_arrival_cockpit     82 frames, ready    302 ms; frame  4.36 /  4.57 ms (p50/p99), CPU 0.30, card 4.11 ms;    2 draws,   11 pieces,  23 sets,    6.9 MiB; ARRIVED after 21.9 s of real time, now over Planet
+  walkthrough            1200 frames; frame  1.48 /  4.02 /  5.37 ms (p50/p99/max), CPU 0.28 / 0.54, card 1.47 / 3.78; 59 sets taken, 29 given back
+  summary: peak 18.9 MiB resident, device 1453 MiB (from 1364), 30 sets at most, 19 draws at most, latency 18 / 2009 ms (p50/p95); 0 validation messages
+bench_hybrid_40: 46 benchmark assets, 14.3 MiB on disk, 256 texture-set slots
+  open ground 50 km from the transit district (savanna)
+  exterior                 93 frames, ready    429 ms; frame  5.76 /  7.29 ms (p50/p99), CPU 3.35, card 5.48 ms;   14 draws,   20 pieces,  14 sets,    5.0 MiB; on the planet, in air
+  exterior_far             24 frames, ready    102 ms; frame  8.75 / 11.26 ms (p50/p99), CPU 2.19, card 8.66 ms;   12 draws,   19 pieces,  15 sets,    5.4 MiB; LOD at distance
+  boarding                 79 frames, ready    305 ms; frame  4.20 /  9.32 ms (p50/p99), CPU 2.83, card 4.02 ms;   35 draws,   72 pieces,  38 sets,   12.5 MiB; E at ramp: ramp opening (open after 1.4 s)
+  interior                 38 frames, ready     72 ms; frame  2.65 /  2.91 ms (p50/p99), CPU 2.64, card 2.53 ms;   10 draws,   72 pieces,  38 sets,   15.1 MiB; walked 6.02 m on the deck in 2 s
+  sleep                    16 frames, ready     20 ms; frame  2.96 /  4.54 ms (p50/p99), CPU 2.78, card 2.43 ms;    9 draws,   72 pieces,  36 sets,   15.3 MiB; slept 8 h (ship clock 8 h on)
+  cockpit                 115 frames, ready    304 ms; frame  2.88 /  3.70 ms (p50/p99), CPU 2.72, card 2.05 ms;    3 draws,   72 pieces,  36 sets,   12.7 MiB; at the helm
+  maintenance              30 frames, ready      9 ms; frame  2.92 /  4.55 ms (p50/p99), CPU 2.75, card 2.21 ms;   10 draws,   72 pieces,  36 sets,   14.6 MiB; reactor_b switched off; reactor_b switched on
+  damage_inside            30 frames, ready      4 ms; frame  2.94 /  3.49 ms (p50/p99), CPU 2.77, card 2.31 ms;   10 draws,   72 pieces,  36 sets,   14.6 MiB; hit engine_room_starboard: through the structure, hole 2.3400 m2, 1 parts, 1 lines
+  damage_outside          103 frames, ready    304 ms; frame  3.28 /  4.09 ms (p50/p99), CPU 2.69, card 3.27 ms;   35 draws,   72 pieces,  36 sets,   14.6 MiB; hit engine_room_starboard: through the structure, hole 2.3400 m2, 1 parts, 1 lines
+  repair_inside           114 frames, ready    305 ms; frame  2.92 /  3.50 ms (p50/p99), CPU 2.75, card 2.36 ms;   10 draws,   72 pieces,  36 sets,   14.0 MiB; engine_room_starboard: breach patched; engine_room_starboard: 1 connections restored (25 min of work)
+  repair_outside          102 frames, ready    304 ms; frame  3.29 /  4.32 ms (p50/p99), CPU 2.67, card 3.27 ms;   35 draws,  
+ 72 pieces,  36 sets,   14.0 MiB; engine_room_starboard: breach patched; engine_room_starboard: 1 connections restored (25 min of work)
+  flight                  120 frames, ready    308 ms; frame  6.29 / 10.12 ms (p50/p99), CPU 2.57, card 6.25 ms;   35 draws,   72 pieces,  36 sets,   12.4 MiB; takeoff on the wings, throttle full
+  flight_cockpit          187 frames, ready    305 ms; frame  1.64 /  3.35 ms (p50/p99), CPU 0.99, card 1.73 ms;    3 draws,   72 pieces,  36 sets,   11.2 MiB; at the helm in climb
+  landing                 150 frames, ready    304 ms; frame  4.74 / 11.09 ms (p50/p99), CPU 2.56, card 4.52 ms;   36 draws,   72 pieces,  36 sets,   11.2 MiB; touchdown from 8 m at 2.5 m/s
+  burn                    120 frames, ready     27 ms; frame  2.03 /  2.66 ms (p50/p99), CPU 0.26, card 2.02 ms;   35 draws,   72 pieces,  36 sets,   11.2 MiB; in orbit: main engine at 60%, wheels pitching
+  jump_spool              300 frames, ready      1 ms; frame  1.70 /  2.69 ms (p50/p99), CPU 0.26, card 1.69 ms;   35 draws,   72 pieces,  36 sets,    9.8 MiB; jump drive spooling
+  jump_arrival             70 frames, ready     66 ms; frame  0.92 /  3.25 ms (p50/p99), CPU 0.35, card 0.90 ms;   36 draws,   72 pieces,  36 sets,   10.5 MiB; ARRIVED after 22.0 s of real time, now over Moon
+  jump_arrival_cockpit    224 frames, ready    306 ms; frame  1.37 /  3.18 ms (p50/p99), CPU 0.30, card 1.36 ms;    3 draws,   72 pieces,  36 sets,   11.8 MiB; ARRIVED after 22.0 s of real time, now over Moon
+  walkthrough            1200 frames; frame  1.02 /  2.03 /  2.51 ms (p50/p99/max), CPU 0.25 / 0.44, card 1.01 / 1.97; 38 sets taken, 2 given back
+  summary: peak 15.9 MiB resident, device 1453 MiB (from 1364), 38 sets at most, 46 draws at most, latency 23 / 26 ms (p50/p95); 0 validation messages
+bench_capital_400: 206 benchmark assets, 63.1 MiB on disk, 256 texture-set slots
+  open ground 50 km from the transit district (savanna)
+  exterior_6000m           34 frames, ready     81 ms; frame  3.44 /  9.75 ms (p50/p99), CPU 0.46, card 3.25 ms;    2 draws,    2 pieces,   2 sets,    0.8 MiB; in orbit, vacuum
+  exterior_2000m           14 frames, ready      8 ms; frame  3.41 /  4.11 ms (p50/p99), CPU 0.26, card 3.22 ms;   10 draws,   13 pieces,  10 sets,    1.3 MiB; in orbit, vacuum
+  exterior_700m            16 frames, ready     12 ms; frame  3.39 /  4.70 ms (p50/p99), CPU 0.36, card 3.19 ms;   11 draws,   35 pieces,  14 sets,    5.5 MiB; in orbit, vacuum
+  exterior_250m            17 frames, ready     16 ms; frame  3.42 /  4.16 ms (p50/p99), CPU 0.30, card 3.18 ms;   16 draws,   40 pieces,  21 sets,    9.6 MiB; in orbit, vacuum
+  boarding                100 frames, ready    303 ms; frame  3.46 /  3.64 ms (p50/p99), CPU 0.32, card 3.27 ms;    5 draws,   41 pieces,  23 sets,   10.1 MiB; E at lock_fore_outer: lock_fore_outer: cycling the airlock (open after 1.4 s)
+  airlock                  22 frames, ready     37 ms; frame  1.87 / 10.92 ms (p50/p99), CPU 0.52, card 1.35 ms;   86 draws,  265 pieces,  61 sets,   23.9 MiB; lock_fore_inner: cycling the airlock (lock_fore_outer shutting first); through after 2.9 s
+  interior                 13 frames, ready      2 ms; frame  1.36 /  1.44 ms (p50/p99), CPU 0.41, card 1.36 ms;   18 draws,  265 pieces,  57 sets,   23.0 MiB; walked 6.02 m on the deck in 2 s
+  sleep                    33 frames, ready     64 ms; frame  2.62 /  5.12 ms (p50/p99), CPU 0.61, card 1.34 ms;    7 draws,  214 pieces,  39 sets,   13.6 MiB; slept 8 h (ship clock 8 h on)
+  cockpit                 156 frames, ready    307 ms; frame  2.18 /  3.50 ms (p50/p99), CPU 0.44, card 1.90 ms;    7 draws,  239 pieces,  39 sets,   14.5 MiB; at the helm
+  maintenance              30 frames, ready     23 ms; frame  1.78 /  6.73 ms (p50/p99), CPU 0.43, card 1.30 ms;   59 draws,  192 pieces,  60 sets,   21.8 MiB; in engine_port
+  damage_inside            30 frames, ready      2 ms; frame  1.79 /  2.59 ms (p50/p99), CPU 0.44, card 1.40 ms;   59 draws,  192 pieces,  60 sets,   21.8 MiB; hit engine_port_outboard: through the structure, hole 9.3400 m2, 0 
+parts, 0 lines
+  damage_outside           30 frames, ready     15 ms; frame  1.85 /  3.85 ms (p50/p99), CPU 0.51, card 1.36 ms;   11 draws,   40 pieces,  73 sets,   29.3 MiB; hit engine_port_outboard: through the structure, hole 9.3400 m2, 0 parts, 0 lines
+  repair_inside            30 frames, ready     56 ms; frame  2.72 /  5.92 ms (p50/p99), CPU 0.71, card 1.62 ms;   59 draws,  192 pieces,  42 sets,   14.4 MiB; engine_port_outboard: breach patched (15 min of work)
+  repair_outside           30 frames, ready     11 ms; frame  2.12 /  4.01 ms (p50/p99), CPU 0.33, card 1.81 ms;   11 draws,   40 pieces,  56 sets,   21.9 MiB; engine_port_outboard: breach patched (15 min of work)
+  burn                    120 frames, ready      4 ms; frame  1.62 /  2.18 ms (p50/p99), CPU 0.28, card 0.92 ms;   15 draws,   40 pieces,  56 sets,   21.9 MiB; in orbit: main engine at 60%, wheels pitching
+  jump_spool              300 frames, ready      2 ms; frame  1.62 /  2.27 ms (p50/p99), CPU 0.28, card 0.91 ms;   15 draws,   40 pieces,  56 sets,   21.9 MiB; jump drive spooling
+  jump_arrival             38 frames, ready     67 ms; frame  2.41 /  3.39 ms (p50/p99), CPU 0.43, card 1.03 ms;   16 draws,   38 pieces,  15 sets,    7.6 MiB; ARRIVED after 22.0 s of real time, now over Moon
+  jump_arrival_cockpit    170 frames, ready    311 ms; frame  1.84 /  5.59 ms (p50/p99), CPU 0.49, card 1.77 ms;    7 draws,  239 pieces,  46 sets,   19.4 MiB; ARRIVED after 22.0 s of real time, now over Moon
+  walkthrough            3600 frames; frame  0.91 /  1.77 /  3.88 ms (p50/p99/max), CPU 0.44 / 0.67, card 0.90 / 1.76; 183 sets taken, 124 given back
+  summary: peak 31.6 MiB resident, device 1453 MiB (from 1364), 73 sets at most, 106 draws at most, latency 383 / 3487 ms (p50/p95); 0 validation messages
+bench_capital_400_cap64: 206 benchmark assets, 63.1 MiB on disk, 64 texture-set slots
+  open ground 50 km from the transit district (savanna)
+  exterior_6000m           34 frames, ready     81 ms; frame  3.37 /  9.87 ms (p50/p99), CPU 0.46, card 3.24 ms;    2 draws,    2 pieces,   2 sets,    0.8 MiB; in orbit, vacuum
+  exterior_2000m           14 frames, ready      7 ms; frame  3.40 /  3.74 ms (p50/p99), CPU 0.27, card 3.21 ms;   10 draws,   13 pieces,  10 sets,    1.3 MiB; in orbit, vacuum
+  exterior_700m            17 frames, ready     15 ms; frame  3.34 /  4.43 ms (p50/p99), CPU 0.28, card 3.19 ms;   11 draws,   35 pieces,  14 sets,    5.5 MiB; in orbit, vacuum
+  exterior_250m            17 frames, ready     16 ms; frame  3.41 /  4.25 ms (p50/p99), CPU 0.32, card 3.21 ms;   16 draws,   40 pieces,  21 sets,    9.6 MiB; in orbit, vacuum
+  boarding                 99 frames, ready    304 ms; frame  3.50 /  3.85 ms (p50/p99), CPU 0.32, card 3.28 ms;    5 draws,   41 pieces,  23 sets,   10.1 MiB; E at lock_fore_outer: lock_fore_outer: cycling the airlock (open after 1.4 s)
+  airlock                  24 frames, ready     39 ms; frame  1.84 / 10.33 ms (p50/p99), CPU 0.49, card 1.36 ms;   86 draws,  265 pieces,  61 sets,   23.9 MiB; lock_fore_inner: cycling the airlock (lock_fore_outer shutting first); through after 2.9 s
+  interior                 13 frames, ready      2 ms; frame  1.36 /  1.43 ms (p50/p99), CPU 0.39, card 1.36 ms;   18 draws,  265 pieces,  57 sets,   23.0 MiB; walked 6.02 m on the deck in 2 s
+  sleep                    33 frames, ready     60 ms; frame  2.58 /  4.98 ms (p50/p99), CPU 0.61, card 1.34 ms;    7 draws,  214 pieces,  39 sets,   13.6 MiB; slept 8 h (ship clock 8 h on)
+  cockpit                 154 frames, ready    308 ms; frame  2.20 /  3.65 ms (p50/p99), CPU 0.43, card 1.90 ms;    7 draws,  239 pieces,  39 sets,   14.5 MiB; at the helm
+  maintenance              30 frames, ready     24 ms; frame  1.82 /  6.23 ms (p50/p99), CPU 0.46, card 1.29 ms;   59 draws,  192 pieces,  60 sets,   21.8 MiB; in engine_port
+  damage_inside            30 frames, ready      2 ms; frame  1.78 /  2.56 ms (p50/p99), CPU 0.44, card 1.40 ms;   59 draws,  192 pieces,  60 sets,   21.8 MiB; hit engine_port_outboard: through the structure, hole 9.3400 m2, 0 parts, 0 lines
+  damage_outside           30 frames, ready     15 ms; frame  1.63 /  3.18 ms (p50/p99), CPU 0.30, card 1.03 ms;   11 draws,   40 pieces,  64 sets,   26.0 MiB; hit engine_port_outboard: through the structure, hole 9.3400 m2, 0 parts, 0 lines
+  repair_inside            30 frames, ready     56 ms; frame  2.69 /  6.44 ms (p50/p99), CPU 0.70, card 1.63 ms;   59 draws,  192 pieces,  42 sets,   14.4 MiB; engine_port_outboard: breach patched (15 min of work)
+  repair_outside           30 frames, ready     11 ms; frame  2.13 /  4.01 ms (p50/p99), CPU 0.32, card 1.81 ms;   11 draws,   40 pieces,  56 sets,   21.9 MiB; engine_port_outboard: breach patched (15 min of work)
+  burn                    120 frames, ready      4 ms; frame  1.61 /  1.76 ms (p50/p99), CPU 0.27, card 0.92 ms;   15 draws,   40 pieces,  56 sets,   21.9 MiB; in orbit: main engine at 60%, wheels pitching
+  jump_spool              300 frames, ready      2 ms; frame  1.61 /  1.82 ms (p50/p99), CPU 0.28, card 0.91 ms;   15 draws,   40 pieces,  56 sets,   21.9 MiB; jump drive spooling
+  jump_arrival             38 frames, ready     68 ms; frame  2.42 /  3.50 ms (p50/p99), CPU 0.44, card 1.05 ms;   16 draws,   38 pieces,  15 sets,    7.6 MiB; ARRIVED after 22.0 s of real time, now over Moon
+  jump_arrival_cockpit    168 frames, ready    311 ms; frame  1.84 /  4.88 ms (p50/p99), CPU 0.49, card 1.77 ms;    7 draws,  239 pieces,  46 sets,   19.4 MiB; ARRIVED after 22.0 s of real time, now over Moon
+  walkthrough            3600 frames; frame  0.93 /  1.80 /  3.88 ms (p50/p99/max), CPU 0.44 / 0.73, card 0.90 / 1.76; 228 sets taken, 169 given back
+  summary: peak 29.1 MiB resident, device 1453 MiB (from 1364), 64 sets at most, 106 draws at most, latency 416 / 3472 ms (p50/p95); 0 validation messages
+rc=0

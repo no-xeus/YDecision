@@ -161,8 +161,10 @@ public:
     void board_craft(int opening);                // through an exterior opening into the room inside it
     void leave_craft(int opening);                // out through it: onto the ground below, or into space beside the hull
     void sit_craft(int component);                // a seat, bed or the helm (the helm takes the controls)
+    void stand_in_craft(const glm::dvec3& feet, const glm::dvec3& facing);   // ship axes: put back where one stood (resume, tests)
     glm::dvec3 craft_eyes() const;                // ship axes, while in it
     glm::dvec3 craft_look() const;
+    double blend() const;                         // 0..1 between the last two steps, as person() and frame_between draw them
 
     // How far one gets from one place to another, 0..1, before something is in the way; in the space the person is in.
     double ray(const glm::dvec3& from, const glm::dvec3& to) const;

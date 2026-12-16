@@ -116,11 +116,11 @@ add_library(craft_jolt STATIC src/craft_jolt.cpp)
 target_compile_options(craft_jolt PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(craft_jolt PUBLIC craft Jolt PRIVATE sim)
 
-add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/flora.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/portrait.cpp src/assets.cpp src/yard.cpp src/renderer.cpp ${SPV})
+add_executable(yd src/main.cpp src/craft_play.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/flora.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/portrait.cpp src/assets.cpp src/yard.cpp src/renderer.cpp ${SPV})
 set_source_files_properties(src/suit.cpp PROPERTIES COMPILE_DEFINITIONS YD_PROBE="${CMAKE_SOURCE_DIR}/models/studio.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/studio.bin")
 set_source_files_properties(src/portrait.cpp PROPERTIES COMPILE_DEFINITIONS PORTRAIT_BIN="${CMAKE_SOURCE_DIR}/models/portrait.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/portrait.bin")
 target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
-target_compile_definitions(yd PRIVATE YD_ASSETS="${CMAKE_BINARY_DIR}/assets")   # where `--target assets` builds the benchmarks
+target_compile_definitions(yd PRIVATE YD_ASSETS="${CMAKE_BINARY_DIR}/assets" YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")   # where `--target assets` builds the benchmarks
 target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty yda)
 
@@ -239,7 +239,7 @@ add_custom_command(OUTPUT ${craft_dressings}
           "${CMAKE_BINARY_DIR}/assets/craft" ${craft_bench_ships}
   DEPENDS yd-craft ${craft_bench_ships} "${CMAKE_SOURCE_DIR}/craft/catalog/test_parts.json" "${CMAKE_SOURCE_DIR}/tools/craft_assets.py"
           "${CMAKE_SOURCE_DIR}/asset/recipes/ships/test_tug_hull.json" ${YDA_SOURCES} VERBATIM)
-add_custom_target(craft_assets DEPENDS ${craft_dressings})
+add_custom_target(craft_assets ALL DEPENDS ${craft_dressings})
 
 # The SDK ship in the game's simulation (src/vessel.cpp through Sim), CPU only.
 add_executable(vessel_test tests/vessel_test.cpp)

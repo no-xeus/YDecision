@@ -56,6 +56,7 @@ struct Vessel::Impl {
     std::vector<std::string> whole;
     struct Leaf { std::string file; Box box; };
     std::map<std::string, Leaf> leaves;
+    std::map<std::string, dvec3> offsets;       // asset file -> its origin in ship axes (rooms, plating, stand-ins)
     std::vector<dvec3> feet;                        // lowest hull points that touch the ground, ship axes
     State::Motion was;                              // the step before
     Forces f;                                       // the last step's, ground included
@@ -63,6 +64,8 @@ struct Vessel::Impl {
     Controls controls;
     Environment env;
     std::string arrival;
+    std::string cycling;                        // an airlock door that opens once the lock's other doors are shut
+    std::string confirm;                        // a sealing opening asked once against the interlock
     double clearance = 1e9;
     int wheels = 0, surfaces = 0;
     std::vector<int> helms, beds;
@@ -115,6 +118,9 @@ std::unique_ptr<Vessel> Vessel::open(const std::string& ship, const std::string&
     lists(dj->get("exterior"), m.exterior);
     lists(dj->get("standins"), m.standins);
     if (const auto* w = dj->get("whole_exterior")) for (const auto& f : w->items) m.whole.push_back(m.file(f.s));
+    if (const auto* o = dj->get("offsets"))   // where a ship-space piece's own origin lies, ship axes
+        for (const auto& [k, x] : o->members)
+            if (x.items.size() == 3) m.offsets[m.file(k)] = dvec3(x.items[0].n, x.items[1].n, x.items[2].n);
     if (const auto* o = dj->get("leaves"))
         for (const auto& [k, x] : o->members) m.leaves[k] = {m.file(str(x.get("file"))), box_of(x.get("box"))};
 
@@ -165,6 +171,18 @@ void Vessel::set_down(const World& w, const dvec3& ground, const dvec3& forward)
     contacts_ = 4;
 }
 
+void Vessel::set_above(const World& w, const dvec3& ground, const dvec3& forward, double height, double sink) {
+    set_down(w, ground, forward);
+    const Body& b = w.nearest(ground);
+    auto& mo = m_->motion();
+    const dvec3 up = glm::normalize(mo.pos - b.pos);
+    mo.pos += up * height;
+    mo.vel = -up * sink;
+    m_->was = mo;
+    parked_ = false;
+    contacts_ = 0;
+}
+
 void Vessel::put_in_orbit(const World& w, const dvec3& over, const dvec3& forward, double height) {
     const Body& b = w.nearest(over);
     const dvec3 up = glm::normalize(over - b.pos);
@@ -194,6 +212,21 @@ ShipFrame Vessel::frame_between(double t) const {
 }
 
 // ---- the step
+
+static double open_share(const State& s, const Opening& o);
+// An airlock cycle: once every other door of the lock is shut, the waiting door opens through its valve (the lock's
+// own air goes out, or comes in from the ship), which the pressure interlock would otherwise refuse.
+static void cycle(Systems& sys, const Definition& d, std::string& cycling) {
+    if (cycling.empty()) return;
+    const int k = d.find("opening", cycling);
+    if (k < 0) return cycling.clear();
+    const Opening& o = d.openings[size_t(k)];
+    const int lock = o.between[0] != EXTERIOR && d.compartments[size_t(o.between[0])].kind == "airlock" ? o.between[0] : o.between[1];
+    for (const Opening& other : d.openings)
+        if (&other != &o && (other.between[0] == lock || other.between[1] == lock) && open_share(sys.state(), other) > 0.02) return;
+    sys.command(cycling, true, true);
+    cycling.clear();
+}
 
 void Vessel::step(const World& w, double dt) {
     const auto t0 = std::chrono::steady_clock::now();
@@ -226,6 +259,7 @@ void Vessel::step(const World& w, double dt) {
     const bool moving = in_transit(sys.state());
     if (parked_ && (c.throttle > 0.01 || moving || glm::length(c.attitude) > 0.05)) parked_ = false;
     sys.step(c, m.env);
+    cycle(sys, *m.def, m.cycling);
     if (const std::string a = travel(sys, dt); !a.empty()) m.arrival = a;
     if (parked_) {
         m.f = forces(sys, mo, m.air, c);
@@ -532,7 +566,32 @@ std::string Vessel::use(const Use& u) {
         const Opening& o = d.openings[size_t(u.index)];
         const double share = open_share(m.sys->state(), o);
         const std::string why = m.sys->command(o.id, share < 0.5);
-        if (why == "EQUALIZE") return o.id + ": refused, the pressure differs on its two sides (equalise first)";
+        if (why == "EQUALIZE" && o.kind == "airlock_door") {
+            // Cycle the lock: shut its other doors, then this one opens through its valve.
+            const int lock = o.between[0] != EXTERIOR && d.compartments[size_t(o.between[0])].kind == "airlock" ? o.between[0] : o.between[1];
+            std::string shut;
+            for (const Opening& other : d.openings)
+                if (&other != &o && (other.between[0] == lock || other.between[1] == lock) && open_share(m.sys->state(), other) > 0.02)
+                    m.sys->command(other.id, false), shut += (shut.empty() ? "" : ", ") + other.id;
+            m.cycling = o.id;
+            return o.id + ": cycling the airlock" + (shut.empty() ? "" : " (" + shut + " shutting first)");
+        }
+        if (why == "EQUALIZE") {
+            // Not an airlock: the interlock holds until asked twice; then the room equalises through the opening.
+            if (m.confirm == o.id) {
+                m.confirm.clear();
+                m.sys->command(o.id, true, true);
+                return o.id + ": equalising and opening (the interlock overridden)";
+            }
+            m.confirm = o.id;
+            const int room = o.between[0] == EXTERIOR ? o.between[1] : o.between[0];
+            const auto& rooms = m.sys->snapshot().rooms;
+            const double inside = room >= 0 && size_t(room) < rooms.size() ? rooms[size_t(room)].pressure_pa : 0;
+            char t[200];
+            snprintf(t, sizeof t, "%s: interlock, %.0f kPa inside against %.0f outside: use again to equalise and open", o.id.c_str(), inside / 1e3, m.env.pressure_pa / 1e3);
+            return t;
+        }
+        m.confirm.clear();
         if (!why.empty()) return o.id + ": " + why;
         return o.id + (share < 0.5 ? " opening" : " shutting");
     }
@@ -591,16 +650,25 @@ double Vessel::sleep(const World& w, double seconds, std::string& why) {
     Impl& m = *m_;
     const auto& route = m.sys->state().route;
     const bool underway = route && (route->phase == "spool" || route->phase == "transit" || route->phase == "cruise");
-    if (!parked_ && !underway) {
-        why = "not while the ship flies without a route or a berth: land or set a jump first";
+    // Coasting out of the air with the engines quiet (an orbit, a drift) is safe to sleep through as well.
+    const bool coasting = w.air(m.motion().pos) < 1e-9 && contacts_ == 0 && (!piloted || helm.throttle < 0.01);
+    if (!parked_ && !underway && !coasting) {
+        why = "not while the ship flies under power or in the air without a route or a berth: land, coast or set a jump first";
         return 0;
     }
+    why.clear();
+    return pass(w, seconds);
+}
+
+double Vessel::pass(const World& w, double seconds) {
+    Impl& m = *m_;
     double slept = 0;
     Controls idle;
     while (slept < seconds) {
         const bool going = m.sys->state().route && m.sys->state().route->phase != "arrived" && m.sys->state().route->phase != "dropped";
         const double chunk = std::min(going || !parked_ ? 0.25 : 60.0, seconds - slept);
         m.sys->advance(chunk, idle, m.env);
+        cycle(*m.sys, *m.def, m.cycling);
         std::string a = going ? travel(*m.sys, chunk) : "";
         if (!parked_) {
             // Free flight goes on while one sleeps: gravity (and drag) on coarse steps; a jump moves the ship itself.
@@ -616,17 +684,16 @@ double Vessel::sleep(const World& w, double seconds, std::string& why) {
         }
     }
     m.was = m.motion();
-    why.clear();
     return slept;
 }
 
 // ---- pictures
 
-std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, double screen_h) const {
+std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, double screen_h, double between) const {
     const Impl& m = *m_;
     const Definition& d = *m.def;
     const State& st = m.sys->state();
-    const ShipFrame fr = frame();
+    const ShipFrame fr = frame_between(between);
     const dvec3 eye = fr.to_local(eye_world);
     const View v = visible(d, st, eye, 6);
     const std::vector<Draw> draws = select_lod(d, m.comp, v, eye, fov_y, screen_h);
@@ -639,7 +706,9 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
     const float glow = lamps ? 1.0f : 0.06f;   // a dark ship is dark: emergency glow only
     auto put = [&](const std::string& file, const std::string& key, const dvec3& local, const dquat& rot, float g, bool req) {
         if (file.empty()) return;
-        out.push_back({file, key_of(key), fr.to_world(local), fr.rot * rot, g, req});
+        const auto o = m.offsets.find(file);
+        const dvec3 at = o == m.offsets.end() ? local : local + rot * o->second;
+        out.push_back({file, key_of(key), fr.to_world(at), fr.rot * rot, g, req});
         sets.insert(file);
         ds.required += req;
     };
@@ -668,12 +737,13 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
                     if (auto it = m.standins.find(node.id); it != m.standins.end())
                         for (const auto& f : it->second) put(f, "standin:" + f, dvec3(0), dquat(1, 0, 0, 0), 0, false);
                 } else if (auto it = m.exterior.find(node.id); it != m.exterior.end() && m.whole.empty()) {
-                    for (const auto& f : it->second) put(f, "exterior:" + f, dvec3(0), dquat(1, 0, 0, 0), 0, near);
+                    for (const auto& f : it->second) put(f, "exterior:" + f, dvec3(0), dquat(1, 0, 0, 0), 0, near && dist(node.bounds, eye) < 30);
                 }
             }
         }
         for (const Draw& x : draws)
-            if (!x.proxy) for (int ci : m.comp.lod[size_t(x.node)].parts) part(ci, 0, near);
+            if (!x.proxy)   // required by their own distance: on a 400 m hull most of them are far
+                for (int ci : m.comp.lod[size_t(x.node)].parts) part(ci, 0, near && glm::length(d.components[size_t(ci)].at - eye) < 30);
     }
     // Rooms the eye sees through open portals, with what is in them and the leaves of their openings.
     std::set<int> rooms(v.rooms.begin(), v.rooms.end());
@@ -707,10 +777,10 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
     return out;
 }
 
-std::vector<VesselFlame> Vessel::flames() const {
+std::vector<VesselFlame> Vessel::flames(double between) const {
     const Definition& d = *m_->def;
     const Snapshot& sn = m_->sys->snapshot();
-    const ShipFrame fr = frame();
+    const ShipFrame fr = frame_between(between);
     std::vector<VesselFlame> out;
     const auto poses = joint_poses(d, m_->sys->state());
     for (size_t i = 0; i < d.components.size() && i < sn.parts.size(); ++i) {
@@ -726,6 +796,89 @@ std::vector<VesselFlame> Vessel::flames() const {
         const dvec3 nozzle = p.apply(k.at + glm::mat3_cast(k.rot) * dvec3(0, 0.5 * t.size.y, 0)) - push * (0.5 * t.size.z);
         out.push_back({fr.to_world(nozzle - push * length * 0.8), fr.rot * dquat(dvec3(0, 0, 1), glm::normalize(-push + dvec3(0, 0, 1e-6))),
                        glm::vec3(float(wide), float(wide), float(length)), burn});
+    }
+    return out;
+}
+
+std::vector<VesselMark> Vessel::marks(double between) const {
+    const Definition& d = *m_->def;
+    const State& st = m_->sys->state();
+    const Snapshot& sn = m_->sys->snapshot();
+    const ShipFrame fr = frame_between(between);
+    const Box hull = m_->comp.lod[0].bounds;
+    std::vector<VesselMark> out;
+    for (const RegionView& r : damage_view(*m_->sys)) {
+        const auto it = std::find_if(d.regions.begin(), d.regions.end(), [&](const DamageRegion& g) { return g.id == r.id; });
+        if (it == d.regions.end()) continue;
+        const Box& b = it->box;
+        // The face of the region that lies on the hull: the one facing away from its room (or, with no room, the one
+        // nearest the ship's outer bounds), pushed out to the outside of the structure there.
+        int axis = 0, side = 1;
+        if (it->compartment >= 0) {
+            // The side where the region reaches furthest out of its room's volume.
+            const Box& vol = d.compartments[size_t(it->compartment)].volumes[0];
+            double most = -1e30;
+            for (int a = 0; a < 3; ++a)
+                for (int sd : {-1, 1}) {
+                    const double out = sd > 0 ? b.max[a] - vol.max[a] : vol.min[a] - b.min[a];
+                    if (out > most) most = out, axis = a, side = sd;
+                }
+        } else {
+            double best = 1e30;
+            for (int a = 0; a < 3; ++a)
+                for (int sd : {-1, 1}) {
+                    const double gap = sd > 0 ? hull.max[a] - b.max[a] : b.min[a] - hull.min[a];
+                    if (gap < best) best = gap, axis = a, side = sd;
+                }
+        }
+        dvec3 n(0);
+        n[axis] = side;
+        dvec3 at = b.mid();
+        at[axis] = side > 0 ? b.max[axis] : b.min[axis];
+        const double inner = at[axis];
+        // The room's own wall on that side, where the marks show from inside (a little into the room).
+        double wall = inner;
+        if (it->compartment >= 0) {
+            const Box& vol = d.compartments[size_t(it->compartment)].volumes[0];
+            wall = side > 0 ? vol.max[axis] : vol.min[axis];
+        }
+        for (const StructureMass& sm : d.structure) {   // the outer skin over the region's middle
+            bool over = true;
+            for (int a = 0; a < 3; ++a) over &= a == axis || (b.mid()[a] >= sm.box.min[a] && b.mid()[a] <= sm.box.max[a]);
+            if (!over) continue;
+            const double skin = side > 0 ? sm.box.max[axis] : sm.box.min[axis];
+            if ((skin - at[axis]) * side > 0 && std::abs(skin - inner) < 3) at[axis] = skin;
+        }
+        const dvec3 size = b.size();
+        const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+        const dquat face = dquat(dvec3(0, 0, 1), n);
+        const dquat rot = fr.rot * face;
+        const double structure = r.integrity.size() > 1 ? r.integrity[1] : 1;
+        auto put = [&](VesselMark::Kind k, double half_w, double half_h, double depth, double off, double strength) {
+            out.push_back({k, fr.to_world(at + n * off), rot, glm::vec3(float(half_w), float(half_h), float(depth)), strength});
+        };
+        const double across = 0.5 * std::min(size[u], size[v]);
+        if (r.scorch > 0.05) put(VesselMark::Scorch, std::min(across, 0.5 * size[u]), std::min(across, 0.5 * size[v]) , 0.004, 0.012, r.scorch);
+        if (r.hole) {
+            const double half = std::clamp(0.5 * std::sqrt(r.hole_m2), 0.05, across);
+            put(VesselMark::Hole, half, half, 0.02, 0.02, 1);
+            put(VesselMark::Hole, half, half, 0.02, (wall - at[axis]) * side - 0.04, 1);   // and from inside
+            const int room = it->compartment;
+            if (room >= 0 && size_t(room) < sn.rooms.size() && sn.rooms[size_t(room)].pressure_pa > 500) {
+                const double p = std::min(1.0, sn.rooms[size_t(room)].pressure_pa / 101325);
+                out.push_back({VesselMark::Vent, fr.to_world(at + n * (0.6 + 1.6 * p)), rot, glm::vec3(float(half), float(half), float(0.6 + 1.6 * p)), p});
+            }
+        } else if (structure < 0.999 && structure > 0) {
+            const double half = std::min(across, 0.6);
+            put(VesselMark::Patch, half, half, 0.01, 0.015, 1);
+            put(VesselMark::Patch, half, half, 0.01, (wall - at[axis]) * side - 0.035, 1);
+        }
+    }
+    for (size_t i = 0; i < d.components.size() && i < sn.parts.size(); ++i) {
+        const auto c = st.components.find(d.components[i].id);
+        if (c == st.components.end() || c->second.condition > 0) continue;
+        const auto& t = d.type_of(d.components[i]);
+        out.push_back({VesselMark::Fault, fr.to_world(d.components[i].at + dvec3(0, t.size.y + 0.08, 0)), fr.rot, glm::vec3(0.06f), 1});
     }
     return out;
 }

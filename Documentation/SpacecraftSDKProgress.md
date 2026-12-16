@@ -20,11 +20,13 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S8 damage and repairs | done | 3b5749f | damage_test 38 checks; CTest 35/35 |
 | S9 compiler and runtime | library done | bd249e2, 287066e | compile_test 45, craft_jolt_test 11; CTest 38/38; game wiring awaits decision |
 | S10 agent tools and acceptance | part 1 done | 7df5cbc, see git log | create/search/render/benchmark, Blender hook, 40 m and 400 m fixtures; CTest 44/44 fresh clone; GPU parity and validated legacy shots pass |
+| S6b/S9/S10 in the game | done, awaiting review | d6f49a4 and the next commit | vessel_test, CTest 45/45; `yd --validate --craft-bench`: 4 ships + capital at 64 sets, 0 validation messages, all required pieces drawn within 433 ms; evidence in Documentation/evidence/spacecraft-sdk-bench |
 
-Next task: review, then the creator's S9 decision (SDK ships in the game). After it: spawn beside the legacy craft,
-  CraftBody room for the person, sleep = Systems::advance, route instruments, then SDK-ship captures and frame timings.
-* Open S10 items: built assets for the fixtures (texture-set pressure), merged sector stand-ins via `yd-asset assemble`,
-  capital step cost (357 us) and 1 h advance (3.1 s) if many capital ships run near the player.
+Next task: review of the game integration (SpacecraftSDK.md, last section). Not merged.
+* Open: docking; own hull through cockpit windows; production art (the dressing is benchmark geometry);
+  more than one SDK ship at once; capital step cost if many capital ships run near the player.
+* Regenerate the benchmark geometry with `cmake --build build --target craft_assets` (in ALL), and the
+  evidence with `./build/yd --validate --craft-bench build/craft-bench [--craft-only SHIP]`.
 Keep fixtures compact: `python3 -B tools/craft_format.py FILE` (CTest craft_format checks).
 Hull rings after hull edits:
 `python3 -B asset/yd-asset hull asset/recipes/ships/test_tug_hull.json --rings craft/ships/test_tug.hull.json --every 0.25`.

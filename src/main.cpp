@@ -1,5 +1,6 @@
 #include "rivers.h"
 #include "figure.h"
+#include "craft_play.h"
 #include "menu.h"
 #include "renderer.h"
 #include "residents.h"
@@ -30,6 +31,8 @@ struct Options {
     std::string assets = YD_ASSETS;     // where the benchmark assets are (cmake --build build --target assets)
     std::string asset_bench;            // folder for the asset benchmark's pictures and numbers
     std::string asset_stream;           // folder for the streaming and lifecycle benchmark (many distinct assets)
+    std::string craft_bench;            // folder for the SDK benchmark ships in the engine (pictures, craft_bench.jsonl)
+    std::string craft_only;             // --craft-only: runs whose name starts so (e.g. bench_capital_400)
     std::string asset_assembly, assembly_out;   // an assembly manifest (.yds) and where its pictures go
     std::string asset_diverse;          // folder for distinct assets against instances of one, shadows from meshes or boxes
     VkExtent2D size{1600, 900};
@@ -89,6 +92,13 @@ static Gun hold_gun(const Person& me, double kick, double out) {
 // Where the hands belong: on the ship's sticks, round the gun's grip, at the sides of what is carried.
 static std::array<Hand, 2> hands_for(const Sim& sim, const Person& me, const Gun* gun) {
     std::array<Hand, 2> h;   // left, right
+    if (me.seated && sim.in_craft()) {   // an SDK ship's seat: hands forward on the controls of the benchmark helm
+        for (int i = 0; i < 2; ++i) {
+            const double side = i ? 1 : -1;
+            h[size_t(i)] = {true, me.eyes + me.rot * dvec3(side * 0.24, -0.52, -0.42), me.rot * dvec3(-side * 0.1, -0.15, -1), me.rot * dvec3(side, 0.25, 0)};
+        }
+        return h;
+    }
     if (me.seated) {
         const ShipState s = sim.ship();
         for (int i = 0; i < 2; ++i) {
@@ -1334,6 +1344,475 @@ static void asset_diverse(const Options& o, const World& world) {
     fclose(out);
 }
 
+// ---- the SDK benchmark ships in the engine (Documentation/SpacecraftSDK.md, S10): each of the four test vessels placed
+// through the game's own path (Sim, Vessel, CraftPlay, the asset stream), flown, boarded, walked, worked on, hit and
+// repaired, and pictured from outside and from the person's eyes. Each scene runs until everything required is drawn,
+// then is pictured; frame, CPU, card, memory, draws and streaming go to craft_bench.jsonl. Benchmark geometry, not art.
+static void craft_bench(const Options& o, const World& world) {
+    std::filesystem::create_directories(o.craft_bench);
+    FILE* out = fopen((o.craft_bench + "/craft_bench.jsonl").c_str(), "w");
+    if (!out) throw std::runtime_error("cannot write in " + o.craft_bench);
+    const auto spots = places(world);
+    struct Run { int which; uint32_t sets; const char* tag; };
+    std::vector<Run> runs;
+    for (int i = 0; i < 4; ++i) runs.push_back({i, 256, ""});
+    runs.push_back({3, 64, "_cap64"});   // the capital with a quarter of the texture-set slots: descriptor pressure
+    for (const Run& run : runs) {
+        const std::string ship = CraftPlay::BENCH[run.which], dressing = o.assets + "/craft/" + ship;
+        if (!o.craft_only.empty() && (ship + run.tag).rfind(o.craft_only, 0) != 0) continue;
+        if (!std::filesystem::exists(dressing + "/dressing.json")) throw std::runtime_error("craft bench: no " + dressing + " (cmake --build build --target craft_assets)");
+        uint64_t disk = 0;
+        size_t files = 0;
+        for (const auto& e : std::filesystem::recursive_directory_iterator(dressing))
+            if (e.path().extension() == ".yda") {   // from the disk, as far as its own cache lets
+                disk += e.file_size(), ++files;
+                const int fd = open(e.path().c_str(), O_RDONLY);
+                if (fd >= 0) posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED), close(fd);
+            }
+        Gpu gpu(nullptr, o.size, false, o.validate);
+        Renderer r(gpu, world);
+        r.hurry();
+        Assets& as = r.assets();
+        if (run.sets < 256 && !as.limit_sets(run.sets)) throw std::runtime_error("craft bench: sets in use before the run");
+        const int complaints = Gpu::complaints;
+        const auto [base_used, offered] = gpu.budget();
+        const std::string name = ship + run.tag;
+        printf("%s: %zu benchmark assets, %.1f MiB on disk, %u texture-set slots\n", name.c_str(), files, disk / 1048576.0, run.sets);
+
+        Sim sim(world);
+        CraftPlay cp;
+        cp.ships = std::string(YD_CRAFT) + "/ships", cp.dressings = o.assets + "/craft";
+        const bool vacuum = run.which == 1 || run.which == 3, capital = run.which == 3;
+        Camera stand = spots[run.which == 1 ? 5 : 7].cam;   // the tug on the moon, the rest near the planet's transit district
+        if (run.which != 1) {
+            // Open ground without trees (grass, savanna, sand, stone), searched outwards, so the pictures show the ship.
+            const Body& p = world.bodies[0];
+            const dvec3 home = glm::normalize(stand.pos - p.pos), east = glm::normalize(glm::cross(dvec3(0, 1, 0), home)), north = glm::cross(home, east);
+            auto open = [&](const dvec3& dir) {
+                const Biomes b = p.biomes(dir);
+                auto clear = [](Biome k) { return k == Biome::Grassland || k == Biome::Savanna || k == Biome::Sand || k == Biome::Stony; };
+                return clear(b.a) && (b.blend < 0.05 || clear(b.b)) && p.height(dir) > 20;
+            };
+            bool found = false;
+            for (int ring = 0; ring < 60 && !found; ++ring)
+                for (int k = 0; k < 8 * std::max(ring, 1) && !found; ++k) {
+                    const double a = 6.2831853 * k / (8 * std::max(ring, 1)), r = ring * 2000.0 / p.radius;
+                    const dvec3 dir = glm::normalize(home + (east * std::cos(a) + north * std::sin(a)) * r);
+                    if (!open(dir)) continue;
+                    stand = camera_at(p, level(p, dir, 300), 1.7, north, 0.05);
+                    found = true;
+                    printf("  open ground %.0f km from the transit district (%s)\n", ring * 2.0, biome_name(p.biomes(dir).a));
+                }
+        }
+        const Body& ground = world.nearest(stand.pos);
+        const dvec3 up0 = glm::normalize(stand.pos - ground.pos);
+        if (!capital) {
+            sim.enter(stand.pos - up0 * Sim::EYES, stand.forward());
+            for (int i = 0; i < 60; ++i) sim.step();
+        }
+        if (!cp.spawn(sim, world, run.which, capital, stand, 0)) throw std::runtime_error("craft bench: " + cp.said);
+        Vessel* v = sim.craft();
+        for (int i = 0; i < 240; ++i) sim.step();   // two seconds: the systems see the air outside
+        const craft::Definition& d = v->def();
+        const craft::Box bounds = v->compiled().lod[0].bounds;
+        const double length = bounds.size().z;
+        auto find = [&](auto& list, const std::string& id) {
+            for (size_t i = 0; i < list.size(); ++i)
+                if (list[i].id == id) return int(i);
+            return -1;
+        };
+        int helm = -1;
+        for (size_t i = 0; i < d.components.size() && helm < 0; ++i)
+            if (d.type_of(d.components[i]).family == "seat" && d.components[i].cap(d.type_of(d.components[i]), "helm") > 0) helm = int(i);
+
+        // Per frame and per scene.
+        std::unordered_map<uint32_t, std::pair<bool, double>> was_ready;   // ready, and since when it was asked for (ms)
+        std::vector<double> all_frame, all_cpu, all_gpu, latency;
+        uint64_t peak_resident = 0, peak_device = 0;
+        size_t peak_sets = 0, peak_draws = 0, peak_unready = 0;
+        auto prev = Clock::now();
+        double simt = 0;   // seconds the simulation has run in this run
+        size_t instant = 0;
+        auto draw = [&](const Camera& view, double sim_dt, std::vector<double>& fr, std::vector<double>& cpu, std::vector<double>& card, std::array<std::vector<double>, Gpu::PASSES>& pass) {
+            if (sim_dt > 0) sim.advance(sim_dt), simt += sim_dt;
+            const double c0 = thread_ms();
+            Scene s{view, sim.things()};
+            cp.marks(sim, s.things);
+            s.flames = sim.flames();
+            cp.flames(sim, s.flames);
+            s.ship = sim.ship();
+            cp.props(as, sim, view, gpu.size, s.props);
+            r.draw(s, [](VkCommandBuffer) {});
+            const auto now = Clock::now();
+            cpu.push_back(thread_ms() - c0);
+            fr.push_back(std::chrono::duration<double, std::milli>(now - prev).count());
+            const double frame_ms_last = fr.back();
+            prev = now;
+            card.push_back(gpu.gpu_ms);
+            for (int j = 0; j < Gpu::PASSES; ++j) pass[size_t(j)].push_back(gpu.pass_ms[j]);
+            // Streaming latency as the game sees it: from the frame a piece is first asked for (or asked again after it
+            // was let go) to the frame it can be drawn, the header read included.
+            const double now_ms = std::chrono::duration<double, std::milli>(now.time_since_epoch()).count();
+            for (const auto& [file, id] : cp.assets_used()) {
+                const bool ready = as.ready(id);
+                auto [it, fresh] = was_ready.emplace(id, std::pair<bool, double>{false, now_ms - frame_ms_last});
+                if (ready && !it->second.first) {
+                    const double ms = now_ms - it->second.second;
+                    if (fresh) ++instant;   // drawable in the frame it was asked for
+                    else latency.push_back(ms);
+                }
+                if (!ready && it->second.first) it->second.second = now_ms;
+                it->second.first = ready;
+            }
+            const auto& a = as.stats;
+            peak_resident = std::max(peak_resident, a.resident + a.retiring), peak_sets = std::max(peak_sets, a.sets);
+            peak_draws = std::max(peak_draws, a.draws), peak_unready = std::max(peak_unready, cp.frame.unready);
+            peak_device = std::max(peak_device, gpu.budget().first);
+        };
+        auto json_readings = [&]() {
+            const Vessel::Readings rd = v->readings(world);
+            char t[900];
+            snprintf(t, sizeof t,
+                     R"({"speed":%.2f,"vertical":%.2f,"clearance":%.2f,"airspeed":%.2f,"aoa":%.2f,"q_pa":%.1f,"mass_kg":%.0f,"thrust_n":%.0f,"propellant_kg":%.1f,"generated_w":%.0f,"demand_w":%.0f,"battery_w":%.0f,"felt_g":%.3f,"body":"%s","gravity_gen":%s,"envelope":"%s","alerts":%zu,"route":"%s","landed":%s,"parked":%s})",
+                     rd.speed, rd.vertical, std::min(rd.clearance, 1e7), rd.airspeed, rd.aoa, rd.q, rd.mass, rd.thrust_n, rd.propellant_kg, rd.generated_w, rd.demand_w, rd.battery_w,
+                     rd.felt_g, rd.body.c_str(), rd.gravity ? "true" : "false", rd.envelope.c_str(), rd.alerts.size(),
+                     rd.route ? (rd.route->kind + " " + rd.route->phase).c_str() : "", v->landed() ? "true" : "false", v->parked() ? "true" : "false");
+            return std::string(t);
+        };
+        // A scene: frames until everything required is drawn (or `frames` while the sim runs), then a picture.
+        auto scene = [&](const std::string& label, auto&& view_of, int frames, double sim_dt, const std::string& note = "") {
+            std::vector<double> fr, cpu, card;
+            std::array<std::vector<double>, Gpu::PASSES> pass;
+            int settled = 0, n = 0;
+            const size_t lat0 = latency.size();
+            const auto t0 = Clock::now();
+            prev = t0;   // frame times count frames only, not the simulation run between scenes
+            double ready_ms = -1;
+            while (n < 2400) {
+                if (sim_dt > 0) sim.advance(sim_dt), simt += sim_dt;   // first, so the view is of this step (130 m a frame in orbit)
+                draw(view_of(), 0, fr, cpu, card, pass);
+                ++n;
+                const auto& a = as.stats;
+                const bool done = cp.frame.unready == 0 && !a.reading && !a.waiting && !a.fading && !r.stats.missing;
+                if (done && ready_ms < 0) ready_ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+                settled = done ? settled + 1 : 0;
+                if (n >= frames && settled >= 12) break;
+            }
+            if (ready_ms < 0)
+                for (const auto& w : cp.frame.waiting) fprintf(stderr, "    still waiting: %s\n", w.c_str());
+            all_frame.insert(all_frame.end(), fr.begin(), fr.end()), all_cpu.insert(all_cpu.end(), cpu.begin(), cpu.end()), all_gpu.insert(all_gpu.end(), card.begin(), card.end());
+            std::vector<uint8_t> rgba;
+            gpu.read_back(rgba);
+            const std::string png = name + "_" + label + ".png";
+            save_png(o.craft_bench + "/" + png, gpu.size, rgba);
+            const auto& a = as.stats;
+            const auto [used, total] = gpu.budget();
+            std::vector<double> lat(latency.begin() + long(lat0), latency.end());
+            const craft::ShipFrame f = v->frame();
+            fprintf(out,
+                    R"({"ship":"%s","run":"%s","scene":"%s","png":"%s","note":"%s","frames":%d,"ready_ms":%.1f,"frame_ms":[%.2f,%.2f,%.2f,%.2f],"cpu_ms":[%.3f,%.3f,%.3f],"gpu_ms":[%.3f,%.3f,%.3f],"pass_ms_p50":[%.3f,%.3f,%.3f,%.3f,%.3f],"draws":%zu,"calls":%zu,"triangles":%zu,"visible":%zu,"props":%zu,"shadow_draws":%zu,"pieces":%zu,"required":%zu,"unready":%zu,"rooms":%zu,"sets":%zu,"texture_sets":%zu,"resident_mib":%.2f,"retiring_mib":%.2f,"images_mib":%.2f,"device_mib":%.1f,"device_delta_mib":%.1f,"latency_ms":[%.1f,%.1f,%.1f],"woken":%zu,"step_ms":%.3f,"eye_room":"%s","altitude_m":%.1f,"readings":%s,"validation_messages":%d})"
+                    "\n",
+                    ship.c_str(), name.c_str(), label.c_str(), png.c_str(), note.c_str(), n, ready_ms, percentile(fr, 50), percentile(fr, 95), percentile(fr, 99), percentile(fr, 100),
+                    percentile(cpu, 50), percentile(cpu, 95), percentile(cpu, 99), percentile(card, 50), percentile(card, 95), percentile(card, 99), percentile(pass[0], 50),
+                    percentile(pass[1], 50), percentile(pass[2], 50), percentile(pass[3], 50), percentile(pass[4], 50), a.draws, a.calls, a.triangles, a.visible, a.props, a.shadow_draws,
+                    cp.frame.pieces, cp.frame.required, cp.frame.unready, cp.frame.rooms, a.sets, a.texture_sets, a.resident / 1048576.0, a.retiring / 1048576.0, a.images / 1048576.0,
+                    used / 1048576.0, (double(used) - double(base_used)) / 1048576.0, percentile(lat, 50), percentile(lat, 95), percentile(lat, 100), lat.size(), v->step_ms,
+                    v->drawn.eye_room.c_str(), world.nearest(f.pos).altitude(f.pos), json_readings().c_str(), Gpu::complaints - complaints);
+            fflush(out);
+            printf("  %-22s %4d frames, ready %6.0f ms; frame %5.2f / %5.2f ms (p50/p99), CPU %.2f, card %.2f ms; %4zu draws, %4zu pieces, %3zu sets, %6.1f MiB; %s\n", label.c_str(), n,
+                   ready_ms, percentile(fr, 50), percentile(fr, 99), percentile(cpu, 50), percentile(card, 50), a.draws, cp.frame.pieces, a.sets, (a.resident + a.retiring) / 1048576.0,
+                   note.c_str());
+        };
+        // Views: from outside (azimuth from the nose, elevation, distance, at a ship-local point), and the person's eyes.
+        auto outside = [&](double az, double el, double dist, dvec3 aim = dvec3(1e9)) {
+            return [=, &world, &sim]() {
+                const craft::ShipFrame f = v->frame_between(sim.blend());
+                const dvec3 at = aim.x > 1e8 ? bounds.mid() : aim;
+                const dvec3 dir(std::sin(az) * std::cos(el), std::sin(el), -std::cos(az) * std::cos(el));
+                Camera c;
+                c.pos = f.to_world(at + dir * dist);
+                const Body& b = world.nearest(c.pos);
+                if (const double h = b.altitude(c.pos); h < 1.5) c.pos += glm::normalize(c.pos - b.pos) * (1.5 - h);
+                const dvec3 up = world.air(c.pos) > 1e-4 || b.altitude(c.pos) < 5e3 ? glm::normalize(c.pos - b.pos) : f.dir_to_world(dvec3(0, 1, 0));
+                c.look_along(f.to_world(at) - c.pos, up);
+                c.vel = f.vel;
+                return c;
+            };
+        };
+        auto eyes = [&]() {
+            const Person me = sim.person();
+            Camera c;
+            c.pos = me.eyes, c.rot = me.rot, c.vel = me.vel;
+            return c;
+        };
+        auto looking = [&](dvec3 from, dvec3 at) {   // ship-local
+            return [=, &sim]() {
+                const craft::ShipFrame f = v->frame_between(sim.blend());
+                Camera c;
+                c.pos = f.to_world(from);
+                c.look_along(f.dir_to_world(at - from), f.dir_to_world(dvec3(0, 1, 0)));
+                c.vel = f.vel;
+                return c;
+            };
+        };
+        auto pass_time = [&](double seconds) {   // the sim goes on without pictures
+            for (double t = 0; t < seconds; t += 0.25) sim.advance(0.25), simt += 0.25;
+        };
+
+        // 1. Outside, standing (or in orbit for the capital), hierarchical LOD from far to near.
+        if (capital) {
+            for (double far : {6000.0, 2000.0, 700.0, 250.0}) scene("exterior_" + std::to_string(int(far)) + "m", outside(0.7, 0.25, far), 6, 0, "in orbit, vacuum");
+        } else {
+            scene("exterior", outside(0.75, 0.18, std::max(14.0, length * 1.1)), 6, 0, vacuum ? "on the moon, vacuum" : "on the planet, in air");
+            scene("exterior_far", outside(2.3, 0.12, std::max(60.0, length * 6)), 6, 0, "LOD at distance");
+        }
+        char note[300];
+        // 2. Boarding through an exterior opening: opened by hand, airlocks equalising, then in.
+        int door = -1;
+        for (const char* id : vacuum ? std::initializer_list<const char*>{"lock_outer", "lock_fore_outer"} : std::initializer_list<const char*>{"ramp", "lock_outer", "canopy"})
+            if (door < 0) door = find(d.openings, id);
+        if (door < 0) throw std::runtime_error("craft bench: no exterior opening on " + ship);
+        const dvec3 out_at = v->outside_of(door), in_at = v->inside_of(door);
+        dvec3 away = out_at - in_at;
+        away.y = 0;
+        away = glm::length(away) > 1e-3 ? glm::normalize(away) : dvec3(0, 0, 1);
+        const double back = capital ? 18 : 5;
+        if (!capital) {
+            const craft::ShipFrame f = v->frame();
+            sim.enter(f.to_world(out_at + away * 1.5), f.dir_to_world(-away));
+            for (int i = 0; i < 30; ++i) sim.step();
+        }
+        auto open_of = [&](int k) {
+            const auto it = v->systems().state().openings.find(d.openings[size_t(k)].id);
+            return it == v->systems().state().openings.end() ? 0.0 : it->second.pos;
+        };
+        auto wait_open = [&](int k) {   // the sim goes on until the door stands open (airlocks cycle first)
+            double t = 0;
+            for (; open_of(k) < 0.95 && t < 90; t += 1 / 60.0) sim.advance(1 / 60.0), simt += 1 / 60.0;
+            return t;
+        };
+        std::string said = v->use({Vessel::Use::Opening, door, ""});
+        if (said.find("use again") != std::string::npos) said += "; " + v->use({Vessel::Use::Opening, door, ""});   // E twice
+        snprintf(note, sizeof note, " (open after %.1f s)", wait_open(door));
+        scene("boarding", looking(out_at + away * back + dvec3(0, capital ? 4 : 1.2, 0), in_at), 60, 1 / 60.0, "E at " + d.openings[size_t(door)].id + ": " + said + note);
+        if (capital) sim.enter(v->frame().to_world(out_at), v->frame().dir_to_world(-away), v->frame().vel);   // in a suit beside the lock
+        sim.board_craft(door);
+        // Through the airlock: the outer door shuts behind, the lock fills, the inner door opens and one steps through.
+        const int lock_room = d.compartments[size_t(d.openings[size_t(door)].between[0] == craft::EXTERIOR ? d.openings[size_t(door)].between[1] : d.openings[size_t(door)].between[0])].kind == "airlock"
+                                  ? (d.openings[size_t(door)].between[0] == craft::EXTERIOR ? d.openings[size_t(door)].between[1] : d.openings[size_t(door)].between[0]) : -1;
+        if (lock_room >= 0)
+            for (size_t k = 0; k < d.openings.size(); ++k) {
+                const auto& in = d.openings[k];
+                if (int(k) == door || (in.between[0] != lock_room && in.between[1] != lock_room)) continue;
+                said = v->use({Vessel::Use::Opening, int(k), ""});
+                const double t = wait_open(int(k));
+                const int room = in.between[0] == lock_room ? in.between[1] : in.between[0];
+                const craft::Box& vol = d.compartments[size_t(room)].volumes[0];
+                dvec3 into = vol.mid() - in.at;
+                into.y = 0;
+                into = glm::length(into) > 1e-3 ? glm::normalize(into) : dvec3(0, 0, -1);
+                dvec3 feet = glm::clamp(in.at + into * 0.9, vol.min + dvec3(0.35), vol.max - dvec3(0.35));
+                feet.y = vol.min.y;
+                sim.stand_in_craft(feet, into);
+                snprintf(note, sizeof note, "%s; through after %.1f s", said.c_str(), t);
+                scene("airlock", eyes, 6, 1 / 60.0, note);
+                break;
+            }
+        // 3. Walking the deck: forward for two seconds, in the ship's own gravity or the planet's.
+        const dvec3 start = v->frame().to_local(sim.person_now().feet);
+        std::vector<double> fr, cpu, card;
+        std::array<std::vector<double>, Gpu::PASSES> pass;
+        prev = Clock::now();
+        for (int i = 0; i < 120; ++i) sim.want(Walk{{0, 1}}), sim.advance(1 / 60.0), simt += 1 / 60.0, draw(eyes(), 0, fr, cpu, card, pass);
+        const dvec3 walked = v->frame().to_local(sim.person_now().feet) - start;
+        snprintf(note, sizeof note, "walked %.2f m on the deck in 2 s", glm::length(dvec3(walked.x, 0, walked.z)));
+        sim.want(Walk{});
+        {   // and turned to look down the length of the room they are in
+            const dvec3 feet = v->frame().to_local(sim.person_now().feet);
+            const int room = craft::room_at(d, feet + dvec3(0, 0.5, 0), 0.3);
+            if (room >= 0) {
+                craft::Box vol = d.compartments[size_t(room)].volumes[0];
+                for (const auto& b : d.compartments[size_t(room)].volumes)
+                    if (b.contains(feet + dvec3(0, 0.5, 0))) vol = b;
+                dvec3 far = vol.size().x > vol.size().z ? dvec3(feet.x < vol.mid().x ? vol.max.x : vol.min.x, feet.y, vol.mid().z)
+                                                        : dvec3(vol.mid().x, feet.y, feet.z < vol.mid().z ? vol.max.z : vol.min.z);
+                if (glm::length(far - feet) > 0.5) sim.stand_in_craft(feet, glm::normalize(far - feet));
+            }
+        }
+        {   // pictured from their eyes, held still while the stream settles
+            const Camera at = eyes();
+            scene("interior", [at]() { return at; }, 6, 0, note);
+        }
+        // Sleep: in a bed, while the ship stands parked (planet or moon) or is underway on a route.
+        for (size_t i = 0; i < d.components.size(); ++i)
+            if (d.type_of(d.components[i]).family == "bed") {
+                sim.sit_craft(int(i));
+                std::string why;
+                const double t0 = v->systems().state().time_s;
+                const double slept = v->sleep(world, 8 * 3600, why);
+                snprintf(note, sizeof note, "%s (ship clock %.0f h on)", slept > 0 ? ("slept " + std::to_string(int(slept / 3600)) + " h").c_str() : ("refused: " + why).c_str(),
+                         (v->systems().state().time_s - t0) / 3600);
+                scene("sleep", eyes, 6, 1 / 60.0, note);
+                sim.stand_up();
+                break;
+            }
+        // 4. The helm.
+        if (helm >= 0) {
+            sim.sit_craft(helm);
+            scene("cockpit", eyes, 6, 1 / 60.0, "at the helm");
+        }
+        // 5. Maintenance, damage and repair, where the ship has a damage region (the 12 m aircraft has none).
+        if (!d.regions.empty()) {
+            const craft::DamageRegion& g = d.regions[0];
+            const craft::Compartment& room = d.compartments[size_t(g.compartment)];
+            craft::Box vol = room.volumes[0];
+            for (const auto& b : room.volumes)
+                if (glm::length(b.mid() - g.box.mid()) < glm::length(vol.mid() - g.box.mid())) vol = b;
+            dvec3 feet = glm::clamp(g.box.mid(), vol.min + dvec3(0.45), vol.max - dvec3(0.45));
+            const dvec3 toward_room = vol.mid() - g.box.mid();
+            feet += glm::normalize(dvec3(toward_room.x, 0, toward_room.z) + dvec3(1e-6)) * std::min(2.2, 0.4 * glm::length(vol.size()));
+            feet = glm::clamp(feet, vol.min + dvec3(0.45), vol.max - dvec3(0.45));
+            feet.y = vol.min.y;
+            sim.stand_up();
+            sim.stand_in_craft(feet, glm::normalize(g.box.mid() - feet));
+            pass_time(0.5);
+            const dvec3 eye = feet + dvec3(0, Sim::EYES, 0);
+            const dvec3 at = g.box.mid();
+            auto watch = looking(eye, at);
+            // A part in the region: switched off and on (E), as a person works on it.
+            std::string work;
+            if (!g.components.empty()) {
+                const craft::Component& k = d.components[size_t(g.components[0])];
+                const auto u = v->reach(eye, glm::normalize(k.at + dvec3(0, d.type_of(k).size.y * 0.5, 0) - eye));
+                work = u.kind == Vessel::Use::Part ? v->use(u) + "; " : "part out of reach; ";
+                if (u.kind == Vessel::Use::Part) work += v->use(u);
+            }
+            scene("maintenance", watch, 30, 1 / 60.0, work.empty() ? "in " + room.id : work);
+            const std::string hit = v->hit(at, capital ? 6e7 : 2.5e7);
+            pass_time(1.0);
+            scene("damage_inside", watch, 30, 1 / 60.0, hit);
+            scene("damage_outside", outside(g.box.mid().x < 0 ? -1.3 : 1.3, 0.15, std::max(9.0, std::min(length * 0.35, 60.0)), at), 30, 1 / 60.0, hit);
+            std::string fixed;
+            double worked = 0;
+            for (int i = 0; i < 6; ++i) {
+                const auto u = v->reach(eye, glm::normalize(at - eye));
+                if (u.kind != Vessel::Use::Region && u.kind != Vessel::Use::Part) break;
+                double w = 0;
+                const std::string what = v->repair(u, w);
+                if (w <= 0) break;
+                worked += v->pass(world, w);
+                fixed += (fixed.empty() ? "" : "; ") + what;
+            }
+            snprintf(note, sizeof note, " (%.0f min of work)", worked / 60);
+            scene("repair_inside", watch, 30, 1 / 60.0, fixed + note);
+            scene("repair_outside", outside(g.box.mid().x < 0 ? -1.3 : 1.3, 0.15, std::max(9.0, std::min(length * 0.35, 60.0)), at), 30, 1 / 60.0, fixed + note);
+            if (helm >= 0) sim.sit_craft(helm);
+        }
+        // 6. Flight: down the ground and away on wings, or a burn in orbit with the attitude wheels.
+        if (helm >= 0) v->piloted = true;
+        const double chase = std::max(16.0, glm::length(bounds.size()) * 0.95);
+        if (!vacuum) {
+            v->helm.throttle = 1;
+            double t = 0;
+            auto fly = [&]() {
+                const auto rd = v->readings(world);
+                v->helm.stick = {rd.airspeed > (run.which == 0 ? 55 : 70) && rd.clearance < 400 ? (run.which == 0 ? 0.35 : 0.9) : 0.0, 0, 0};
+                t += 1 / 60.0;
+            };
+            for (int i = 0; i < 60 * 70 && (i < 60 * 20 || v->readings(world).clearance < 60); ++i) fly(), sim.advance(1 / 60.0), simt += 1 / 60.0;
+            scene("flight", [&]() { fly(); return outside(0.45, 0.12, chase)(); }, 120, 1 / 60.0, "takeoff on the wings, throttle full");
+            scene("flight_cockpit", [&]() { fly(); return eyes(); }, 30, 1 / 60.0, "at the helm in climb");
+            // Landing: the last eight metres, sinking at 2.5 m/s, onto the gear's springs.
+            const craft::ShipFrame f = v->frame();
+            const Body& b = world.nearest(f.pos);
+            const dvec3 there = stand.pos - up0 * Sim::EYES + glm::cross(stand.forward(), up0) * (length + 30);
+            v->helm.throttle = 0, v->helm.stick = dvec3(0);
+            v->set_above(world, b.pos + glm::normalize(there - b.pos) * (b.radius + b.height(glm::normalize(there - b.pos))), stand.forward(), 8, 2.5);
+            sim.advance(1 / 60.0);
+            scene("landing", outside(1.2, 0.08, chase), 150, 1 / 60.0, "touchdown from 8 m at 2.5 m/s");
+        } else if (run.which == 1) {   // the tug: a landing on the moon first
+            const Body& b = world.nearest(v->frame().pos);
+            const dvec3 there = stand.pos - up0 * Sim::EYES + glm::cross(stand.forward(), up0) * 40.0;
+            v->set_above(world, b.pos + glm::normalize(there - b.pos) * (b.radius + b.height(glm::normalize(there - b.pos))), stand.forward(), 8, 1.5);
+            sim.advance(1 / 60.0);
+            scene("landing", outside(1.2, 0.1, chase), 180, 1 / 60.0, "moon touchdown from 8 m at 1.5 m/s");
+        }
+        if (vacuum || run.which == 2) {
+            if (!capital) {   // into orbit for the vacuum part
+                const craft::ShipFrame f = v->frame();
+                v->put_in_orbit(world, f.pos, f.dir_to_world(dvec3(0, 0, -1)), orbit_height(world.nearest(f.pos)));
+                sim.advance(1 / 60.0);
+            }
+            v->helm.throttle = 0.6, v->helm.stick = {0.4, 0, 0};
+            scene("burn", outside(0.5, 0.2, chase), 120, 1 / 60.0, "in orbit: main engine at 60%, wheels pitching");
+            v->helm.throttle = 0, v->helm.stick = dvec3(0);
+            const dvec3 target = [&] {
+                const Body& near = world.nearest(v->frame().pos);
+                const Body& other = &near == &world.bodies[0] ? world.bodies[1] : world.bodies[0];
+                return other.pos + glm::normalize(near.pos - other.pos) * (other.radius + other.high + (other.kind == Kind::Moon ? 30e3 : 150e3));
+            }();
+            const std::string refused = v->jump(target);
+            const double jt0 = simt;
+            scene("jump_spool", outside(0.3, 0.1, chase), 300, 1 / 60.0, refused.empty() ? "jump drive spooling" : "jump refused: " + refused);
+            std::string arrival;
+            double jumped = 0;
+            while (refused.empty() && arrival.empty() && jumped < 120) sim.advance(1 / 60.0), simt += 1 / 60.0, jumped += 1 / 60.0, arrival = v->take_arrival();
+            snprintf(note, sizeof note, "%s after %.1f s of real time, now over %s", arrival.c_str(), simt - jt0, world.nearest(v->frame().pos).name);
+            scene("jump_arrival", outside(2.6, 0.15, chase), 30, 1 / 60.0, note);
+            scene("jump_arrival_cockpit", eyes, 30, 1 / 60.0, note);
+        }
+        // 7. Walkthrough: the camera along the ship's length inside at eye height, then round the outside: streaming,
+        // portals and LOD in motion, frame-time tails.
+        {
+            std::vector<double> wfr, wcpu, wcard;
+            std::array<std::vector<double>, Gpu::PASSES> wpass;
+            const size_t lat0 = latency.size();
+            prev = Clock::now();
+            const int frames = capital ? 1800 : 600;
+            const double z0 = bounds.max.z - 1, z1 = bounds.min.z + 1;
+            std::vector<double> floors;   // eye height over the deck most rooms stand on
+            for (const auto& c : d.compartments)
+                if (c.walkable && !c.volumes.empty()) floors.push_back(c.volumes[0].min.y);
+            const double y = (floors.empty() ? bounds.mid().y : percentile(floors, 50)) + Sim::EYES;
+            for (int i = 0; i < frames; ++i) {
+                const double s = double(i) / (frames - 1);
+                draw(looking(dvec3(0, y, glm::mix(z0, z1, s)), dvec3(0, y, glm::mix(z0, z1, s) - 5))(), 0, wfr, wcpu, wcard, wpass);
+            }
+            for (int i = 0; i < frames; ++i) {
+                const double s = double(i) / (frames - 1);
+                draw(outside(6.283 * s, 0.2, glm::mix(length * 3, length * 0.6, s))(), 0, wfr, wcpu, wcard, wpass);
+            }
+            std::vector<double> lat(latency.begin() + long(lat0), latency.end());
+            const auto& a = as.stats;
+            fprintf(out,
+                    R"({"ship":"%s","run":"%s","scene":"walkthrough","frames":%zu,"frame_ms":[%.2f,%.2f,%.2f,%.2f],"cpu_ms":[%.3f,%.3f,%.3f,%.3f],"gpu_ms":[%.3f,%.3f,%.3f,%.3f],"latency_ms":[%.1f,%.1f,%.1f],"woken":%zu,"sets_taken":%zu,"sets_given":%zu,"evicted":%zu,"validation_messages":%d})"
+                    "\n",
+                    ship.c_str(), name.c_str(), wfr.size(), percentile(wfr, 50), percentile(wfr, 95), percentile(wfr, 99), percentile(wfr, 100), percentile(wcpu, 50), percentile(wcpu, 95),
+                    percentile(wcpu, 99), percentile(wcpu, 100), percentile(wcard, 50), percentile(wcard, 95), percentile(wcard, 99), percentile(wcard, 100), percentile(lat, 50),
+                    percentile(lat, 95), percentile(lat, 100), lat.size(), a.sets_taken, a.sets_given, a.evicted, Gpu::complaints - complaints);
+            printf("  %-22s %4zu frames; frame %5.2f / %5.2f / %5.2f ms (p50/p99/max), CPU %.2f / %.2f, card %.2f / %.2f; %zu sets taken, %zu given back\n", "walkthrough", wfr.size(),
+                   percentile(wfr, 50), percentile(wfr, 99), percentile(wfr, 100), percentile(wcpu, 50), percentile(wcpu, 99), percentile(wcard, 50), percentile(wcard, 99),
+                   a.sets_taken, a.sets_given);
+        }
+        const auto& a = as.stats;
+        const auto [used, total] = gpu.budget();
+        fprintf(out,
+                R"({"ship":"%s","run":"%s","summary":true,"instant_ready":%zu,"assets":%zu,"disk_mib":%.1f,"set_slots":%u,"frames":%zu,"frame_ms":[%.2f,%.2f,%.2f,%.2f],"cpu_ms":[%.3f,%.3f,%.3f],"gpu_ms":[%.3f,%.3f,%.3f],"latency_ms":[%.1f,%.1f,%.1f],"woken":%zu,"peak_resident_mib":%.1f,"peak_device_mib":%.1f,"device_mib_at_start":%.1f,"device_offered_mib":%.0f,"peak_sets":%zu,"texture_sets":%zu,"sets_taken":%zu,"sets_given":%zu,"peak_draws":%zu,"peak_unready_required":%zu,"evicted":%zu,"read_mib":%.1f,"gpu":"%s","size":[%u,%u],"validation_messages":%d})"
+                "\n",
+                ship.c_str(), name.c_str(), instant, files, disk / 1048576.0, run.sets, all_frame.size(), percentile(all_frame, 50), percentile(all_frame, 95), percentile(all_frame, 99),
+                percentile(all_frame, 100), percentile(all_cpu, 50), percentile(all_cpu, 95), percentile(all_cpu, 99), percentile(all_gpu, 50), percentile(all_gpu, 95),
+                percentile(all_gpu, 99), percentile(latency, 50), percentile(latency, 95), percentile(latency, 100), latency.size(), peak_resident / 1048576.0, peak_device / 1048576.0,
+                base_used / 1048576.0, offered / 1048576.0, peak_sets, a.texture_sets, a.sets_taken, a.sets_given, peak_draws, peak_unready, a.evicted, a.read / 1048576.0,
+                gpu.name.c_str(), gpu.size.width, gpu.size.height, Gpu::complaints - complaints);
+        fflush(out);
+        printf("  summary: peak %.1f MiB resident, device %.0f MiB (from %.0f), %zu sets at most, %zu draws at most, latency %.0f / %.0f ms (p50/p95); %d validation messages\n",
+               peak_resident / 1048576.0, peak_device / 1048576.0, base_used / 1048576.0, peak_sets, peak_draws, percentile(latency, 50), percentile(latency, 95),
+               Gpu::complaints - complaints);
+        (void)used, (void)total;
+    }
+    fclose(out);
+}
+
 static void asset_stream(const Options& o, const World& world) {
     std::filesystem::create_directories(o.asset_stream);
     FILE* out = fopen((o.asset_stream + "/stream.jsonl").c_str(), "w");
@@ -1695,6 +2174,9 @@ static void play(const Options& o, World& world) {
     Sim sim(world);
     Yard yard(r.assets(), o.assets);
     if (!yard.missing.empty()) fprintf(stderr, "asset yard: %s\n", yard.missing.c_str());
+    CraftPlay craft_play;                    // the SDK benchmark ships (info panel), beside the legacy craft
+    craft_play.ships = std::string(YD_CRAFT) + "/ships";
+    craft_play.dressings = o.assets + "/craft";
     glm::dvec2 stick{0}, round{0.35, 0.2};   // the pilot's stick; the view from outside
     bool outside = false;                    // sees ship or person from behind
     Figure figure;
@@ -1705,6 +2187,7 @@ static void play(const Options& o, World& world) {
     Residents residents(world, spots, folder ? folder : "");
     Menu menu(world, std::string(folder ? folder : "") + "places.txt");
     const std::string person_file = std::string(folder ? folder : "") + "person.txt";
+    craft_play.saves = folder ? std::string(folder) + "craft" : "";   // files of their own; no older save is touched
     Ecology ecology(world.bodies.front().radius);
     ecology.weather.emplace(world.bodies.front());
     const std::string regional = folder ? std::string(folder) + "ecology.txt" : "";
@@ -1809,7 +2292,7 @@ static void play(const Options& o, World& world) {
                 if (held) in.look += glm::dvec2(e.motion.xrel, e.motion.yrel) * 0.0018;
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
-                if (sim.present() && sim.person().seated) {
+                if (sim.present() && sim.person().seated && !sim.in_craft()) {
                     sim.computer().limit = std::clamp(sim.computer().limit * std::pow(1.2, e.wheel.y), 5.0, 8000.0);
                     break;
                 }
@@ -1818,6 +2301,13 @@ static void play(const Options& o, World& world) {
                 break;
             case SDL_EVENT_KEY_DOWN:
                 if (e.key.repeat) break;
+                if (sim.craft() && !ImGui::GetIO().WantTextInput) {
+                    double slept = 0;
+                    if (craft_play.key(sim, world, e.key.scancode, outside, time, slept)) {
+                        if (slept > 0) ecology.advance(uint64_t(slept * 1e6), 128);   // sleep and work: the world's clock goes on too
+                        break;
+                    }
+                }
                 if (e.key.scancode == SDL_SCANCODE_V && sim.present()) {
                     if (const auto* who = residents.facing(sim.person())) {
                         reply = who->role + "  /  " + residents.talk(*who);
@@ -1835,11 +2325,11 @@ static void play(const Options& o, World& world) {
                     hold(false);
                     break;
                 }
-                if (e.key.scancode == SDL_SCANCODE_J && sim.present() && sim.person().aboard) {
+                if (e.key.scancode == SDL_SCANCODE_J && sim.present() && sim.person().aboard && !sim.in_craft()) {
                     right_ship(sim, world);
                     break;
                 }
-                if (sim.present() && sim.person().seated) {
+                if (sim.present() && sim.person().seated && !sim.in_craft()) {
                     ship::Computer& pc = sim.computer();
                     bool taken = true;
                     switch (e.key.scancode) {
@@ -1929,9 +2419,20 @@ static void play(const Options& o, World& world) {
         in.move = {axis(SDL_SCANCODE_D, SDL_SCANCODE_A), axis(SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL), axis(SDL_SCANCODE_S, SDL_SCANCODE_W)};
         in.roll = axis(SDL_SCANCODE_E, SDL_SCANCODE_Q);
         in.fast = k[SDL_SCANCODE_LSHIFT];
-        const bool flying = sim.present() && sim.person().seated;
+        const bool craft_seated = sim.present() && sim.in_craft() && sim.person().seated, craft_helm = craft_play.at_helm(sim);
+        const bool flying = sim.present() && sim.person().seated && !sim.in_craft();
         circling = false;
-        if (flying) {
+        if (craft_seated) {
+            if (k[SDL_SCANCODE_LALT] || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_MMASK) || !craft_helm) {
+                if (outside) craft_play.round = {craft_play.round.x + in.look.x, glm::clamp(craft_play.round.y + in.look.y, -1.4, 1.4)};
+                else walk.look = in.look;
+                sim.want(walk);
+            } else {
+                stick += in.look * 1.1;
+                if (glm::length(stick) > 1) stick = glm::normalize(stick);
+            }
+            craft_play.helm(sim, k, stick, dt);
+        } else if (flying) {
             if (k[SDL_SCANCODE_LALT] || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_MMASK)) {
                 if (outside) round = {round.x + in.look.x, glm::clamp(round.y + in.look.y, -1.4, 1.4)};
                 else walk.look = in.look;
@@ -1985,6 +2486,7 @@ static void play(const Options& o, World& world) {
         if (sim.present()) {
             if (circling) view = around(sim, me, circle);
             else if (outside && !flying) view = behind(sim, me);
+            if (craft_seated && outside) view = craft_play.chase(sim, world);
             if (flying && outside) {
                 const ShipState h = sim.ship();
                 const glm::dquat q = h.rot * glm::angleAxis(-round.x, dvec3(0, 1, 0)) * glm::angleAxis(-round.y, dvec3(1, 0, 0));
@@ -2006,7 +2508,9 @@ static void play(const Options& o, World& world) {
             ImGui::Begin("info", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
             ImGui::Text("%s, %s above the ground", b.name, metres(b.altitude(cam.pos)).c_str());
             ImGui::Text("speed %s/s", metres(glm::length(cam.vel)).c_str());
-            ImGui::Text("gravity %.2f m/s2, %s", me.aboard ? ship::ROOM_GRAVITY : glm::length(world.gravity(cam.pos)), !sim.present() ? "flying" : me.aboard ? "aboard" : me.on_ground ? "on foot" : "falling");
+            const double felt = sim.in_craft() ? glm::length(sim.craft()->felt(sim.craft()->frame().to_local(me.feet + me.up * 0.9)))
+                              : me.aboard ? ship::ROOM_GRAVITY : glm::length(world.gravity(cam.pos));
+            ImGui::Text("gravity %.2f m/s2, %s", felt, !sim.present() ? "flying" : sim.in_craft() ? "aboard the SDK ship" : me.aboard ? "aboard" : me.on_ground ? "on foot" : "falling");
             ImGui::Text("%zu things, %zu moving, physics %.2f ms a step", sim.stats.things, sim.stats.awake, sim.stats.ms);
             ImGui::Text("%.0f frames/s, card %.1f ms", 1 / smooth, gpu.gpu_ms);
             ImGui::Text("%zu patches, %zu awaited, %zu kept", r.stats.patches, r.stats.missing, r.stats.resident);
@@ -2069,6 +2573,7 @@ static void play(const Options& o, World& world) {
                     save_ecology();
                 }
             }
+            craft_play.panel(sim, world, cam, time);
             ImGui::SliderFloat("exposure", &r.exposure, 0.1f, 10, "%.1f", ImGuiSliderFlags_Logarithmic);
             if (ImGui::CollapsingHeader("Camera color")) {
                 ImGui::SliderFloat("grade strength", &r.grade.strength, 0, 1, "%.2f");
@@ -2108,6 +2613,7 @@ static void play(const Options& o, World& world) {
         }
         if (menu.open) {           // nothing over the map
         } else if (flying) flight_display(world, sim, view, stick, outside);
+        else if (craft_helm) craft_play.display(world, sim, view, stick, outside);
         else if (sim.present()) {
             const Sim::Use u = sim.in_reach();
             const ShipState h = sim.ship();
@@ -2126,6 +2632,8 @@ static void play(const Options& o, World& world) {
             const char* use = u == Sim::Use::Seat ? "E  sit down" : u == Sim::Use::Door ? (h.door_wanted ? "E  shut the door" : "E  open the door")
                              : u == Sim::Use::Ramp ? (h.ramp_wanted ? "E  shut the ramp" : "E  open the ramp") : nullptr;
             const char* hint = words[0] && (thing_first || !use) ? words : use;
+            const std::string craft_hint = craft_play.hint(sim);
+            if (!hint && !craft_hint.empty()) hint = craft_hint.c_str();
             if (!hint)
                 if (auto* who = residents.facing(me)) {
                     snprintf(words, sizeof words, "V  Talk to %s", who->role.c_str());
@@ -2140,6 +2648,9 @@ static void play(const Options& o, World& world) {
             }
             if (hint) d->AddText({size.x / 2 - ImGui::CalcTextSize(hint).x / 2, size.y / 2 + 26}, IM_COL32(255, 255, 255, 230), hint);
         }
+        if (Vessel* v = sim.craft())
+            if (const std::string a = v->take_arrival(); !a.empty()) craft_play.said = a == "ARRIVED" ? "route complete: arrived" : "dropped out of the jump", craft_play.said_until = time + 6;
+        if (time < craft_play.said_until && craft_play.said != reply) reply = craft_play.said, reply_until = craft_play.said_until;
         if (!menu.open && (time < reply_until || residents.objective())) {
             const ImVec2 size = ImGui::GetIO().DisplaySize;
             ImGui::SetNextWindowPos({size.x * .5f, size.y - 35}, ImGuiCond_Always, {.5f, 1});
@@ -2194,12 +2705,17 @@ static void play(const Options& o, World& world) {
         visible.insert(visible.end(), aftermath.parts.begin(), aftermath.parts.end());
         std::vector<Prop> props;
         yard.show(r.assets(), visible, props);
-        Scene scene{view, std::move(visible), sim.present() && !me.seated ? &me : nullptr, sim.flames(), sim.ship(), extra, body, actors, site, {}, ecology.empty() ? nullptr : &ecology,
+        craft_play.props(r.assets(), sim, view, gpu.size, props);
+        craft_play.marks(sim, visible);
+        auto flames = sim.flames();
+        craft_play.flames(sim, flames);
+        Scene scene{view, std::move(visible), sim.present() && !me.seated ? &me : nullptr, std::move(flames), sim.ship(), extra, body, actors, site, {}, ecology.empty() ? nullptr : &ecology,
                     solar_trial ? apparent_star(world.bodies.front(),ecology.clock) : dvec3(0)};
         scene.props = std::move(props);
         if (!r.draw(scene, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
     save_ecology();
+    if (sim.craft()) craft_play.save(sim, time);
     if (figure.look != kept && !figure.look.save(person_file))
         fprintf(stderr, "Cannot save appearance to %s\n", person_file.c_str());
     vkDeviceWaitIdle(gpu.device);
@@ -2234,6 +2750,8 @@ int main(int argc, char** argv) {
         else if (a == "--assets" && next) o.assets = argv[++i];
         else if (a == "--asset-bench" && next) o.asset_bench = argv[++i];
         else if (a == "--asset-stream" && next) o.asset_stream = argv[++i];
+        else if (a == "--craft-bench" && next) o.craft_bench = argv[++i];
+        else if (a == "--craft-only" && next) o.craft_only = argv[++i];
         else if (a == "--asset-diverse" && next) o.asset_diverse = argv[++i];
         else if (a == "--asset-assembly" && i + 2 < argc) o.asset_assembly = argv[++i], o.assembly_out = argv[++i];
         else {
@@ -2245,6 +2763,7 @@ int main(int argc, char** argv) {
         World world;
         if (!o.asset_bench.empty()) asset_bench(o, world);
         else if (!o.asset_stream.empty()) asset_stream(o, world);
+        else if (!o.craft_bench.empty()) craft_bench(o, world);
         else if (!o.asset_assembly.empty()) asset_assembly(o, world);
         else if (!o.asset_diverse.empty()) asset_diverse(o, world);
         else if (!o.shots.empty()) shots(o, world);

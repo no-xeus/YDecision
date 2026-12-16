@@ -24,6 +24,29 @@ The wardrobe finish ran on build/base-body.mesh into a temporary file. Compariso
 
 See [Spacecraft.md](Spacecraft.md) for the ship audit, reference index, instrument changes and evidence by regression case. The creator confirms additional gameplay beyond the systems located on the engine branch.
 
+## Spacecraft SDK in the game, 2026-12-17 (feature/spacecraft-sdk)
+
+What was added:
+* `src/vessel.*`: one SDK ship on the game's fixed step, its Jolt interior, ground contact, interactions, saves.
+* `src/craft_play.*`: the selector, helm, instruments, keys and drawing.
+* `Sim::put_craft` and friends: the person in the ship's rooms. The exterior is a kinematic Jolt body.
+* `Prop::glow`: cabin lamps in `asset.frag`. `Assets::limit_sets` tests descriptor pressure.
+* `tools/craft_assets.py`: benchmark `.yda` geometry, target `craft_assets`, in ALL.
+* The `reaction_wheel` family. Damage regions in the 40 m and 400 m fixtures.
+* `yd --craft-bench`.
+
+Verified:
+* CPU: CTest 45/45, including the new vessel test.
+* GPU: `yd --validate --craft-bench` with 0 validation messages on RX 9070 XT/RADV.
+* Visual: captures were inspected. They found and fixed plating drawn at the ship's origin, sky-like mottling from yd-asset tint layers, windowless cockpits, a camera one orbital step out of the ship, and capital shells over the runtime's 200 m extent.
+
+Risks:
+* `sim` now links `craft_jolt`, a cyclic static dependency that the linker resolves.
+* With no SDK ship aboard, the person and legacy-craft paths are as before: the changes are `!in_craft()` guards and the room-space selection.
+* Ship pieces are added to `Assets` and never removed while the game runs (bounded by the four dressings).
+
+Evidence and numbers: SpacecraftSDK.md, last section.
+
 ## Character verification, 2026-12-15
 
 The fitted build passed all six CTest cases. With GPU access outside the sandbox, `build/yd --shots build/character-verification --size 800x800 --validate` completed 118 captures including 40 wardrobe views without reported validation errors. The RADV driver warned about conformance. This covers scripted rendering. Interactive editing and every combination of custom builds and clothes remain unverified. See [fit measurements](Clothing.md).
