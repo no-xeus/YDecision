@@ -16,7 +16,7 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S4 equipment and routing | done | 977a637 | 24 S4 cases; tug routes build as .yda; CTest 28/28 |
 | S5 ship systems | done | 08fc65d | systems_test 49 checks; ledgers balance; save/reload byte-identical; CTest 30/30 |
 | S6 flight and travel (craft library) | done | 2ddbceb | flight_test 37 checks; CTest 32/32; game wiring is S6b |
-| S7 articulation | done | see git log | joints_test 33 checks; CTest 34/34 |
+| S7 articulation | done | 5d35881 | joints_test 33 checks; CTest 34/34 |
 
 Next task: S8 — damage and repairs in src/craft (damage.*): impacts on `damage_regions` (layers armour→finish, State::damage
 integrity per layer), penetration creating breaches (Systems::breach) and failing covered components/connections (burst
