@@ -13,7 +13,7 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S1 schema and registry | done | cd59ed4 | craft_test all good; CTest 22/22 |
 | S2 layered hulls | done | a172c66 | test_hull 12 OK; craft hull fit; CTest 24/24; hull asset PASS 22/22 |
 | S3 spatial architecture | done | 07bfef8 | 14 S3 cases; CTest 25/25 |
-| S4 equipment and routing | done | see git log | 24 S4 cases; tug routes build as .yda; CTest 28/28 |
+| S4 equipment and routing | done | 977a637 | 24 S4 cases; tug routes build as .yda; CTest 28/28 |
 
 Next task: S5 — fixed-step CPU ship simulation in `src/craft/` (no Jolt, no Vulkan) over the S4 graphs: propellant
 tanks, reactor output and power priority, switches, heat and coolant loops with radiators, O2 recycle, compartment
