@@ -1,0 +1,167 @@
+#include "state.h"
+
+#include <algorithm>
+
+namespace craft {
+
+using json::Value;
+
+double State::fill(const Definition& d, int component) const {
+    if (component < 0 || size_t(component) >= d.components.size()) return 0;
+    auto i = components.find(d.components[size_t(component)].id);
+    return i == components.end() ? 0 : i->second.fill;
+}
+
+State fresh(const Definition& d, double fill) {
+    State s;
+    s.ship = d.id;
+    s.definition = d.digest;
+    s.instance = d.id + "_1";
+    for (const auto& c : d.components) {
+        State::Part p;
+        p.serial = c.id + "_1";
+        const ComponentType& t = d.type_of(c);
+        p.fill = t.family == "tank" ? fill : 0;
+        s.components[c.id] = p;
+    }
+    for (const auto& c : d.compartments) {
+        if (!c.pressurised) continue;
+        // 101.325 kPa, 293.15 K, dry air by mass 23.1 % O2, 75.5 % N2 (rest folded into N2). Ideal gas, M = 0.028965 kg/mol.
+        const double rho = 101325 * 0.028965 / (8.314462618 * 293.15), m = rho * c.volume();
+        s.compartments[c.id] = {m * 0.2314, m * (1 - 0.2314), m * 0.0006, 0, 293.15};
+    }
+    for (const auto& j : d.joints) s.joints[j.id] = j.rest;
+    for (const auto& r : d.regions) s.damage[r.id] = std::vector<double>(r.layers.size(), 1.0);
+    s.switches = {{"gravity", true}, {"oxygen_recycling", true}};
+    return s;
+}
+
+std::string save(const State& s) {
+    json::Writer w;
+    w.begin_object();
+    w.field("format", STATE_FORMAT).field("ship", s.ship).field("definition", s.definition).field("instance", s.instance).field("time_s", s.time_s);
+    w.key("components").begin_object();
+    for (const auto& [k, p] : s.components) {
+        w.key(k).begin_object().field("serial", p.serial).field("condition", p.condition).field("on", p.on).field("fill", p.fill).field("temp_k", p.temp_k);
+        w.end_object();
+    }
+    w.end_object();
+    w.key("switches").begin_object();
+    for (const auto& [k, v] : s.switches) w.field(k, v);
+    w.end_object();
+    w.key("compartments").begin_object();
+    for (const auto& [k, g] : s.compartments)
+        w.key(k).begin_object().field("o2_kg", g.o2_kg).field("n2_kg", g.n2_kg).field("co2_kg", g.co2_kg).field("water_kg", g.water_kg).field("temp_k", g.temp_k).end_object();
+    w.end_object();
+    w.key("joints").begin_object();
+    for (const auto& [k, v] : s.joints) w.field(k, v);
+    w.end_object();
+    w.key("damage").begin_object();
+    for (const auto& [k, v] : s.damage) {
+        w.key(k).begin_array();
+        for (double x : v) w.value(x);
+        w.end_array();
+    }
+    w.end_object();
+    w.key("cargo").begin_array();
+    for (const auto& c : s.cargo)
+        w.begin_object().field("id", c.id).key("at").begin_array().value(c.at.x).value(c.at.y).value(c.at.z).end_array().field("mass_kg", c.mass_kg).end_object();
+    w.end_array();
+    if (!s.unknown.members.empty()) { w.key("orphans"); w.raw(s.unknown); }
+    w.end_object();
+    return w.str();
+}
+
+std::optional<State> read_state(const Definition& d, const std::string& text, std::vector<Diagnostic>* out, const std::string& file) {
+    std::vector<Diagnostic> local;
+    std::vector<Diagnostic>& diag = out ? *out : local;
+    json::Error e;
+    auto v = json::parse(text, &e);
+    if (!v) { diag.push_back({"PARSE", "", e.message, file, e.line, e.col, true}); return std::nullopt; }
+    // Orphans from an earlier save travel along untouched.
+    Value root = *v;
+    Value carried{Value::Object};
+    if (auto o = root.get("orphans")) {
+        carried = *o;
+        root.members.erase(std::remove_if(root.members.begin(), root.members.end(), [](auto& m) { return m.first == "orphans"; }), root.members.end());
+    }
+    Walk w{&diag, file};
+    const size_t before = diag.size();
+    w.check(root, state_schema(), "");
+    if (std::any_of(diag.begin() + long(before), diag.end(), [](auto& x) { return x.error; })) return std::nullopt;
+
+    State s = fresh(d, 0);
+    s.unknown = carried;
+    auto orphan = [&](const char* section, const std::string& key, const Value& val) {
+        w.add("STATE_ORPHAN", std::string(section) + "." + key, std::string(section) + " '" + key + "' is not in " + d.id + "; kept", &val, false);
+        Value* sec = nullptr;
+        for (auto& m : s.unknown.members) if (m.first == section) sec = &m.second;
+        if (!sec) { s.unknown.members.emplace_back(section, Value{Value::Object}); sec = &s.unknown.members.back().second; }
+        sec->members.emplace_back(key, val);
+    };
+    auto num = [](const Value* x, double dflt) { return x && x->is(Value::Number) ? x->n : dflt; };
+    s.ship = root.get("ship")->s;
+    if (s.ship != d.id) { w.add("STATE_SHIP", "ship", "state is for '" + s.ship + "', not '" + d.id + "'", root.get("ship")); return std::nullopt; }
+    if (auto x = root.get("definition")) {
+        s.definition = x->s;
+        if (x->s != d.digest) w.add("STATE_DEFINITION", "definition", "made for " + x->s + ", definition is now " + d.digest, x, false);
+    }
+    if (auto x = root.get("instance")) s.instance = x->s;
+    s.time_s = num(root.get("time_s"), 0);
+    if (auto c = root.get("components"))
+        for (const auto& [k, p] : c->members) {
+            auto it = s.components.find(k);
+            if (it == s.components.end()) { orphan("components", k, p); continue; }
+            State::Part& part = it->second;
+            if (auto x = p.get("serial")) part.serial = x->s;
+            part.condition = num(p.get("condition"), part.condition);
+            part.fill = num(p.get("fill"), part.fill);
+            part.temp_k = num(p.get("temp_k"), part.temp_k);
+            if (auto x = p.get("on")) part.on = x->b;
+            const int ci = d.find("component", k);
+            if (part.fill > 0 && d.type_of(d.components[size_t(ci)]).family != "tank")
+                w.add("STATE_VALUE", "components." + k + ".fill", "'" + k + "' is not a tank", &p);
+        }
+    if (auto c = root.get("switches"))
+        for (const auto& [k, b] : c->members) s.switches[k] = b.b;
+    if (auto c = root.get("compartments"))
+        for (const auto& [k, g] : c->members) {
+            const int ci = d.find("compartment", k);
+            if (ci < 0) { orphan("compartments", k, g); continue; }
+            State::Gas& gas = s.compartments[k];
+            gas.o2_kg = num(g.get("o2_kg"), gas.o2_kg);
+            gas.n2_kg = num(g.get("n2_kg"), gas.n2_kg);
+            gas.co2_kg = num(g.get("co2_kg"), gas.co2_kg);
+            gas.water_kg = num(g.get("water_kg"), gas.water_kg);
+            gas.temp_k = num(g.get("temp_k"), gas.temp_k);
+        }
+    if (auto c = root.get("joints"))
+        for (const auto& [k, x] : c->members) {
+            const int ji = d.find("joint", k);
+            if (ji < 0) { orphan("joints", k, x); continue; }
+            const Joint& j = d.joints[size_t(ji)];
+            if (x.n < j.lo || x.n > j.hi) { w.add("STATE_VALUE", "joints." + k, "outside the joint's limits", &x); continue; }
+            s.joints[k] = x.n;
+        }
+    if (auto c = root.get("damage"))
+        for (const auto& [k, a] : c->members) {
+            const int ri = d.find("region", k);
+            if (ri < 0) { orphan("damage", k, a); continue; }
+            if (a.items.size() != d.regions[size_t(ri)].layers.size()) {
+                w.add("STATE_VALUE", "damage." + k, "expected one value per layer (" + std::to_string(d.regions[size_t(ri)].layers.size()) + ")", &a);
+                continue;
+            }
+            std::vector<double> l;
+            for (const auto& x : a.items) l.push_back(x.n);
+            s.damage[k] = l;
+        }
+    if (auto c = root.get("cargo"))
+        for (const auto& x : c->items) {
+            const auto& at = x.get("at")->items;
+            s.cargo.push_back({x.get("id")->s, dvec3(at[0].n, at[1].n, at[2].n), x.get("mass_kg")->n});
+        }
+    if (std::any_of(diag.begin() + long(before), diag.end(), [](auto& x) { return x.error; })) return std::nullopt;
+    return s;
+}
+
+}  // namespace craft

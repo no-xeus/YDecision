@@ -1,0 +1,159 @@
+#pragma once
+// A ship definition as the runtime holds it: immutable after loading, every reference resolved to an index.
+// Load with `load`; it validates against craft::ship_schema() and the semantic rules, and returns nothing on any error.
+#include "schema.h"
+
+#include <cstdint>
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace craft {
+
+using glm::dquat;
+using glm::dvec3;
+
+struct Box {
+    dvec3 min{0}, max{0};
+    dvec3 size() const { return max - min; }
+    dvec3 mid() const { return (min + max) * 0.5; }
+    double volume() const { auto s = size(); return s.x * s.y * s.z; }
+    bool contains(const dvec3& p, double slack = 0) const {
+        return glm::all(glm::greaterThanEqual(p, min - slack)) && glm::all(glm::lessThanEqual(p, max + slack));
+    }
+    bool overlaps(const Box& o, double slack = 0) const {
+        return glm::all(glm::lessThan(min + slack, o.max)) && glm::all(glm::lessThan(o.min + slack, max));
+    }
+};
+
+enum class Dir { In, Out, Both };
+
+struct Port {
+    std::string id, network;
+    Dir dir = Dir::Both;
+    dvec3 at{0};
+    double capacity = 0;                 // 0: unlimited here
+};
+
+struct ComponentType {
+    std::string id, family, name, asset, provenance, source;   // source: the catalog file, or "" inline
+    double mass_kg = 0;
+    dvec3 size{0};
+    std::map<std::string, double> caps;          // numeric capabilities
+    std::map<std::string, std::string> tags;     // string capabilities (tank contents, sensor kind)
+    std::vector<std::string> covers;             // gravity generator compartments (by id)
+    double power_w = 0, idle_w = 0, heat_w = -1, max_temp_k = 0;
+    std::vector<Port> ports;
+    struct Service {
+        std::string access = "internal";
+        std::optional<Box> clearance;
+        dvec3 removal{0};
+        double replace_s = 0;
+    } service;
+    int port(const std::string& id) const;
+};
+
+struct Component {
+    std::string id;
+    int type = -1;
+    dvec3 at{0};
+    dquat rot{1, 0, 0, 0};
+    int compartment = -1, joint = -1;
+    std::map<std::string, double> params;
+    double cap(const ComponentType& t, const std::string& k, double fallback = 0) const;   // params override caps
+};
+
+struct Sector { std::string id, name; Box box; };
+struct Deck { std::string id; int sector = -1; double floor_y = 0, height = 0; };
+struct Compartment {
+    std::string id, kind, access = "crew";
+    int deck = -1;
+    std::vector<Box> volumes;
+    bool pressurised = true, walkable = true;
+    double volume() const;               // m3, sum of boxes less pairwise overlaps (boxes should not overlap)
+};
+constexpr int EXTERIOR = -2;             // in Opening::between and DamageRegion::compartment
+struct Opening {
+    std::string id, kind, normally = "shut", fail = "as_is";
+    int between[2] = {-1, -1};           // compartment index or EXTERIOR
+    dvec3 at{0};
+    double width = 0, height = 0;
+    bool seals = true;
+    int joint = -1, drive = -1;
+};
+struct Joint {
+    std::string id, kind;
+    int parent = -1;                     // -1 hull
+    dvec3 at{0}, axis{0, 1, 0};
+    double lo = 0, hi = 0, rest = 0;
+    int actuator = -1;
+};
+struct Connection {
+    std::string id, network;
+    int from = -1, from_port = -1, to = -1, to_port = -1;
+    std::vector<dvec3> route;
+    bool concealed = false;
+    int isolator = -1;
+};
+struct Layer { std::string kind, material; double thickness_m = 0; };
+struct DamageRegion {
+    std::string id;
+    Box box;
+    int compartment = -1;
+    std::vector<Layer> layers;
+    std::vector<int> components, connections;
+};
+struct StructureMass { std::string id; Box box; double mass_kg = 0, hollow = 0; };
+struct AssetRef { std::string id, file, role = "exterior"; dvec3 at{0}; dquat rot{1, 0, 0, 0}; int sector = -1; };
+
+struct Definition {
+    std::string id, name, preset = "draft", provenance, role, environment, size_class, file;
+    std::string faction, manufacturer;
+    std::map<std::string, std::string> style;    // free-form, flattened
+    double length = 0, width = 0, height = 0;
+    int crew_min = 0, crew_max = 0, passengers = 0;
+    std::optional<double> declared_mass;
+    std::optional<dvec3> declared_inertia, declared_com;
+    double tolerance = 0.01;
+    std::vector<StructureMass> structure;
+    std::vector<ComponentType> types;
+    std::vector<Sector> sectors;
+    std::vector<Deck> decks;
+    std::vector<Compartment> compartments;
+    std::vector<Opening> openings;
+    std::vector<Joint> joints;
+    std::vector<Component> components;
+    std::vector<Connection> connections;
+    std::vector<DamageRegion> regions;
+    std::vector<AssetRef> assets;
+    std::string digest;                          // of the canonical definition and every catalog, hex
+
+    int find(const std::string& kind, const std::string& id) const;   // index or -1
+    const ComponentType& type_of(const Component& c) const { return types[size_t(c.type)]; }
+};
+
+struct Loaded {
+    std::optional<Definition> def;
+    std::vector<Diagnostic> diagnostics;
+    bool ok() const { return def.has_value(); }
+};
+Loaded load(const std::string& path);
+Loaded load_text(const std::string& text, const std::string& path = "<memory>");
+
+// Mass, centre of mass and inertia about it (principal axes of the ship assumed; products of inertia are reported).
+struct MassProperties {
+    double mass_kg = 0;
+    dvec3 com{0}, inertia{0}, products{0};       // products: Ixy, Ixz, Iyz about com
+};
+struct State;
+MassProperties mass_properties(const Definition& d, const State* s = nullptr);
+
+std::string size_class_for(double length);
+std::string hex64(uint64_t v);
+uint64_t fnv1a(std::string_view s, uint64_t h = 1469598103934665603ull);
+uint64_t handle(const Definition& d, const std::string& kind, const std::string& id);   // stable runtime handle
+
+}  // namespace craft

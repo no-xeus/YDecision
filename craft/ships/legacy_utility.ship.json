@@ -1,0 +1,572 @@
+{
+ "format": "ydship/1",
+ "id": "legacy_utility",
+ "name": "Embedded utility craft (legacy fixture)",
+ "preset": "test",
+ "provenance": "Describes src/ship.h and src/ship.cpp thrusters(); not a migration. Thruster masses, exhaust velocity and the structure box are test values solved so mass, centre of mass and inertia match ship::MASS and ship::INERTIA.",
+ "role": "utility",
+ "environment": "both",
+ "dimensions": {
+  "length": 12.2,
+  "width": 8.0,
+  "height": 4.1
+ },
+ "size_class": "small",
+ "crew": {
+  "min": 1,
+  "max": 1,
+  "passengers": 4
+ },
+ "declared": {
+  "mass_kg": 24000.0,
+  "inertia": [
+   255000.0,
+   320000.0,
+   105000.0
+  ],
+  "com": [
+   0.0,
+   0.32,
+   0.6
+  ],
+  "tolerance": 0.01
+ },
+ "types": [
+  {
+   "id": "legacy_main_thruster",
+   "family": "thruster",
+   "name": "legacy main thruster",
+   "mass_kg": 900,
+   "size": [
+    0.9,
+    0.9,
+    1.6
+   ],
+   "capabilities": {
+    "thrust_n": 260000.0,
+    "exhaust_velocity_m_s": 3000
+   },
+   "power_w": 2000,
+   "ports": [
+    {
+     "id": "propellant",
+     "network": "propellant",
+     "dir": "in"
+    },
+    {
+     "id": "power",
+     "network": "power",
+     "dir": "in"
+    },
+    {
+     "id": "data",
+     "network": "data",
+     "dir": "in"
+    }
+   ],
+   "service": {
+    "access": "panel",
+    "replace_s": 3600
+   }
+  },
+  {
+   "id": "legacy_brake_thruster",
+   "family": "thruster",
+   "name": "legacy brake thruster",
+   "mass_kg": 400,
+   "size": [
+    0.5,
+    0.5,
+    0.8
+   ],
+   "capabilities": {
+    "thrust_n": 110000.0,
+    "exhaust_velocity_m_s": 3000
+   },
+   "power_w": 2000,
+   "ports": [
+    {
+     "id": "propellant",
+     "network": "propellant",
+     "dir": "in"
+    },
+    {
+     "id": "power",
+     "network": "power",
+     "dir": "in"
+    },
+    {
+     "id": "data",
+     "network": "data",
+     "dir": "in"
+    }
+   ],
+   "service": {
+    "access": "panel",
+    "replace_s": 3600
+   }
+  },
+  {
+   "id": "legacy_lift_thruster",
+   "family": "thruster",
+   "name": "legacy lift thruster",
+   "mass_kg": 350,
+   "size": [
+    0.6,
+    0.4,
+    0.6
+   ],
+   "capabilities": {
+    "thrust_n": 100000.0,
+    "exhaust_velocity_m_s": 3000
+   },
+   "power_w": 2000,
+   "ports": [
+    {
+     "id": "propellant",
+     "network": "propellant",
+     "dir": "in"
+    },
+    {
+     "id": "power",
+     "network": "power",
+     "dir": "in"
+    },
+    {
+     "id": "data",
+     "network": "data",
+     "dir": "in"
+    }
+   ],
+   "service": {
+    "access": "panel",
+    "replace_s": 3600
+   }
+  },
+  {
+   "id": "legacy_down_thruster",
+   "family": "thruster",
+   "name": "legacy down thruster",
+   "mass_kg": 150,
+   "size": [
+    0.4,
+    0.3,
+    0.4
+   ],
+   "capabilities": {
+    "thrust_n": 40000.0,
+    "exhaust_velocity_m_s": 3000
+   },
+   "power_w": 2000,
+   "ports": [
+    {
+     "id": "propellant",
+     "network": "propellant",
+     "dir": "in"
+    },
+    {
+     "id": "power",
+     "network": "power",
+     "dir": "in"
+    },
+    {
+     "id": "data",
+     "network": "data",
+     "dir": "in"
+    }
+   ],
+   "service": {
+    "access": "panel",
+    "replace_s": 3600
+   }
+  },
+  {
+   "id": "legacy_side_thruster",
+   "family": "thruster",
+   "name": "legacy side thruster",
+   "mass_kg": 150,
+   "size": [
+    0.4,
+    0.4,
+    0.4
+   ],
+   "capabilities": {
+    "thrust_n": 45000.0,
+    "exhaust_velocity_m_s": 3000
+   },
+   "power_w": 2000,
+   "ports": [
+    {
+     "id": "propellant",
+     "network": "propellant",
+     "dir": "in"
+    },
+    {
+     "id": "power",
+     "network": "power",
+     "dir": "in"
+    },
+    {
+     "id": "data",
+     "network": "data",
+     "dir": "in"
+    }
+   ],
+   "service": {
+    "access": "panel",
+    "replace_s": 3600
+   }
+  },
+  {
+   "id": "legacy_leg",
+   "family": "landing_gear",
+   "mass_kg": 250,
+   "size": [
+    0.3,
+    1.2,
+    0.3
+   ],
+   "capabilities": {
+    "load_n": 120000.0,
+    "travel_m": 0.5,
+    "spring_n_m": 290000.0,
+    "damping_n_s_m": 52000.0
+   },
+   "service": {
+    "access": "exposed"
+   }
+  },
+  {
+   "id": "legacy_helm_seat",
+   "family": "seat",
+   "mass_kg": 40,
+   "size": [
+    0.6,
+    1.2,
+    0.7
+   ],
+   "capabilities": {
+    "helm": true,
+    "occupants": 1
+   }
+  }
+ ],
+ "structure": [
+  {
+   "id": "hull_shell",
+   "box": {
+    "min": [
+     -2.7399,
+     -1.1955,
+     -4.0279
+    ],
+    "max": [
+     2.7399,
+     1.909,
+     4.5788
+    ]
+   },
+   "mass_kg": 17760.0
+  }
+ ],
+ "decks": [
+  {
+   "id": "main",
+   "floor_y": 0,
+   "height": 2.4
+  }
+ ],
+ "compartments": [
+  {
+   "id": "cockpit",
+   "kind": "cockpit",
+   "deck": "main",
+   "volumes": [
+    {
+     "min": [
+      -2,
+      -0.1,
+      -5
+     ],
+     "max": [
+      2,
+      2.4,
+      -2.4
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hold",
+   "kind": "cargo",
+   "deck": "main",
+   "volumes": [
+    {
+     "min": [
+      -2,
+      -0.1,
+      -2.4
+     ],
+     "max": [
+      2,
+      2.4,
+      5
+     ]
+    }
+   ]
+  }
+ ],
+ "openings": [
+  {
+   "id": "cabin_door",
+   "kind": "door",
+   "between": [
+    "cockpit",
+    "hold"
+   ],
+   "at": [
+    0,
+    1.0,
+    -2.4
+   ],
+   "size": {
+    "width": 1.25,
+    "height": 2.0
+   },
+   "seals": false,
+   "normally": "open"
+  },
+  {
+   "id": "ramp",
+   "kind": "ramp",
+   "between": [
+    "hold",
+    "exterior"
+   ],
+   "at": [
+    0,
+    1.2,
+    5.0
+   ],
+   "size": {
+    "width": 3.2,
+    "height": 2.4
+   },
+   "seals": true,
+   "joint": "ramp_hinge"
+  }
+ ],
+ "joints": [
+  {
+   "id": "ramp_hinge",
+   "kind": "hinge",
+   "at": [
+    0,
+    0,
+    5.0
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "limits": [
+    -37.24,
+    90
+   ],
+   "rest": 90
+  }
+ ],
+ "components": [
+  {
+   "id": "main_port",
+   "type": "legacy_main_thruster",
+   "at": [
+    -3.1,
+    0.32,
+    5.8
+   ]
+  },
+  {
+   "id": "brake_port",
+   "type": "legacy_brake_thruster",
+   "at": [
+    -2.6,
+    0.32,
+    -2.95
+   ]
+  },
+  {
+   "id": "lift_fore_port",
+   "type": "legacy_lift_thruster",
+   "at": [
+    -2.0,
+    -0.45,
+    -3.7
+   ]
+  },
+  {
+   "id": "down_fore_port",
+   "type": "legacy_down_thruster",
+   "at": [
+    -2.0,
+    2.75,
+    -3.7
+   ]
+  },
+  {
+   "id": "side_fore_port",
+   "type": "legacy_side_thruster",
+   "at": [
+    -2.4,
+    0.32,
+    -3.7
+   ]
+  },
+  {
+   "id": "lift_aft_port",
+   "type": "legacy_lift_thruster",
+   "at": [
+    -2.0,
+    -0.45,
+    4.9
+   ]
+  },
+  {
+   "id": "down_aft_port",
+   "type": "legacy_down_thruster",
+   "at": [
+    -2.0,
+    2.75,
+    4.9
+   ]
+  },
+  {
+   "id": "side_aft_port",
+   "type": "legacy_side_thruster",
+   "at": [
+    -3.95,
+    0.32,
+    4.9
+   ]
+  },
+  {
+   "id": "main_starboard",
+   "type": "legacy_main_thruster",
+   "at": [
+    3.1,
+    0.32,
+    5.8
+   ]
+  },
+  {
+   "id": "brake_starboard",
+   "type": "legacy_brake_thruster",
+   "at": [
+    2.6,
+    0.32,
+    -2.95
+   ]
+  },
+  {
+   "id": "lift_fore_starboard",
+   "type": "legacy_lift_thruster",
+   "at": [
+    2.0,
+    -0.45,
+    -3.7
+   ]
+  },
+  {
+   "id": "down_fore_starboard",
+   "type": "legacy_down_thruster",
+   "at": [
+    2.0,
+    2.75,
+    -3.7
+   ]
+  },
+  {
+   "id": "side_fore_starboard",
+   "type": "legacy_side_thruster",
+   "at": [
+    2.4,
+    0.32,
+    -3.7
+   ]
+  },
+  {
+   "id": "lift_aft_starboard",
+   "type": "legacy_lift_thruster",
+   "at": [
+    2.0,
+    -0.45,
+    4.9
+   ]
+  },
+  {
+   "id": "down_aft_starboard",
+   "type": "legacy_down_thruster",
+   "at": [
+    2.0,
+    2.75,
+    4.9
+   ]
+  },
+  {
+   "id": "side_aft_starboard",
+   "type": "legacy_side_thruster",
+   "at": [
+    3.95,
+    0.32,
+    4.9
+   ]
+  },
+  {
+   "id": "leg_fore_port",
+   "type": "legacy_leg",
+   "at": [
+    -1.8,
+    -0.7,
+    -3.9
+   ]
+  },
+  {
+   "id": "leg_fore_starboard",
+   "type": "legacy_leg",
+   "at": [
+    1.8,
+    -0.7,
+    -3.9
+   ]
+  },
+  {
+   "id": "leg_aft_port",
+   "type": "legacy_leg",
+   "at": [
+    -1.8,
+    -0.7,
+    3.9
+   ]
+  },
+  {
+   "id": "leg_aft_starboard",
+   "type": "legacy_leg",
+   "at": [
+    1.8,
+    -0.7,
+    3.9
+   ]
+  },
+  {
+   "id": "helm_seat",
+   "type": "legacy_helm_seat",
+   "at": [
+    0.0,
+    0.0,
+    -3.3
+   ],
+   "compartment": "cockpit"
+  }
+ ]
+}

@@ -72,3 +72,46 @@ rendering goes through the existing asset path (`.yda` instances), not new layou
   described by a definition fixture whose values are checked against `ship.h`; it is not migrated. Any change of
   the playable craft or saves needs an explicit decision.
 * **Balance.** All numeric parameters in fixtures are labelled test presets (`"preset": "test"`), not lore.
+
+## S1 — schema and component registry
+
+Sources: `src/craft/json.*` (strict reader with line/column, order-keeping writer), `schema.*` (the format as data:
+one table drives validation and discovery), `def.*` (typed definition, loader, semantic checks, mass properties,
+stable handles, content digest), `state.*` (instance state), `tools/yd_craft.cpp`. Fixtures: `craft/catalog/test_parts.json`,
+`craft/ships/legacy_utility.ship.json`, `craft/ships/test_tug.ship.json`.
+
+```
+build/yd-craft schema [ship|type|catalog|state|families|networks|sizes|codes|conventions]
+build/yd-craft validate SHIP.json [--text]        # {"ok","digest","errors","warnings","diagnostics":[{code,severity,path,message,file,line,col}]}
+build/yd-craft inspect SHIP.json [summary|mass|components|compartments|connections|ids|component ID]
+build/yd-craft state SHIP.json [--fill F]         # fresh ydship-state/1
+build/yd-craft state-check SHIP.json STATE.json
+```
+
+* **Definition** (`ydship/1`): id, preset, provenance, free-form `profile` (faction, manufacturer, style tags; all
+  optional, nothing invented), environment, dimensions, size class, crew, distributed `structure` masses (solid or
+  hollow boxes), `declared` figures checked against the derived ones, `catalogs` and inline `types`, sectors, decks,
+  compartments (unions of boxes; kind; pressurised; walkable; access metadata), openings (between two compartments or
+  `exterior`; seals; normal and unpowered state; joint; drive), joints, components (type, placement, compartment,
+  joint, parameter overrides), typed connections `component.port` with optional route polyline, concealment and
+  isolator, layered damage regions covering components and connections, asset references.
+* **Registry** (`ydcomp/1` catalogs): component types with family, dry mass, size, typed capabilities in SI units,
+  power and heat, temperature limit, typed ports (network, direction, capacity), service access (exposed, panel,
+  internal), clearance box, removal direction and replacement time, asset, provenance. 25 families; `role_system`
+  accepts any numeric capability for role-specific equipment. Networks: power, data, coolant, propellant,
+  reactor_fuel, hydraulic, air, water.
+* **Checks**: JSON syntax, format version, unknown keys (allowed ones listed), required keys, types, ranges and
+  strict positivity, enums, item counts, ID form, duplicates per kind, references, ports, port network and
+  direction, family capabilities, box order, joint limits, size class and envelope (warnings), content beyond the
+  declared dimensions, declared mass/centre/inertia. 26 stable codes (`yd-craft schema codes`).
+* **Mass properties** from structure, components and, with state, tank contents and cargo: mass, centre, inertia and
+  products of inertia about the centre.
+* **Digest**: FNV-1a over the canonical (key-sorted) definition and every catalog; spacing and key order do not count.
+* **State** (`ydship-state/1`): per component serial, condition, on, fill, temperature; switches (gravity,
+  oxygen_recycling); per compartment gas masses and temperature; joint positions; per region layer integrity;
+  cargo. Keyed by ID; things the definition no longer has are kept as `orphans` and reported (STATE_ORPHAN), a
+  different definition digest is a warning, values that cannot apply are errors.
+
+Evidence (CPU): `craft` 59 checks pass, including the legacy fixture reproducing `ship::MASS` exactly, `ship::INERTIA`
+within 0.5 % and the per-direction thrust of `ship::thrusters()`; 18 malformed cases each give their code with a
+location; byte-identical state round trip, application after reordering and orphan carry-over. CTest 22/22.

@@ -1,0 +1,244 @@
+// Spacecraft SDK: schema, registry, validation and instance state (S1). CPU only.
+#include "craft/def.h"
+#include "craft/state.h"
+#include "ship.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <set>
+
+using namespace craft;
+
+static int failed = 0;
+static void check(bool ok, const char* what, double value = 0) {
+    std::printf("%s  %s (%g)\n", ok ? "ok  " : "FAIL", what, value);
+    if (!ok) ++failed;
+}
+
+static const std::string DIR = YD_CRAFT;
+static const std::string TUG = DIR + "/ships/test_tug.ship.json";
+static const std::string LEGACY = DIR + "/ships/legacy_utility.ship.json";
+
+static bool has(const std::vector<Diagnostic>& ds, const std::string& code, bool error = true) {
+    for (const auto& d : ds)
+        if (d.code == code && d.error == error) return true;
+    return false;
+}
+
+// Edits a parsed definition and loads the result as if it lay beside the original.
+static Loaded mutate(const std::string& file, const std::function<void(json::Value&)>& edit) {
+    auto v = json::parse(*json::read_file(file));
+    edit(*v);
+    json::Writer w;
+    w.raw(*v);
+    return load_text(w.str(), file);
+}
+static json::Value& member(json::Value& o, const std::string& k) {
+    for (auto& m : o.members)
+        if (m.first == k) return m.second;
+    o.members.emplace_back(k, json::Value{});
+    return o.members.back().second;
+}
+static json::Value str(const std::string& s) { json::Value v; v.type = json::Value::String; v.s = s; return v; }
+static json::Value number(double n) { json::Value v; v.type = json::Value::Number; v.n = n; return v; }
+
+static void parser() {
+    std::printf("-- JSON\n");
+    json::Error e;
+    check(json::parse(R"({"a": [1, 2.5e3, -0.5], "b": "é😀", "c": null})").has_value(), "accepts plain JSON");
+    check(!json::parse("{\"a\": 1,}", &e) && e.line == 1, "refuses a trailing comma", e.col);
+    check(!json::parse("{\"a\": 1, \"a\": 2}", &e), "refuses a repeated key");
+    check(!json::parse("{\"a\": NaN}", &e), "refuses NaN");
+    check(!json::parse("{\"a\": 1e999}", &e), "refuses an infinite number");
+    check(!json::parse("{\n  \"a\": tru\n}", &e) && e.line == 2, "names the line of an error", e.line);
+    check(!json::parse("[1] 2", &e), "refuses trailing content");
+    json::Writer w;
+    w.begin_object().field("x", 0.1).field("y", 1e300).field("s", "q\"\n").end_object();
+    auto back = json::parse(w.str());
+    check(back && back->get("x")->n == 0.1 && back->get("y")->n == 1e300 && back->get("s")->s == "q\"\n", "writer round-trips numbers and strings");
+}
+
+static void legacy() {
+    std::printf("-- Legacy craft fixture against src/ship.h\n");
+    Loaded l = load(LEGACY);
+    for (const auto& d : l.diagnostics) std::printf("      %s %s %s\n", d.code.c_str(), d.path.c_str(), d.message.c_str());
+    check(l.ok(), "legacy fixture validates", double(l.diagnostics.size()));
+    if (!l.ok()) return;
+    const Definition& d = *l.def;
+    const MassProperties m = mass_properties(d);
+    check(std::abs(m.mass_kg - ship::MASS) < 1e-6 * ship::MASS, "dry mass is ship::MASS", m.mass_kg);
+    for (int k = 0; k < 3; ++k) check(std::abs(m.inertia[k] - ship::INERTIA[k]) < 0.005 * ship::INERTIA[k], "inertia matches ship::INERTIA", m.inertia[k]);
+    // Thrusters: same count, and the same total push along each direction as ship::thrusters().
+    const auto jets = ship::thrusters(m.com);
+    std::map<std::string, double> want, got;
+    auto key = [](const glm::dvec3& p) { char b[32]; std::snprintf(b, sizeof b, "%+.0f%+.0f%+.0f", p.x, p.y, p.z); return std::string(b); };
+    for (const auto& t : jets) want[key(t.push)] += t.most;
+    int count = 0;
+    for (const auto& c : d.components) {
+        const auto& t = d.type_of(c);
+        if (t.family != "thruster") continue;
+        ++count;
+        // The legacy types are named for their push direction.
+        const std::string& id = t.id;
+        glm::dvec3 push = id.find("main") != std::string::npos ? glm::dvec3(0, 0, -1) : id.find("brake") != std::string::npos ? glm::dvec3(0, 0, 1)
+                        : id.find("lift") != std::string::npos ? glm::dvec3(0, 1, 0) : id.find("down") != std::string::npos ? glm::dvec3(0, -1, 0)
+                        : glm::dvec3(c.at.x > 0 ? -1 : 1, 0, 0);
+        got[key(push)] += c.cap(t, "thrust_n");
+    }
+    check(count == int(jets.size()), "twenty thrusters", count);
+    check(want == got, "thrust per direction equals ship::thrusters()", got["+0+1+0"]);
+}
+
+static void tug() {
+    std::printf("-- Test tug\n");
+    Loaded l = load(TUG);
+    for (const auto& d : l.diagnostics) std::printf("      %s %s %s\n", d.code.c_str(), d.path.c_str(), d.message.c_str());
+    check(l.ok() && l.diagnostics.empty(), "tug validates with no diagnostics", double(l.diagnostics.size()));
+    if (!l.ok()) return;
+    const Definition& d = *l.def;
+    check(d.types.size() == 17 && d.types[0].source.find("test_parts.json") != std::string::npos, "catalog types loaded with their source", double(d.types.size()));
+    const Connection& feed = d.connections[size_t(d.find("connection", "engine_feed"))];
+    check(feed.from == d.find("component", "feed_pump") && feed.isolator == d.find("component", "feed_valve"), "connection ends and isolator resolved");
+    check(d.openings[size_t(d.find("opening", "lock_outer"))].between[1] == EXTERIOR, "exterior opening");
+    const State full = fresh(d, 1);
+    const MassProperties dry = mass_properties(d), wet = mass_properties(d, &full);
+    check(std::abs(wet.mass_kg - dry.mass_kg - (2 * 9000 + 12)) < 1e-6, "full tanks add their capacity", wet.mass_kg - dry.mass_kg);
+    check(wet.com.z > dry.com.z, "propellant aft moves the centre of mass aft", wet.com.z - dry.com.z);
+    check(handle(d, "component", "reactor") == handle(d, "component", "reactor") && handle(d, "component", "reactor") != handle(d, "connection", "reactor"),
+          "runtime handles are stable and kind-specific");
+    const Compartment& er = d.compartments[size_t(d.find("compartment", "engine_room"))];
+    check(std::abs(er.volume() - (3.6 * 2.4 * 3.4 + 2.0 * 2.4 * 1.6)) < 1e-9, "compound compartment volume", er.volume());
+}
+
+static void malformed() {
+    std::printf("-- Malformed definitions, each with its code\n");
+    struct Case { const char* what; const char* code; std::function<void(json::Value&)> edit; bool error = true; };
+    auto comp = [](json::Value& v, size_t i) -> json::Value& { return member(v, "components").items[i]; };
+    const std::vector<Case> cases = {
+        {"duplicate component id", "DUPLICATE_ID", [&](json::Value& v) { member(comp(v, 1), "id") = str("helm"); }},
+        {"unknown key", "UNKNOWN_KEY", [&](json::Value& v) { member(comp(v, 0), "colour") = str("red"); }},
+        {"ID not snake_case", "ID_FORMAT", [&](json::Value& v) { member(comp(v, 0), "id") = str("Helm-1"); }},
+        {"type that does not exist", "UNRESOLVED", [&](json::Value& v) { member(comp(v, 0), "type") = str("no_such_type"); }},
+        {"compartment that does not exist", "UNRESOLVED", [&](json::Value& v) { member(comp(v, 0), "compartment") = str("bridge"); }},
+        {"port of another network", "PORT_NETWORK", [&](json::Value& v) { member(member(v, "connections").items[0], "to") = str("feed_pump.in"); }},
+        {"port that does not exist", "PORT", [&](json::Value& v) { member(member(v, "connections").items[0], "to") = str("bus.nowhere"); }},
+        {"link into an out port", "PORT_DIRECTION", [&](json::Value& v) { member(member(v, "connections").items[0], "to") = str("battery.io"), member(member(v, "connections").items[0], "from") = str("bus.in"); }},
+        {"negative length", "RANGE", [&](json::Value& v) { member(member(v, "dimensions"), "length") = number(-3); }},
+        {"inverted box", "BOX", [&](json::Value& v) { member(member(member(v, "structure").items[0], "box"), "min") = member(member(member(v, "structure").items[0], "box"), "max"); }},
+        {"wrong format", "FORMAT", [&](json::Value& v) { member(v, "format") = str("ydship/9"); }},
+        {"missing environment", "MISSING", [&](json::Value& v) { auto& m = v.members; m.erase(std::remove_if(m.begin(), m.end(), [](auto& x) { return x.first == "environment"; }), m.end()); }},
+        {"environment not in the list", "ENUM", [&](json::Value& v) { member(v, "environment") = str("hyperspace"); }},
+        {"position with two numbers", "COUNT", [&](json::Value& v) { member(comp(v, 0), "at").items.pop_back(); }},
+        {"string where a number goes", "TYPE", [&](json::Value& v) { member(member(v, "dimensions"), "width") = str("wide"); }},
+        {"size class differs from the length (warning)", "SIZE_CLASS", [&](json::Value& v) { member(v, "size_class") = str("capital"); }, false},
+        {"content beyond the declared size", "DIMENSIONS", [&](json::Value& v) { member(member(v, "dimensions"), "length") = number(8); }},
+        {"missing catalog", "FILE", [&](json::Value& v) { member(v, "catalogs").items[0] = str("../catalog/none.json"); }},
+    };
+    std::set<std::string> known;
+    for (const auto& c : codes()) known.insert(c.code);
+    for (const auto& c : cases) {
+        Loaded l = mutate(TUG, c.edit);
+        bool found = has(l.diagnostics, c.code, c.error);
+        bool located = false;
+        for (const auto& d : l.diagnostics) located |= d.code == c.code && (d.line > 0 || c.code == std::string("FILE") || c.code == std::string("UNRESOLVED"));
+        check(found && located && known.count(c.code) && (c.error ? !l.ok() : l.ok()), c.what, double(l.diagnostics.size()));
+    }
+    // A thruster type without thrust.
+    Loaded l = mutate(LEGACY, [](json::Value& v) {
+        auto& caps = member(member(v, "types").items[0], "capabilities").members;
+        caps.erase(caps.begin());
+    });
+    check(has(l.diagnostics, "CAPABILITY"), "family capability required");
+    l = mutate(LEGACY, [](json::Value& v) { member(member(member(v, "types").items[0], "capabilities"), "warp_factor") = number(9); });
+    check(has(l.diagnostics, "CAPABILITY"), "unknown capability refused, allowed ones listed");
+    l = mutate(LEGACY, [](json::Value& v) { member(member(v, "declared"), "mass_kg") = number(30000); });
+    check(has(l.diagnostics, "MASS"), "declared mass checked against the derived");
+    Loaded p = load_text("{\"format\": \"ydship/1\",\n \"id\": }", "x.json");
+    check(has(p.diagnostics, "PARSE") && p.diagnostics[0].line == 2, "parse error located", p.diagnostics.empty() ? 0 : p.diagnostics[0].col);
+}
+
+static void digest_and_state() {
+    std::printf("-- Digest and instance state\n");
+    Loaded a = load(TUG);
+    if (!a.ok()) return check(false, "tug loads");
+    // Same content, keys in another order and other spacing: same digest. A changed number: another.
+    Loaded b = mutate(TUG, [](json::Value& v) { std::reverse(v.members.begin(), v.members.end()); });
+    Loaded c = mutate(TUG, [](json::Value& v) { member(member(v, "dimensions"), "width") = number(9.5); });
+    check(b.ok() && a.def->digest == b.def->digest, "digest ignores key order and spacing");
+    check(c.ok() && a.def->digest != c.def->digest, "digest follows content");
+
+    const Definition& d = *a.def;
+    State s = fresh(d, 0.5);
+    s.components["reactor"].condition = 0.4;
+    s.components["tank_port"].fill = 0.25;
+    s.switches["gravity"] = false;
+    s.compartments["cabin"].o2_kg = 3.25;
+    s.damage["engine_room_port"] = {0.2, 0.5, 1, 1, 1};
+    s.cargo.push_back({"crate_1", {0, 0.3, 2}, 450});
+    s.time_s = 1234.5;
+    const std::string text = save(s);
+    std::vector<Diagnostic> ds;
+    auto r = read_state(d, text, &ds);
+    check(r && ds.empty(), "state reads back with no diagnostics", double(ds.size()));
+    check(r && save(*r) == text, "state round-trips byte for byte");
+    const MassProperties m1 = mass_properties(d, &s), m2 = r ? mass_properties(d, &*r) : MassProperties{};
+    check(m1.mass_kg == m2.mass_kg && m1.com == m2.com, "mass properties identical after reload", m2.mass_kg);
+    const State cabin = fresh(d, 0);
+    const double air = cabin.compartments.at("cabin").o2_kg + cabin.compartments.at("cabin").n2_kg;
+    check(std::abs(air / d.compartments[size_t(d.find("compartment", "cabin"))].volume() - 1.204) < 0.002, "fresh air density at 293 K", air);
+
+    // Reordered and reduced definition: the same state still applies by ID; the removed part is kept as an orphan.
+    Loaded e = mutate(TUG, [](json::Value& v) {
+        auto& cs = member(v, "components").items;
+        std::reverse(cs.begin(), cs.end());
+        auto& ns = member(v, "connections").items;
+        ns.erase(std::remove_if(ns.begin(), ns.end(), [](auto& x) { return x.get("to")->s.starts_with("o2_recycler") || x.get("from")->s.starts_with("o2_recycler"); }), ns.end());
+        cs.erase(std::remove_if(cs.begin(), cs.end(), [](auto& x) { return x.get("id")->s == "o2_recycler"; }), cs.end());
+    });
+    check(e.ok(), "reordered definition without the recycler loads");
+    if (e.ok()) {
+        ds.clear();
+        auto r2 = read_state(*e.def, text, &ds);
+        check(r2 && r2->components.at("reactor").condition == 0.4 && r2->components.at("tank_port").fill == 0.25, "state applies by ID after reordering");
+        check(has(ds, "STATE_ORPHAN", false) && has(ds, "STATE_DEFINITION", false), "orphan and digest change reported as warnings");
+        const std::string again = r2 ? save(*r2) : "";
+        ds.clear();
+        auto r3 = read_state(d, again, &ds);
+        check(r3 && r3->components.at("o2_recycler").condition == 1 && again.find("o2_recycler") != std::string::npos, "orphan carried in the save");
+    }
+    ds.clear();
+    check(!read_state(d, R"({"format": "ydship-state/1", "ship": "other"})", &ds) && has(ds, "STATE_SHIP"), "state for another ship refused");
+    ds.clear();
+    check(!read_state(d, R"({"format": "ydship-state/1", "ship": "test_tug", "components": {"reactor": {"condition": 2}}})", &ds) && has(ds, "RANGE"),
+          "condition beyond 1 refused");
+    ds.clear();
+    check(!read_state(d, R"({"format": "ydship-state/1", "ship": "test_tug", "damage": {"engine_room_port": [1, 1]}})", &ds) && has(ds, "STATE_VALUE"),
+          "damage needs one value per layer");
+}
+
+static void discovery() {
+    std::printf("-- Schema discovery\n");
+    for (const char* s : {"", "ship", "type", "catalog", "state", "families", "networks", "sizes", "codes", "conventions"}) {
+        auto v = json::parse(schema_json(s));
+        check(v && !v->get("error"), (std::string("schema section '") + s + "' is JSON").c_str(), v ? double(v->members.size()) : 0);
+    }
+    auto f = json::parse(schema_json("families"));
+    check(f && f->get("families")->members.size() == families().size(), "every family listed", double(families().size()));
+    const auto* thr = f ? f->get("families")->get("thruster") : nullptr;
+    check(thr && thr->get("capabilities")->get("thrust_n")->get("type")->get("unit")->s == "N", "capabilities carry SI units");
+    check(size_class_for(12) == "small" && size_class_for(22) == "small" && size_class_for(40) == "medium" && size_class_for(400) == "flagship" &&
+          size_class_for(405) == "beyond", "size bins");
+}
+
+int main() {
+    parser();
+    legacy();
+    tug();
+    malformed();
+    digest_and_state();
+    discovery();
+    std::printf(failed ? "%d FAILED\n" : "all good\n", failed);
+    return failed ? 1 : 0;
+}

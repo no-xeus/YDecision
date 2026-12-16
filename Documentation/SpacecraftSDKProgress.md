@@ -9,7 +9,8 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 
 | Stage | State | Commit | Evidence |
 |---|---|---|---|
-| S0 baseline and contract | done | see git log | 19/19 CTest, 11.8 s. Map and contract in SpacecraftSDK.md |
+| S0 baseline and contract | done | 6536d26 | 19/19 CTest, 11.8 s. Map and contract in SpacecraftSDK.md |
+| S1 schema and registry | done | see git log | craft_test all good; CTest 22/22 |
 
-Next task: S1 — `src/craft/` schema and component registry, `yd-craft schema|validate`, legacy craft fixture.
+Next task: S2 — loft/cross-section hull construction in `asset/yda` producing .yda, referenced from ship `assets`.
 Blockers: Vulkan captures unverified on this machine (no `vulkaninfo`; render node present).
