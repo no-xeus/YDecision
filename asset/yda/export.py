@@ -153,6 +153,20 @@ def write(path, meta, lods, textures, shapes):
     return len(out)
 
 
+def meta_of(path):
+    """The metadata alone: header, chunk table and the META chunk, without reading the rest."""
+    with open(path, 'rb') as f:
+        h = HEADER.unpack(f.read(HEADER.size))
+        if h[0] != MAGIC or h[1] != VERSION: raise ValueError('%s: not a YDA1 file' % path)
+        table = f.read(h[2] * CHUNK.size)
+        for k in range(h[2]):
+            t, g, idx, lvl, _, p0, p1, size, off = CHUNK.unpack_from(table, k * CHUNK.size)
+            if t == META:
+                f.seek(off)
+                return json.loads(f.read(size))
+    raise ValueError('%s: no metadata' % path)
+
+
 def read(path_or_bytes):
     b = path_or_bytes if isinstance(path_or_bytes, (bytes, bytearray)) else open(path_or_bytes, 'rb').read()
     h = HEADER.unpack_from(b, 0)

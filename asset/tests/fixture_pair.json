@@ -1,0 +1,6 @@
+{
+  "id": "test_pair",
+  "kind": "assembly",
+  "components": {"fixture": "fixture.json"},
+  "instances": [{"name": "a", "component": "fixture", "at": [0, 0, 0]}, {"name": "b", "component": "fixture", "at": [0, 1, 0]}]
+}

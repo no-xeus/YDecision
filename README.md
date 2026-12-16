@@ -12,6 +12,7 @@ ship to fly, land and walk about in, air, clouds and shadows of mountains, custo
     ./build/yd --descent <folder>       # flies from space to the ground and measures it
     ./build/yd --asset-bench <folder>   # the benchmark assets: against their previews, close up, by the thousand
     ./build/yd --asset-stream <folder>  # hundreds of distinct assets streamed past (build them with `yd-asset family`)
+    ./build/yd --asset-assembly <x.yds> <folder>   # an assembly (`cmake --build build --target assemblies`) on the ground
 
 Needs clang or gcc, CMake, glslc and SDL3; the other libraries are fetched at the versions in `CMakeLists.txt`.
 `--validate` checks every Vulkan call and needs the package `Vulkan-ValidationLayers`.
@@ -52,7 +53,8 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
 - `src/sky`: what the card works out beside the triangles: air, shadows of mountains, clouds, exposure. `src/stones`: loose stones.
 - `asset/`: the asset authoring tools (recipes in, `.yda` out) and `asset/runtime/`, the reader and streaming rules the game
   uses. `src/assets` streams and draws `.yda` files, `src/proxy` gives them Jolt collision, `src/yard` lays out the benchmarks.
-  `asset/yd-asset ops` lists what a recipe can say. See Documentation/AssetAuthoring.md.
+  `asset/yd-asset ops` lists what a recipe can say; parts can import OBJ, glTF, FBX or .blend files, and
+  `asset/yd-asset assemble` lays components out by sockets. See Documentation/AssetAuthoring.md.
 
 ## Rules that keep it precise
 

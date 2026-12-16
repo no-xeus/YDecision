@@ -1,5 +1,7 @@
 #include "yard.h"
 #include <filesystem>
+#include <map>
+#include "yda_stream.h"
 
 using glm::dquat;
 using glm::dvec3;
@@ -113,6 +115,34 @@ std::vector<Prop> Yard::grid(const World& world, const Camera& c, const std::str
         const double x = (double(i % side) - (side - 1) / 2.0) * spacing, z = double(i / side) * spacing;
         out.push_back({k->asset, uint32_t((1u << 23) + i), g.at(mid, x, z, -0.02), g.rot * glm::angleAxis(double(i) * 0.7, dvec3(0, 1, 0)), 1});
     }
+    return out;
+}
+
+Placed place_assembly(Assets& assets, const std::string& path, const World& world, const Camera& c, double ahead, uint32_t first_id) {
+    Placed out;
+    const auto a = yda::read_assembly(path, &out.why);
+    if (!a) return out;
+    const Ground g = ground_before(world, c);
+    const dvec3 origin = g.at(c.pos + g.front * ahead, 0, 0);
+    struct Comp { uint32_t asset; std::shared_ptr<const Proxy> proxy; };
+    std::map<std::string, Comp> comps;
+    for (const yda::Placement& p : a->instances) {
+        auto it = comps.find(p.file);
+        if (it == comps.end()) {
+            if (!std::filesystem::exists(p.file)) {
+                out.why = p.file + " (component of " + a->id + ") not found";
+                return Placed{{}, {}, 0, out.why};
+            }
+            std::string why;
+            it = comps.emplace(p.file, Comp{assets.add(p.file), load_proxy(p.file, &why)}).first;
+        }
+        // Manifest space is the yard's asset space: +y up, -z the front. Doubles until the prop.
+        const dquat rot = g.rot * glm::normalize(dquat(p.rot[3], p.rot[0], p.rot[1], p.rot[2]));
+        const dvec3 at = origin + g.rot * dvec3(p.pos[0], p.pos[1], p.pos[2]);
+        out.props.push_back({it->second.asset, first_id + uint32_t(out.props.size()), at, rot, float(p.scale)});
+        if (it->second.proxy && std::abs(p.scale - 1) < 1e-6) out.fixed.push_back({it->second.proxy, at, rot});
+    }
+    out.components = comps.size();
     return out;
 }
 

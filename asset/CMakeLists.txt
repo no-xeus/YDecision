@@ -45,10 +45,13 @@ set(YDA_OUT "${CMAKE_BINARY_DIR}/assets")
 # The C++ reader is tested on what the Python writer makes, so the two cannot drift apart.
 add_test(NAME asset_fixture COMMAND "${Python3_EXECUTABLE}" -B "${YDA_TOOL}" build "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture.json"
          -o "${YDA_OUT}/test" --texture-max 128 --no-preview --no-blender -q)
-set_tests_properties(asset_fixture PROPERTIES FIXTURES_SETUP yda_fixture)
+add_test(NAME asset_assembly COMMAND "${Python3_EXECUTABLE}" -B "${YDA_TOOL}" assemble "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture_assembly.json"
+         -o "${YDA_OUT}/test" --texture-max 128 --no-blender -q)
+set_tests_properties(asset_assembly PROPERTIES DEPENDS asset_fixture)
+set_tests_properties(asset_fixture asset_assembly PROPERTIES FIXTURES_SETUP yda_fixture)
 add_test(NAME asset COMMAND asset_test "${YDA_OUT}/test/test_fixture.yda")
 set_tests_properties(asset PROPERTIES FIXTURES_REQUIRED yda_fixture)
-add_test(NAME asset_stream COMMAND $<IF:$<BOOL:${YDA_SANITIZERS}>,stream_test_san,stream_test> "${YDA_OUT}/test/test_fixture.yda")
+add_test(NAME asset_stream COMMAND $<IF:$<BOOL:${YDA_SANITIZERS}>,stream_test_san,stream_test> "${YDA_OUT}/test/test_fixture.yda" "${YDA_OUT}/test/test_assembly.yds")
 set_tests_properties(asset_stream PROPERTIES FIXTURES_REQUIRED yda_fixture)
 if(YDA_SANITIZERS)
   add_test(NAME asset_damage COMMAND asset_test_san "${YDA_OUT}/test/test_fixture.yda")
@@ -75,3 +78,14 @@ foreach(r ${YDA_RECIPES})
   list(APPEND yda_outputs "${YDA_OUT}/${name}.yda")
 endforeach()
 add_custom_target(assets DEPENDS ${yda_outputs})
+# The example assemblies (recipes/assemblies/): their components are built through the cache, then the manifests written.
+file(GLOB YDA_ASSEMBLIES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/recipes/assemblies/*.json")
+set(yds_outputs)
+foreach(r ${YDA_ASSEMBLIES})
+  get_filename_component(name ${r} NAME_WE)
+  add_custom_command(OUTPUT "${YDA_OUT}/assemblies/${name}.yds"
+    COMMAND "${Python3_EXECUTABLE}" -B "${YDA_TOOL}" assemble "${r}" -o "${YDA_OUT}/assemblies"
+    DEPENDS "${r}" ${YDA_RECIPES} ${YDA_SOURCES} VERBATIM)
+  list(APPEND yds_outputs "${YDA_OUT}/assemblies/${name}.yds")
+endforeach()
+add_custom_target(assemblies DEPENDS ${yds_outputs})

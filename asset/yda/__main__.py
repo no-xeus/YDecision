@@ -13,6 +13,8 @@ import argparse, inspect, json, os, sys
 def _summary(rep):
     lines = ['%s: %s (%d pass, %d warn, %d fail)' % (rep['asset'], rep['status'].upper(), rep['counts']['pass'], rep['counts']['warn'], rep['counts']['fail'])]
     if 'file' in rep: lines.append('  %s  %.1f MiB  %.1f s' % (rep['file'], rep['bytes'] / 2 ** 20, rep['total_seconds']))
+    if isinstance(rep.get('cache'), str): lines.append('  cache: %s' % rep['cache'])
+    elif rep.get('cache'): lines.append('  cache: ' + ', '.join('%s %d/%d' % (k, v['hit'], v['hit'] + v['miss']) for k, v in sorted(rep['cache'].items())))
     lines.append('  LOD faces %s, texture %d px, density median %.0f px/m (target %d)' % (rep['lods'], rep['texture'], rep['density']['median'], rep['density']['target']))
     for c in rep['checks']:
         if c['status'] != 'pass':
@@ -44,12 +46,17 @@ def main(argv=None):
     b.add_argument('--texture-max', type=int); b.add_argument('--png', action='store_true')
     b.add_argument('--no-preview', action='store_true'); b.add_argument('--no-blender', action='store_true')
     b.add_argument('--json', action='store_true'); b.add_argument('-q', '--quiet', action='store_true')
+    b.add_argument('--no-cache', action='store_true', help='compute every stage; store nothing')
+    b.add_argument('--force', action='store_true', help='rebuild even if the file is up to date (stages still come from the cache)')
     for name in ('validate', 'info'):
         s = sub.add_parser(name); s.add_argument('file', nargs='+'); s.add_argument('--json', action='store_true')
     p = sub.add_parser('preview'); p.add_argument('file'); p.add_argument('-o', '--out')
     o = sub.add_parser('ops'); o.add_argument('--json', action='store_true')
     c = sub.add_parser('compare', help='the CPU preview against `yd --asset-bench DIR` pictures')
     c.add_argument('bench'); c.add_argument('--assets', default='build/assets'); c.add_argument('--json', action='store_true')
+    asm = sub.add_parser('assemble', help='an assembly recipe: its components built, its manifest (.yds) written')
+    asm.add_argument('recipe'); asm.add_argument('-o', '--out', default='build/assets'); asm.add_argument('--texture-max', type=int)
+    asm.add_argument('--no-blender', action='store_true'); asm.add_argument('--json', action='store_true'); asm.add_argument('-q', '--quiet', action='store_true')
     f = sub.add_parser('family', help='many distinct variants of a recipe, for benchmarks')
     f.add_argument('recipe', nargs='+'); f.add_argument('-n', type=int, default=64, help='variants of each recipe')
     f.add_argument('-o', '--out', default='build/assets/family'); f.add_argument('--texture-max', type=int, default=512)
@@ -60,10 +67,27 @@ def main(argv=None):
         if a.cmd == 'build':
             from . import build, blender
             recipe = json.load(open(a.recipe))
+            recipe.setdefault('base_dir', os.path.dirname(os.path.abspath(a.recipe)))   # imports are found beside the recipe
             bl = None if a.no_blender else blender.find()
             log = (lambda *x: None) if a.quiet or a.json else (lambda *x: print(*x, file=sys.stderr))
-            rep = build.build(recipe, a.out, a.texture_max, preview=not a.no_preview, pngs=a.png, blender=bl, log=log)
+            from .cache import Off
+            rep = build.build(recipe, a.out, a.texture_max, preview=not a.no_preview, pngs=a.png, blender=bl, log=log,
+                              cache=Off() if a.no_cache else None, force=a.force)
             print(json.dumps(rep, indent=1) if a.json else _summary(rep))
+            return 1 if rep['status'] == 'fail' else 0
+        if a.cmd == 'assemble':
+            from . import assembly, blender
+            r = json.load(open(a.recipe))
+            log = (lambda *x: None) if a.quiet or a.json else (lambda *x: print(*x, file=sys.stderr))
+            rep = assembly.build(r, a.out, os.path.dirname(os.path.abspath(a.recipe)), log=log, texture_max=a.texture_max,
+                                 preview=False, blender=None if a.no_blender else blender.find())
+            if a.json: print(json.dumps(rep, indent=1))
+            else:
+                t = rep['totals']
+                print('%s: %s, %d instances of %d assets, %d LOD 0 triangles, %.1f MiB of files%s' % (rep['asset'], rep['status'].upper(), t['instances'],
+                      t['distinct_assets'], t['lod0_faces'], t['bytes'] / 2 ** 20, '' if rep['rewritten'] else ' (unchanged)'))
+                for c in rep['checks']:
+                    if c['status'] != 'pass': print('  fail %-10s %s' % (c['code'], c.get('msg', '')))
             return 1 if rep['status'] == 'fail' else 0
         if a.cmd == 'family':
             from . import family
@@ -79,8 +103,8 @@ def main(argv=None):
             for r in bad[:10]: print('  %s: %s' % (r['id'], r.get('error', r['status'])))
             return 1 if bad else 0
         if a.cmd == 'validate':
-            from . import validate
-            reps = [validate.check(f) for f in a.file]
+            from . import validate, assembly
+            reps = [assembly.check(f) if f.endswith('.yds') else validate.check(f) for f in a.file]
             print(json.dumps(reps if len(reps) > 1 else reps[0], indent=1) if a.json else '\n'.join(_summary(r) for r in reps))
             return 1 if any(r['status'] == 'fail' for r in reps) else 0
         if a.cmd == 'info':

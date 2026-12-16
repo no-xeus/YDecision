@@ -60,16 +60,16 @@ def obb(P):
     return best
 
 
-def convex_hull(P, eps=1e-9):
+def convex_hull(P, eps=1e-9, _reduce=True):
     P = np.unique(np.round(np.asarray(P, float), 9), axis=0)
     if len(P) < 4: raise ValueError('a hull needs 4 points')
-    if len(P) > 400:
+    if len(P) > 400 and _reduce:
         # Exact, and fast: a hull of the points extreme in many directions, then only the points still outside it.
         from .uv import fibonacci
         ext = P[np.unique(np.argmax(P @ fibonacci(600).T, 0))]
         if len(ext) >= 4:
             try:
-                hp, ht = convex_hull(ext, eps)
+                hp, ht = convex_hull(ext, eps, _reduce=False)   # once: ext can itself be over 400 points
                 n = np.cross(hp[ht[:, 1]] - hp[ht[:, 0]], hp[ht[:, 2]] - hp[ht[:, 0]])
                 n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-30)
                 d = np.zeros(len(P))

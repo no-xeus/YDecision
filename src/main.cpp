@@ -29,6 +29,7 @@ struct Options {
     std::string assets = YD_ASSETS;     // where the benchmark assets are (cmake --build build --target assets)
     std::string asset_bench;            // folder for the asset benchmark's pictures and numbers
     std::string asset_stream;           // folder for the streaming and lifecycle benchmark (many distinct assets)
+    std::string asset_assembly, assembly_out;   // an assembly manifest (.yds) and where its pictures go
     VkExtent2D size{1600, 900};
     bool studio = false;
     int rig = 0;
@@ -994,6 +995,55 @@ static double percentile(std::vector<double> v, double p) {
     return v[std::min(v.size() - 1, size_t(p / 100 * double(v.size() - 1) + 0.5))];
 }
 
+// An assembly manifest on the ground: every component read, every instance drawn, from above and at eye height.
+static void asset_assembly(const Options& o, const World& world) {
+    std::filesystem::create_directories(o.assembly_out);
+    Gpu gpu(nullptr, o.size, false, o.validate);
+    Renderer r(gpu, world);
+    r.hurry();
+    const int complaints = Gpu::complaints;
+    const auto spots = places(world);
+    Camera c = spots[3].cam;
+    const Placed placed = place_assembly(r.assets(), o.asset_assembly, world, c, 8);
+    if (!placed.why.empty()) throw std::runtime_error("assembly: " + placed.why);
+    const Body& b = world.nearest(c.pos);
+    const dvec3 up = glm::normalize(c.pos - b.pos);
+    const dvec3 front = glm::normalize(c.forward() - up * glm::dot(c.forward(), up));
+    dvec3 lo(1e30), hi(-1e30);
+    for (const Prop& p : placed.props) lo = glm::min(lo, p.pos), hi = glm::max(hi, p.pos);
+    const dvec3 mid = (lo + hi) / 2.0;
+    const double span = glm::length(hi - lo) + 4;
+    auto scene = [&](const dvec3& eye, const dvec3& at) {
+        Scene s{c};
+        s.cam.pos = eye;
+        s.cam.look_along(glm::normalize(at - eye), up);
+        s.props = placed.props;
+        for (const Prop& p : placed.props) s.things.push_back(shadow_box(r.assets(), p));
+        return s;
+    };
+    const dvec3 right = glm::cross(front, up);
+    const Scene views[2] = {scene(mid - front * span * 0.45 - right * span * 0.3 + up * span * 0.6, mid), scene(placed.props.front().pos - front * 3.0 + up * 1.7, placed.props.front().pos + up * 0.8)};
+    int ready_frame = -1;
+    for (int i = 0; i < 2000; ++i) {
+        r.draw(views[0], [](VkCommandBuffer) {});
+        bool all = true;
+        for (const Prop& p : placed.props) all &= r.assets().ready(p.asset);
+        if (all && ready_frame < 0) ready_frame = i + 1;
+        if (all && i > 300) break;
+    }
+    const char* names[2] = {"overview", "eye"};
+    for (int v = 0; v < 2; ++v) {
+        for (int i = 0; i < 240; ++i) r.draw(views[v], [](VkCommandBuffer) {});
+        std::vector<uint8_t> rgba;
+        gpu.read_back(rgba);
+        save_png(o.assembly_out + "/assembly_" + names[v] + ".png", gpu.size, rgba);
+    }
+    const auto& a = r.assets().stats;
+    printf("assembly %s: %zu instances of %zu files, %zu fixed for collision; all drawable after %d frames; at eye height %zu drawn in %zu draws, %.1f k triangles; %.1f MiB resident; %d validation messages\n",
+           std::filesystem::path(o.asset_assembly).stem().c_str(), placed.props.size(), placed.components, placed.fixed.size(), ready_frame,
+           a.visible, a.draws, a.triangles / 1e3, a.resident / 1048576.0, Gpu::complaints - complaints);
+}
+
 static void asset_stream(const Options& o, const World& world) {
     std::filesystem::create_directories(o.asset_stream);
     FILE* out = fopen((o.asset_stream + "/stream.jsonl").c_str(), "w");
@@ -1777,15 +1827,17 @@ int main(int argc, char** argv) {
         else if (a == "--assets" && next) o.assets = argv[++i];
         else if (a == "--asset-bench" && next) o.asset_bench = argv[++i];
         else if (a == "--asset-stream" && next) o.asset_stream = argv[++i];
+        else if (a == "--asset-assembly" && i + 2 < argc) o.asset_assembly = argv[++i], o.assembly_out = argv[++i];
         else {
-            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder] [--assets folder]\n");
+            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder | --asset-assembly manifest.yds folder] [--assets folder]\n");
             return 2;
         }
     }
     try {
         const World world;
         if (!o.asset_bench.empty()) asset_bench(o, world);
-        if (!o.asset_stream.empty()) asset_stream(o, world);
+        else if (!o.asset_stream.empty()) asset_stream(o, world);
+        else if (!o.asset_assembly.empty()) asset_assembly(o, world);
         else if (!o.shots.empty()) shots(o, world);
         else if (!o.descent.empty()) descent(o, world);
         else play(o, world);

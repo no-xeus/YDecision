@@ -65,3 +65,17 @@ working build. In a fresh checkout with no benchmark assets built, `proxy` fails
 16a9189 fails the same way, so this predates A6.1. Vulkan: `--validate --asset-stream` gives 0 messages in both runs, after
 `TRANSFER_SRC` was added to the arenas. Performance and identity results are in AssetAuthoring.md. Not checked: a cold page
 cache, devices other than RADV on the RX 9070, and budgets below the group-0 floor beyond reporting it.
+
+## Asset imports, caching and assemblies (A6.2), 2026-12-16
+feature/asset-authoring: yda/importers.py (OBJ/MTL, glTF/GLB, and FBX, .blend and others through Blender's convert job),
+png.py, nearest.py, transfer.py (material and normal transfer, CPU high-poly bake), cache.py with build.py staged, assembly.py
+and `assemble`, asset/runtime `read_assembly`, src/yard `place_assembly`, `--asset-assembly`. Existing defects fixed along the
+way: uv.pack looped forever when padding alone filled a small texture (it now fails with a message); convex_hull recursed
+without end when over 400 points were extreme (a 642-vertex sphere); the A6.1 commit let `--asset-bench` fall through into
+play (the mode chain is restored). CTest 14/14 (asset_assembly added; asset_py has 12 more tests: PNG filters and types,
+nearest against brute force, OBJ with two MTL materials, GLB with textures, a CPU bake of an imported high-poly source,
+cache stages and equivalence, import changes, assemblies, files from before 1.1; asset_blender adds an FBX and a .blend
+import). This Blender package's Python FBX exporter does not run (`ExportFBX` has no `use_space_transform`), so the test
+writes ASCII FBX itself. Vulkan: `--validate --asset-assembly` gives 0 messages for spine and depot_pair. All four
+benchmarks rebuilt at 2048 px with tool 1.1 pass with no warnings. Not checked: real third-party files (only files made
+here), Collada and USD (not in this Blender), and assemblies with collision under play.

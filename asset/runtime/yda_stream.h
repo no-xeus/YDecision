@@ -24,6 +24,19 @@ std::vector<double> meta_numbers(std::string_view json, std::string_view array, 
 // The strings of the array at a path of nested objects: meta_strings(m, {"content", "textures", "albedo"}).
 std::vector<std::string> meta_strings(std::string_view json, std::initializer_list<std::string_view> path);
 
+// An assembly manifest (.yds, asset/yda/assembly.py): where each instance of which file goes. Files are resolved
+// against the manifest's folder; keys are stable across rebuilds. Positions are doubles, as world positions are.
+struct Placement {
+    std::string key, name, component, file;
+    double pos[3] = {0, 0, 0}, rot[4] = {0, 0, 0, 1}, scale = 1;   // rot: x, y, z, w
+};
+struct Assembly {
+    std::string id, build_key;
+    std::vector<Placement> instances;
+    std::vector<std::pair<std::string, std::string>> components;   // file, content digest
+};
+std::optional<Assembly> read_assembly(const std::string& path, std::string* error = nullptr);
+
 // What the runtime keeps of an asset's metadata.
 struct Facts {
     std::string id, mode;              // mode: atlas or trim

@@ -29,5 +29,15 @@ struct Yard {
     std::vector<Fixed> fixed;
     std::vector<Prop> fixed_props;
 };
+// An assembly (asset/yda/assembly.py writes .yds manifests) laid out on the ground `ahead` metres before the camera,
+// its +z away from the camera as the yard's is. Each component file is added to Assets once. Instances keep the
+// manifest's stable keys as their ids' order; those at scale 1 whose file has a proxy also stay put in the simulation.
+struct Placed {
+    std::vector<Prop> props;
+    std::vector<Fixed> fixed;
+    size_t components = 0;
+    std::string why;              // empty when it loaded
+};
+Placed place_assembly(Assets& assets, const std::string& path, const World& world, const Camera& c, double ahead, uint32_t first_id = 1u << 24);
 // The shadow box of a prop: its drawn bounds, as a thing that is not drawn itself.
 Thing shadow_box(const Assets& assets, const Prop& p);

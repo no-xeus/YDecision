@@ -31,7 +31,7 @@ CLASSES = {
     'scatter': dict(density=256, max_size=1024, lod0_faces=6000, faces_per_m2=6000),
 }
 RESERVED = {'name', 'shape', 'material', 'at', 'rot', 'scale', 'mirror', 'array', 'radial', 'ops', 'uv', 'smooth', 'collide',
-            'detail', 'high', 'blender'}
+            'detail', 'high', 'blender', 'file', 'select', 'units', 'up', 'materials'}
 ID = re.compile(r'^[a-z][a-z0-9_]{2,47}$')
 
 

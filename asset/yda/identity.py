@@ -49,6 +49,25 @@ def make(src, out_dir):
     return out
 
 
+def set_meta(path, meta):
+    """Replace a file's metadata in place (tests of older and altered files). The new JSON must not be longer; it is
+    padded with spaces, which JSON readers skip, so no chunk moves."""
+    b = bytearray(open(path, 'rb').read())
+    meta_at, meta_size = _meta(b)
+    text = json.dumps(meta, separators=(',', ':')).encode()
+    if len(text) > meta_size: raise ValueError('%s: new metadata is %d bytes longer' % (path, len(text) - meta_size))
+    b[meta_at:meta_at + meta_size] = text + b' ' * (meta_size - len(text))
+    open(path, 'wb').write(b)
+
+
+def _meta(b):
+    h = export.HEADER.unpack_from(b, 0)
+    for k in range(h[2]):
+        t, g, idx, lvl, _, p0, p1, size, off = export.CHUNK.unpack_from(b, export.HEADER.size + k * export.CHUNK.size)
+        if t == export.META: return off, size
+    raise ValueError('no metadata')
+
+
 if __name__ == '__main__':
     import sys
     print(json.dumps(make(sys.argv[1], sys.argv[2]), indent=1))

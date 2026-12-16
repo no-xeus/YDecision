@@ -10,8 +10,14 @@ asset/yd-asset ops                                     # every shape, op, layer,
 asset/yd-asset build asset/recipes/drum_fuel.json -o build/assets [--png] [--texture-max 512] [--no-blender] [--json]
 asset/yd-asset validate build/assets/drum_fuel.yda     # the same checks, on any built file
 asset/yd-asset info build/assets/drum_fuel.yda         # groups, LODs and switch distances
+asset/yd-asset assemble asset/recipes/assemblies/spine.json -o build/assets/assemblies   # components built, .yds written
+asset/yd-asset family asset/recipes/drum_fuel.json -n 64 -o build/assets/family          # distinct variants, for benchmarks
 cmake --build build --target assets                    # the four benchmarks, into build/assets/
+cmake --build build --target assemblies                # the example assemblies, into build/assets/assemblies/
 ```
+
+Builds are incremental (see [Imports, caching and assemblies](#imports-caching-and-assemblies)): `--force` rebuilds a
+file that is up to date, and `--no-cache` computes every stage and stores nothing.
 
 The outputs (`.yda`, `.preview.png`, `.report.json` and, with `--png`, the texture sheets) go to the build tree. They
 are generated, PNG is an LFS type, and AGENTS.md asks for bakes to be staged separately, so they are not committed.
@@ -32,7 +38,7 @@ are generated, PNG is an LFS type, and AGENTS.md asks for bakes to be staged sep
 | Textures | `texture` | Mip chains. BC7 sRGB albedo, BC5 normal and BC7 ORM, using the portrait pipeline's own encoders |
 | Collision | `collision` | Per-part boxes and hulls, one hull, a voxel-split decomposition, or a static mesh |
 | Container | `export` | `.yda`, ordered coarse to fine for streaming |
-| Checks | `validate` | 24 checks, see below. Exit status 1 on any failure |
+| Checks | `validate` | 25 checks, see below. Exit status 1 on any failure |
 | Preview | `preview` | CPU render of the compressed data: three views, the LOD strip, texture sheets with UVs, and collision |
 
 ## Recipes
@@ -50,6 +56,85 @@ are generated, PNG is an LFS type, and AGENTS.md asks for bakes to be staged sep
   Rust `coverage` is the fraction of open surface that rusts.
 * **Textures**: `atlas` (unique UVs, baked occlusion and wear) or `trim` (horizontal strips per material, u repeats,
   one sheet shared by a whole kit). Trim noise tiles along u, and occlusion goes into vertex colour.
+
+## Imports, caching and assemblies
+
+Added in A6.2. Recipes without imports or assemblies build as before, and files from before tool 1.1 still read.
+
+**Imports.** A part with `"shape": "import"` takes its triangles from a file:
+`{"shape": "import", "file": "hull.glb", "select": "regex on object names", "materials": {"source name": "recipe name"},
+"units": 0.01, "up": "z", "smooth": 60}` plus the usual `at`, `rot`, `scale`, `ops` and `collide`. Paths are relative to
+the recipe.
+
+* **OBJ/MTL** (`yda/importers.py`): `Kd` (sRGB, converted to linear), `Pr`/`Pm` (PBR extension), `Ns` as roughness
+  when there is no `Pr`, and `map_Kd`, `map_Pr`, `map_Pm`, `map_Ka`/`map_ao`, `bump` and `norm` maps with `-bm`.
+* **glTF 2.0 / GLB**: the node hierarchy with TRS or matrices, triangle strips and fans, metallic-roughness factors and
+  textures, normal and occlusion maps, and embedded, data-URI or external images. PNG is read without a library
+  (`yda/png.py`: every colour type, bit depth and row filter, no interlacing); other image formats go through Blender.
+  Sparse accessors, `texCoord` other than 0 and `KHR_texture_transform` are refused with a message.
+* **Through Blender**: `.fbx` `.blend` `.dae` `.ply` `.stl` `.abc` `.usd*` `.x3d` are converted to GLB with modifiers applied
+  (`asset/blender/run.py convert`), then read as glTF. Blender 5.0 reads FBX with its native importer (`wm.fbx_import`).
+  The Blender used here has no Collada or USD importer; those files fail with a message that names the Blender version.
+
+Imported parts are unwrapped again with the pipeline's UVs (charts and packing at the class density), so LODs,
+lightmap UVs and streaming work as for generated parts.
+
+**Imported PBR materials.** A recipe material `{"import": "source material", "reach": 0.02, "layers": [...]}` takes its
+base from the source. For each texel the nearest point on the source surface is found (`yda/nearest.py`, a uniform grid,
+exact against brute force; at edges a face that faces away is not taken). The source's albedo, roughness, metal and AO
+are sampled there through the source UVs. Normal maps are converted from the source's tangent frames to the pipeline's,
+and bump maps are added to height. Recipe layers then wear the result like a preset. The build log gives the share of
+texels found within `reach`.
+
+**High-poly sources.** `"bake": {"source": {"file": "high.obj", "at": ..., "units": ...}}` bakes an imported high-poly
+mesh onto LOD 0. Blender bakes it when present. `"highpoly": "cpu"`, or no Blender, uses the CPU bake in
+`yda/transfer.py`: nearest point within `bake.reach`, normal in the low mesh's tangent frame, coverage in the metadata.
+
+**Caching.** `yda/cache.py` stores stage results by content: `geometry` (assembly, pivot, UVs), `lod` (chain, vertex
+streams, vertex AO), `high`, `material:<name>` (with its ao and curvature maps), `textures` (encoded) and `collision`.
+Each key is a digest of the recipe parts the stage reads, the keys of the stages before it, the content of every
+imported file and of what it names (MTL, images, buffers), the Blender version where Blender works, and the source of
+the modules that compute the stage. A changed module therefore invalidates only its stages. A build whose
+whole key equals the `build_key` of the file already there (with digests that still verify) is not redone. The cache
+is in `build/assets/.cache` (`$YDA_CACHE`), written atomically, and can be deleted at any time. Measured at 2048 px:
+drum from nothing 132 s, the same drum with one material layer changed 24.7 s (geometry, LODs, collision and the other
+material from the cache), unchanged 0.1 s. A build from the cache is identical to one without it (same content digests;
+`test_import.py`). With the four benchmarks at 2048 px and the examples, the cache is 626 MiB.
+
+**Assemblies.** `yda/assembly.py` places reusable components: recipes (built through the cache), built `.yda` files, or
+other assemblies (flattened, with name paths such as `north/wall_a`).
+
+```json
+{"id": "spine", "kind": "assembly",
+ "components": {"section": "../components/hull_section.json", "tank": "../drum_fuel.json"},
+ "instances": [{"name": "s1", "component": "section", "at": [0, 1.8, 0]},
+               {"name": "s2", "component": "section", "attach": {"socket": "fore", "to": "s1.aft"}},
+               {"name": "tanks", "component": "tank", "at": [3, 0, 0], "array": {"count": 4, "step": [0, 0, 0.7]}}],
+ "sockets": [{"name": "tail", "from": "s2.aft"}]}
+```
+
+* `attach` turns the instance so that its socket points against the target socket, and puts the two together. `turn`
+  rotates it about that line, and `gap` leaves space along it. Attachments may come in any order. Cycles, missing
+  sockets and duplicate names are refused with the names involved.
+* The manifest `<id>.yds` (JSON, `yds1`) lists the components with their content digests, and the instances with
+  double-precision positions, quaternions, scale and a key. A key is a digest of the assembly id and the instance's
+  name path, so it stays the same when other instances are added, removed or reordered. Assembly sockets are passed
+  on, so assemblies attach to each other (`depot_pair`).
+* The manifest is rewritten only when what it lays out changes. `yd-asset validate x.yds` checks that every component
+  is present and unchanged since it was written, that keys are unique, and that the transforms are sound.
+* In the game, `yda::read_assembly` reads manifests and `place_assembly` (src/yard) adds each component once, places
+  the instances on the ground and fixes those at scale 1 for collision.
+  `./build/yd --asset-assembly build/assets/assemblies/spine.yds DIR` takes an overview and an eye-height picture.
+
+Examples: `asset/recipes/components/hull_section.json` (a trim-textured pressure-hull ring with fore, aft and hardpoint
+sockets) and `asset/recipes/assemblies/`: `spine` (four sections flange to flange, one turned a quarter, drums on the
+side hardpoints and a crate on top), `depot` (kit walls socket to socket, drum arrays, a scaled boulder) and
+`depot_pair` (two depots joined through their own sockets).
+
+Checks, 2026-12-16 (texture-max 512 for the components): `spine` 9 instances of 3 files, 43.4 k LOD 0 triangles;
+`depot_pair` 18 instances of 3 files, 138.6 k. Under `--validate`, both draw every instance with 0 messages. Spine
+instances land where their sockets say: drums at x = ±2.482 m (hardpoint 1.6 m plus the drum's 0.882 m top socket),
+tail socket at z = 10.5 m.
 
 ## Quality targets
 
@@ -122,6 +207,7 @@ Each check passes, warns or fails, and the report gives the value and limit. To 
 |---|---|
 | ID | Lowercase snake_case id |
 | FORMAT, STREAM_GROUPS | Writer bug: rebuild with the current tools |
+| CONTENT | Warn: written before tool 1.1, rebuild to get digests. Fail: a payload changed after writing, so rebuild it |
 | NAN, DEGENERATE | An operation pushed points to infinity or collapsed faces (`dent` depth, `flatten` level) |
 | MANIFOLD | Weld or boolean problem. Check overlapping parts that were meant as one |
 | OPEN_EDGES | Close shapes (`caps`). Sheets are fine for kit pieces |
@@ -273,9 +359,14 @@ Results, 2026-12-16, RX 9070 (RADV), 1600x900. Validation run, then timings with
   Arenas are compacted only when an upload fails, never in the background. Shadows are boxes, so a drum's is
   square at the corners. There are no shadow maps or lightmaps (uv1) for assets yet.
 * **Speed**: synthesis evaluates every noise octave per texel in NumPy, so a full 2048 px build takes minutes. Use
-  `--texture-max 512` while iterating, which takes 7–35 s. Cache unchanged materials, or move noise to C++
-  (`tools/`), if final builds become the bottleneck.
-* **Normal bakes**: only Blender can bake high-to-low normals. Without it, relief comes from material height layers.
+  `--texture-max 512` while iterating, which takes 7–35 s. Unchanged stages and materials now come from the cache.
+  Moving noise to C++ (`tools/`) would speed up the first build.
+* **Normal bakes**: Blender bakes generated high-poly parts. Imported high-poly sources also bake on the CPU, by nearest
+  point rather than by cage rays, so deep concavities closer than `reach` can pick up the wrong surface.
+* **Imports**: no skinning, animation, morph targets or instancing extensions. Imported parts keep no source UVs in the
+  game; their texels are transferred instead. Interlaced PNGs and KHR_texture_transform are refused.
+* **Assemblies**: collision is fixed for instances at scale 1 only, because Fixed has no scale. Instances are separate
+  props, with no merged LOD for a whole assembly at a distance.
 * **Encoders**: BC7 uses mode 6 only (one endpoint line per block). That is good for gradients and weak on
   multi-colour blocks such as stripes. A better encoder would raise PSNR on painted detail.
 * **Packing**: shelf packing on many small charts leaves gaps. The boulder reaches 86 % of its density target at

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <cstdlib>
 #include <fstream>
 #include <numeric>
@@ -197,6 +198,59 @@ std::string check_group(const Facts& f, std::span<const Chunk> chunks, uint32_t 
         }
     }
     return {};
+}
+
+std::optional<Assembly> read_assembly(const std::string& path, std::string* error) {
+    auto fail = [&](const std::string& why) -> std::optional<Assembly> {
+        if (error) *error = path + ": " + why;
+        return std::nullopt;
+    };
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return fail("cannot open");
+    std::string s((std::istreambuf_iterator<char>(f)), {});
+    if (s.size() > (64u << 20)) return fail("too large for a manifest");
+    if (meta_string(s, "", "format") != "yds1") return fail("not a yds1 manifest");
+    Assembly a;
+    a.id = meta_string(s, "", "id"), a.build_key = meta_string(s, "", "build_key");
+    std::string folder = path.substr(0, path.find_last_of('/') == std::string::npos ? 0 : path.find_last_of('/') + 1);
+    auto each = [&](std::string_view array, auto&& fn) {
+        size_t i = member(s, 0, array);
+        if (i == NONE || s[i] != '[') return false;
+        i = ws(s, i + 1);
+        while (i < s.size() && s[i] == '{') {
+            const std::string_view obj = std::string_view(s).substr(i, skip_value(s, i) == NONE ? 0 : skip_value(s, i) - i);
+            if (obj.empty() || !fn(obj)) return false;
+            i = ws(s, i + obj.size());
+            if (i < s.size() && s[i] == ',') i = ws(s, i + 1);
+            else break;
+        }
+        return true;
+    };
+    const bool comps = each("components", [&](std::string_view o) {
+        a.components.push_back({folder + meta_string(o, "", "file"), meta_string(o, "", "asset_digest")});
+        return !a.components.back().first.empty();
+    });
+    const bool inst = each("instances", [&](std::string_view o) {
+        Placement p;
+        p.key = meta_string(o, "", "key"), p.name = meta_string(o, "", "name"), p.component = meta_string(o, "", "component");
+        p.file = folder + meta_string(o, "", "file");
+        const char* names[8] = {"px", "py", "pz", "qx", "qy", "qz", "qw", "s"};
+        double v[8];
+        for (int k = 0; k < 8; ++k) {
+            const auto x = meta_number(o, "", names[k]);
+            if (!x) return false;
+            v[k] = *x;
+        }
+        for (int k = 0; k < 3; ++k) p.pos[k] = v[k];
+        for (int k = 0; k < 4; ++k) p.rot[k] = v[3 + k];
+        p.scale = v[7];
+        const double qn = std::sqrt(v[3] * v[3] + v[4] * v[4] + v[5] * v[5] + v[6] * v[6]);
+        if (p.key.empty() || std::abs(qn - 1) > 1e-3 || !(p.scale > 0) || p.file == folder) return false;
+        a.instances.push_back(std::move(p));
+        return true;
+    });
+    if (!comps || !inst || a.instances.empty()) return fail("components or instances missing or malformed");
+    return a;
 }
 
 Facts facts(const Asset& a) {

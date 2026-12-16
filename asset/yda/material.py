@@ -56,8 +56,9 @@ def resolve(spec):
 
 class Ctx:
     """What the synthesis knows at each texel: P, N (world), ao, curv; period tiles noise along x (trim sheets)."""
-    def __init__(self, P, N, ao, curv, period=None, texel=0.002):
+    def __init__(self, P, N, ao, curv, period=None, texel=0.002, base=None):
         self.P, self.N, self.ao, self.curv, self.period, self.texel = P, N, ao, curv, period, texel
+        self.base = base    # per texel albedo (n,3), rough, metal from an imported material, in place of the preset
 
     def noise(self, fn, scale, seed, P=None, **k):
         P = self.P if P is None else P
@@ -153,10 +154,18 @@ def synthesise(spec, ctx):
     n = len(ctx.P)
     var = float(base.get('variation', 0.12))
     s = float(base.get('scale', 0.25))
-    v = ctx.noise(noise.fbm, s, 11, octaves=5)
-    albedo = base['albedo'][None] * (1 + var * v)[:, None]
-    rough = np.clip(np.full(n, float(base['rough'])) + 0.08 * ctx.noise(noise.fbm, s * 0.5, 12, octaves=4), 0.04, 1)
-    metal = np.full(n, float(base['metal']))
+    if ctx.base is not None:
+        # An imported material is already varied; noise is added only when the recipe asks for it.
+        var = float(spec.get('variation', 0.0)) if isinstance(spec, dict) else 0.0
+        v = ctx.noise(noise.fbm, s, 11, octaves=5) if var else 0.0
+        albedo = ctx.base['albedo'] * (1 + var * v)[..., None] if var else ctx.base['albedo'].copy()
+        rough = np.clip(ctx.base['rough'], 0.04, 1)
+        metal = np.clip(ctx.base['metal'], 0, 1)
+    else:
+        v = ctx.noise(noise.fbm, s, 11, octaves=5)
+        albedo = base['albedo'][None] * (1 + var * v)[:, None]
+        rough = np.clip(np.full(n, float(base['rough'])) + 0.08 * ctx.noise(noise.fbm, s * 0.5, 12, octaves=4), 0.04, 1)
+        metal = np.full(n, float(base['metal']))
     height = np.zeros(n)
     for L in base.get('layers', []):
         m, h = _layer(ctx, L, n)

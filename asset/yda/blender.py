@@ -31,6 +31,20 @@ class Blender:
                 raise RuntimeError('Blender %s failed:\n%s' % (kind, (r.stdout + r.stderr)[-2000:]))
             with np.load(dst) as d: return {k: d[k] for k in d.files}
 
+    def job(self, kind, arrays, **opts):
+        """A job whose result is a file of its own (opts output_file): convert, image."""
+        with tempfile.TemporaryDirectory(prefix='yda-blender-') as t:
+            src, job = os.path.join(t, 'in.npz'), os.path.join(t, 'job.json')
+            np.savez(src, **arrays)
+            with open(job, 'w') as f: json.dump(dict(kind=kind, input=src, output=os.path.join(t, 'out.npz'), **opts), f)
+            r = subprocess.run([self.exe, '-b', '--factory-startup', '--python-exit-code', '1', '-P', RUN, '--', job], capture_output=True, text=True)
+            if r.returncode != 0 or not os.path.exists(opts['output_file']):
+                raise RuntimeError('Blender %s failed:\n%s' % (kind, (r.stdout + r.stderr)[-2000:]))
+
+    def version(self):
+        r = subprocess.run([self.exe, '--version'], capture_output=True, text=True)
+        return (r.stdout.splitlines() or ['unknown'])[0].strip()
+
     def process(self, m, ops, cutters=()):
         a = dict(P=m.P, T=m.T, cuts=len(cutters))
         for i, c in enumerate(cutters): a['cut%d_P' % i], a['cut%d_T' % i] = c.P, c.T

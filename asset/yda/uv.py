@@ -218,6 +218,9 @@ def pack(m, density, max_size=2048, padding=4, min_size=64, size=None):
             at, used = _shelves(e, size, padding)
             if used <= size: break
         d *= 0.95
+        if d < density * 1e-3:   # padding alone fills the texture: no density fits
+            raise ValueError('%d charts with %d px padding do not fit a %d px texture; raise the texture size or lower the padding'
+                             % (len(ext), padding, size))
     out = np.zeros_like(uv)
     for f, a in zip(faces, at):
         out[f] = (uv[f] * d + a + 0.5) / size

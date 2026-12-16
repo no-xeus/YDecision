@@ -1,0 +1,32 @@
+{
+  "id": "hull_section",
+  "class": "kit",
+  "description": "A pressure-hull section for spacecraft assemblies: a 3 m ring of 1.6 m radius with bolted end flanges and a frame inside, open at both ends to join the next. Sockets fore and aft along -z/+z, and hardpoints on top and both sides.",
+  "provenance": {"source": "procedural", "author": "yd-asset A6.2 example", "licence": "project"},
+  "materials": {
+    "hull": {"preset": "painted_steel_orange", "variation": 0.05, "layers": [
+      {"type": "tint", "to": {"albedo": [0.55, 0.55, 0.52], "rough": 0.5, "metal": 0}, "scale": 1.5, "amount": 0.85},
+      {"type": "edge_wear", "to": "bare_steel", "width": 1.2, "scale": 0.08, "seed": 11},
+      {"type": "scratches", "to": "bare_steel", "density": 4, "length": 0.2, "seed": 12, "amount": 0.6},
+      {"type": "grime", "to": "dirt", "power": 1.2, "scale": 0.4, "amount": 0.5}
+    ]},
+    "frame": {"preset": "galvanized", "layers": [{"type": "grime", "to": "dirt", "amount": 0.6}]}
+  },
+  "parts": [
+    {"name": "shell", "shape": "lathe", "material": "hull", "seg": 48,
+     "profile": [[1.48, 0], [1.68, 0], [1.68, 0.12], [1.6, 0.18], [1.6, 2.82], [1.68, 2.88], [1.68, 3.0], [1.48, 3.0], [1.48, 2.9], [1.52, 2.9], [1.52, 0.1], [1.48, 0.1], [1.48, 0]],
+     "rot": [90, 0, 0], "at": [0, 0, -1.5]},
+    {"name": "frame_mid", "shape": "lathe", "material": "frame", "seg": 48,
+     "profile": [[1.36, 0], [1.52, 0], [1.52, 0.12], [1.36, 0.12], [1.36, 0]], "rot": [90, 0, 0], "at": [0, 0, -0.06]}
+  ],
+  "texture": {"mode": "trim", "size": 1024, "density": 256, "strips": {"hull": [0.0, 0.8], "frame": [0.8, 1.0]}},
+  "lod": {"ratios": [1, 0.7, 0.5, 0.35]},
+  "collision": {"mode": "mesh"},
+  "sockets": [
+    {"name": "fore", "at": [0, 0, -1.5], "dir": [0, 0, -1]},
+    {"name": "aft", "at": [0, 0, 1.5], "dir": [0, 0, 1]},
+    {"name": "top", "at": [0, 1.6, 0], "dir": [0, 1, 0]},
+    {"name": "left", "at": [-1.6, 0, 0], "dir": [-1, 0, 0]},
+    {"name": "right", "at": [1.6, 0, 0], "dir": [1, 0, 0]}
+  ]
+}

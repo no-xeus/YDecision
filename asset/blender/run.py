@@ -93,4 +93,36 @@ def bake():
     np.savez(job['output'], normal=out['NORMAL'][..., :3] * 2 - 1, hit=out['NORMAL'][..., 3], ao=out['AO'][..., 0])
 
 
-{'process': process, 'bake': bake}[job['kind']]()
+def convert():
+    """Any file Blender reads, out as one GLB: meshes with their modifiers applied, materials and images packed."""
+    src = job['input_file']
+    ext = os.path.splitext(src)[1].lower()
+    if ext == '.blend':
+        bpy.ops.wm.open_mainfile(filepath=src)
+    else:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        # Blender versions differ: 5.0 reads FBX with wm.fbx_import and has no Collada; some builds lack USD or X3D.
+        def first(*names):
+            for mod, op in names:
+                group = getattr(bpy.ops, mod)
+                if op in dir(group): return getattr(group, op)
+            raise SystemExit('this Blender (%s) has no importer for %s' % (bpy.app.version_string, ext))
+        importers = {'.fbx': (('wm', 'fbx_import'), ('import_scene', 'fbx')), '.dae': (('wm', 'collada_import'),),
+                     '.ply': (('wm', 'ply_import'),), '.stl': (('wm', 'stl_import'),), '.abc': (('wm', 'alembic_import'),),
+                     '.x3d': (('import_scene', 'x3d'),), '.usd': (('wm', 'usd_import'),)}
+        key = '.usd' if ext.startswith('.usd') else ext
+        if key not in importers: raise SystemExit('no importer for ' + ext)
+        first(*importers[key])(filepath=src)
+    bpy.ops.export_scene.gltf(filepath=job['output_file'], export_format='GLB', use_selection=False, export_apply=True,
+                              export_yup=True, export_image_format='AUTO', export_animations=False)
+
+
+def image():
+    """Any image Blender reads, out as PNG."""
+    img = bpy.data.images.load(job['input_file'])
+    img.filepath_raw = job['output_file']
+    img.file_format = 'PNG'
+    img.save()
+
+
+{'process': process, 'bake': bake, 'convert': convert, 'image': image}[job['kind']]()

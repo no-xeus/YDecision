@@ -1,0 +1,93 @@
+{
+  "id": "depot",
+  "kind": "assembly",
+  "description": "A fuel depot yard: three kit walls in a run, each joined to the last socket to socket, drums along them (an array), one fallen, and a boulder. Shows components reused, attachment by sockets, arrays and stable instance keys.",
+  "components": {
+    "wall": "../wall_module.json",
+    "drum": "../drum_fuel.json",
+    "boulder": "../boulder.json"
+  },
+  "instances": [
+    {
+      "name": "wall_a",
+      "component": "wall",
+      "at": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "wall_b",
+      "component": "wall",
+      "attach": {
+        "socket": "left",
+        "to": "wall_a.right"
+      }
+    },
+    {
+      "name": "wall_c",
+      "component": "wall",
+      "attach": {
+        "socket": "left",
+        "to": "wall_b.right"
+      }
+    },
+    {
+      "name": "drums",
+      "component": "drum",
+      "at": [
+        -1.2,
+        0,
+        -0.9
+      ],
+      "array": {
+        "count": 4,
+        "step": [
+          0.75,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "drum_fallen",
+      "component": "drum",
+      "at": [
+        2.4,
+        0.3,
+        -1.2
+      ],
+      "rot": [
+        90,
+        30,
+        0
+      ]
+    },
+    {
+      "name": "rock",
+      "component": "boulder",
+      "at": [
+        5.0,
+        0,
+        -3.2
+      ],
+      "rot": [
+        0,
+        40,
+        0
+      ],
+      "scale": 0.8
+    }
+  ],
+  "sockets": [
+    {
+      "name": "open_end",
+      "from": "wall_c.right"
+    },
+    {
+      "name": "start",
+      "from": "wall_a.left"
+    }
+  ]
+}

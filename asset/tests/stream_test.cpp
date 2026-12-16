@@ -315,6 +315,27 @@ int main(int argc, char** argv) {
         printf("      fragmentation %.2f -> %.2f; largest free %.1f -> %.1f MiB (largest mesh %.2f MiB); %zu moves; %zu uploads had been refused with room in pieces\n",
                before, ar.fragmentation(), largest_before / 1048576.0, ar.largest_free() / 1048576.0, biggest / 1048576.0, moves, refused_in_pieces);
     }
+    // Assembly manifests (A6.2), when one is given: placements, nesting, stable keys, components that exist.
+    if (argc > 2) {
+        std::string why;
+        const auto asm_ = yda::read_assembly(argv[2], &why);
+        check(bool(asm_), ("assembly reads: " + why).c_str());
+        if (asm_) {
+            std::map<std::string, const yda::Placement*> by;
+            bool files = true;
+            for (const auto& p : asm_->instances) by[p.name] = &p, files &= std::ifstream(p.file).good();
+            check(asm_->instances.size() == 5 && by.count("row_1") && by.count("nested/b"), "assembly: arrays and nested names", double(asm_->instances.size()));
+            check(files && asm_->components.size() == 1, "assembly: every instance names a file that is there");
+            const auto* b = by["nested/b"];
+            // nested at (0,0,4), turned 90 degrees about y, half size: its b, 1 m up inside, is 0.5 m up.
+            check(b && std::abs(b->pos[1] - 0.5) < 1e-9 && std::abs(b->pos[2] - 4) < 1e-9 && std::abs(b->scale - 0.5) < 1e-12 &&
+                      std::abs(std::abs(b->rot[1]) - std::sqrt(0.5)) < 1e-6, "assembly: nested transforms compose", b ? b->pos[1] : -1);
+            std::map<std::string, int> keys;
+            for (const auto& p : asm_->instances) keys[p.key]++;
+            check(keys.size() == asm_->instances.size(), "assembly: keys are unique");
+        }
+        check(!yda::read_assembly(path, &why), "a .yda is not a manifest");
+    }
     printf("%s\n", failed ? "FAILED" : "all passed");
     return failed != 0;
 }
