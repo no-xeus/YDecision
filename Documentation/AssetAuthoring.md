@@ -173,9 +173,9 @@ takes 2–41 s, BC compression 3–6 s, and validation and preview a few seconds
 * **Drawing** (`src/assets`, `shaders/asset.*`): a 96 MiB vertex and a 48 MiB index arena, allocated once; textures
   in a 768-slot bindless array, descriptor set 2 beside the shared push block. Uploads go through a 32 MiB staging ring
   per frame, at most 24 MiB a frame, recorded into the frame's commands with no waits. A refined texture is a new image;
-  the old levels are copied across on the card, and the old image is freed `FRAMES` frames later. Assets whose group-0
-  textures are byte-identical share one set. Over budget (512 MiB by default), the finest groups of the
-  lowest-priority assets go first; wants linger 2 s, so turning round does not evict.
+  the old levels are copied across on the card, and the old image is freed `FRAMES` frames later. Over budget (512 MiB by
+  default), the finest groups of the lowest-priority assets go first; wants linger 2 s, so turning round does not evict.
+  See *Identity, residency and lifecycle* below for sharing, descriptor recycling and relocation.
   Per frame: frustum and distance culling, the LOD with 12 % hysteresis and a 0.3 s dithered crossfade, then
   instances sorted by asset and LOD into one `vkCmdDrawIndexedIndirect` per pipeline (one-sided, or two-sided for kit
   pieces). Positions are camera-relative floats made from doubles. Lighting is thing.frag's: sun with mountain and
@@ -216,10 +216,61 @@ Checks, 2026-12-16, RX 9070 (RADV), 1920x1080, 4x MSAA:
   Device memory stays at 1472 MiB of 15371 throughout: the arenas are allocated once and nothing grows with the count.
   The rest of the scene costs about 3 ms on the card.
 
+## Identity, residency and lifecycle
+
+Since tool 1.1 (A6.1), the metadata carries `content`: a BLAKE2b-128 digest of every mesh, every texture level and the
+collision payload, and one over all of them (`asset`). `asset/runtime/yda_hash` computes the same digests in C++.
+
+* **Identity**: two assets share one texture set only if their texture keys match. A texture key is a digest over
+  every slot's format, size, level count and the digest of each level, so it covers the full-resolution data, not just
+  the coarse mips. Files from before 1.1 have no digests: they load as before and never share. `yd-asset validate`
+  warns on them (`CONTENT`) and fails a file whose payloads do not match its digests.
+* **Verification**: the reader thread checks each group against its digests before handing it over. A group that does
+  not match is refused, and the asset is not drawn. A damaged level 0 under a matching key therefore cannot reach a
+  shared set.
+* **Residency**: the plan charges a shared set's levels once, to whichever user wants them most, and other users pay
+  only for finer levels. `stats.wanted`, `resident` and the budget count shared textures once.
+* **Descriptors**: the 256 sets are taken when an asset first uploads textures, and returned when its last texture
+  level is shrunk or evicted, after `FRAMES`. The plan never wants more distinct sets than there are. An asset that
+  finds none waits (`deferred`) without blocking the others.
+* **Lifecycle**: an asset that has been out of sight for `idle_s` (20 s) with nothing resident goes dormant. Its head
+  (group 0 bytes) is let go, within `head_budget` (256 MiB), and is read again when it is needed. A rewritten file is
+  noticed by its size and digests.
+* **Arenas**: when an upload fails because the vertex or index arena is fragmented but has room in total, up to
+  `relocate_per_frame` (8 MiB) of meshes are moved into lower holes. The copy is a same-buffer `vkCmdCopyBuffer`, and
+  the old ranges are retired after `FRAMES`.
+
+`./build/yd --asset-stream DIR [--validate]` streams 388 distinct assets: 352 drum and wall variants and 32 boulder
+variants (`yd-asset family`, 256 px), plus the four benchmarks. It lays them out in two rows along a ground track and
+runs twice, roomy and then tight. It writes DIR/stream.jsonl (every 0.5 s and a summary) and two pictures per run. In
+the roomy run it also draws three identity files (`yda.identity`: the same drum, a finer level 0 with updated digests,
+and a damaged level 0 under unchanged digests), and the A5 benchmarks from before 1.1, each beside its source.
+
+Results, 2026-12-16, RX 9070 (RADV), 1600x900. Validation run, then timings without validation:
+
+| Run | Budget | Peak resident | Sets taken / given back (most at once) | Shrinks | Groups evicted | Restored | Moves | Peak fragmentation | Drawable p50 / p95 / max | Near assets not yet drawn | Frame p50 / p99 ms | CPU p50 / p99 | Card p50 / p99 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| roomy, 80 s, 30 m/s | 512 MiB | 34.8 MiB | 388 / 224 (211) | 608 | 1310 | 0 | 0 | 0.13 | 0 / 3 / 6 ms | 0.01 % | 2.5 / 4.5 | 0.29 / 0.93 | 2.41 / 3.12 |
+| tight, 160 s, there and back | 20 MiB | 29.2 MiB | 618 / 578 (211) | 1472 | 2801 | 1367 | 585 (42.7 MiB) | 0.96 | 3 / 3 / 5 ms | 0.01 % | 2.4 / 4.5 | 0.30 / 0.96 | 2.37 / 3.13 |
+
+* **Vulkan**: 0 validation messages in both runs. The first validation run found that the arenas lacked
+  `TRANSFER_SRC` usage for relocation copies; the arenas now have it.
+* **Identity**: the same drum shares its source's set, and the finer one gets its own. The damaged one is refused
+  (`texture level 0/0 does not match its content digest`) and is not drawn. The A5 files are drawn with sets of
+  their own.
+* **Tight budget**: 20 MiB is less than group 0 of everything near the track, so the floor is held and reported
+  (`over budget: 23.5 MiB resident, 5.7 retiring`). Everything near stays drawable, and arena fragmentation is
+  repaired by relocation instead of failed uploads.
+* **Disk**: 331.5 MiB for the 388 files. Latency is measured from when a prop needs an asset that has nothing on the
+  card: from `add()`, or from waking after eviction or dormancy. Files are in the page cache after the first run.
+* **CPU tests** (`stream_test`, also under ASan and UBSan): BLAKE2b vectors, digests of the fixture, a changed texel
+  block or mesh byte refused, files without digests opened and unshared, shared-cost planning, the set cap, and arena
+  churn at 75 % full with relocation (fragmentation 0.72 → 0.41, largest free piece 4.5 → 9.5 MiB).
+
 ## Limits and next steps (proposed, not decided)
 
 * **Engine**: culling and sorting run on the CPU, linear in props (0.73 ms at 65536). A compute pass would remove that.
-  Arena fragmentation is bounded by first-fit with merging but never compacted. Shadows are boxes, so a drum's is
+  Arenas are compacted only when an upload fails, never in the background. Shadows are boxes, so a drum's is
   square at the corners. There are no shadow maps or lightmaps (uv1) for assets yet.
 * **Speed**: synthesis evaluates every noise octave per texel in NumPy, so a full 2048 px build takes minutes. Use
   `--texture-max 512` while iterating, which takes 7–35 s. Cache unchanged materials, or move noise to C++

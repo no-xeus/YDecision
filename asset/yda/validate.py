@@ -4,6 +4,7 @@ Report: {"asset", "status": pass|warn|fail, "counts", "checks": [{"code", "statu
 Codes (Documentation/AssetAuthoring.md explains each and what to change):
   ID FORMAT STREAM_GROUPS NAN DEGENERATE MANIFOLD OPEN_EDGES NORMALS TANGENTS UV_RANGE UV_OVERLAP TEXEL_DENSITY
   LOD0_BUDGET LOD_CHAIN TEXTURES ALBEDO_RANGE METAL_ALBEDO ROUGHNESS NORMAL_MAP COLLISION COLLISION_FIT SCALE PIVOT HIGHPOLY
+  CONTENT (digests in the metadata match the payloads; files from before tool 1.1 have none and only warn)
 """
 import numpy as np
 from . import export, texture, spec
@@ -36,6 +37,28 @@ def _weld(P, I):
     return inv.ravel()[I]
 
 
+def content_check(path, meta):
+    """-> add() arguments for CONTENT: every payload against its digest in META "content"."""
+    c = meta.get('content')
+    if not c: return ('CONTENT', False, 0, None, 'no content digests: written before tool 1.1; rebuild to let the game share its textures', True)
+    b = open(path, 'rb').read()
+    h = export.HEADER.unpack_from(b, 0)
+    bad = 0
+    for k in range(h[2]):
+        t, g, idx, lvl, _, p0, p1, size, off = export.CHUNK.unpack_from(b, export.HEADER.size + k * export.CHUNK.size)
+        want = None
+        if t == export.MESH:
+            m = c.get('meshes', [])
+            want = m[idx] if idx < len(m) else None
+        elif t == export.TEXM:
+            levels = c.get('textures', {}).get(export.SLOTS[idx] if idx < 3 else '', [])
+            want = levels[lvl] if lvl < len(levels) else None
+        elif t == export.COLL: want = c.get('collision')
+        else: continue
+        bad += want != export.digest(b[off:off + size])
+    return ('CONTENT', bad == 0, bad, 0, 'payloads that do not match their digests: the file is damaged', False)
+
+
 def check(path):
     a = export.read(path)
     meta = a['meta']
@@ -56,6 +79,7 @@ def check(path):
     g0size = max(c['offset'] + c['size'] for c in g0)
     r.add('STREAM_GROUPS', order_ok and aligned and complete, int(g0size),
           msg='group 0 must be a drawable asset (coarsest LOD and small mips); groups in order, 4 KiB aligned')
+    r.add(*content_check(path, meta))
     # ---- geometry
     L0 = a['lods'][0]
     P, I, N = L0['P'], L0['I'], L0['N']

@@ -3,9 +3,13 @@
 // an asset must be at a distance. src/assets.cpp puts these on the card; asset/tests/stream_test.cpp checks them alone.
 #pragma once
 #include "yda.h"
+#include "yda_hash.h"
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <functional>
+#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -17,6 +21,8 @@ std::optional<double> meta_number(std::string_view json, std::string_view object
 std::string meta_string(std::string_view json, std::string_view object, std::string_view key);
 // The values of `field` in each object of the array `array`, in order: meta_numbers(m, "lods", "error_m").
 std::vector<double> meta_numbers(std::string_view json, std::string_view array, std::string_view field);
+// The strings of the array at a path of nested objects: meta_strings(m, {"content", "textures", "albedo"}).
+std::vector<std::string> meta_strings(std::string_view json, std::initializer_list<std::string_view> path);
 
 // What the runtime keeps of an asset's metadata.
 struct Facts {
@@ -27,8 +33,22 @@ struct Facts {
     std::vector<uint64_t> group_bytes; // payload bytes each group puts on the card: meshes and texture levels
     uint32_t lods = 0, groups = 0, mips[3] = {};
     uint32_t width = 0;                // of the albedo's level 0
+
+    // Content digests from the metadata (tool 1.1 on), checked against the chunk table: one per mesh, texture level and
+    // the collision. `content` is false for older files, which then share nothing.
+    bool content = false;
+    std::vector<Digest> mesh_digest;                 // per LOD
+    std::array<std::vector<Digest>, 3> level_digest; // per slot, level 0 first
+    Digest collision_digest{}, asset_digest{};
+    // What a texture set is: every level of every slot, its format and size, and which group brings which level. Two
+    // assets with the same key show the same texels at every level, so they may share one set on the card.
+    std::optional<Digest> texture_key;
 };
 Facts facts(const Asset& a);
+// The digest a payload must have, if the metadata names one.
+const Digest* expected(const Facts& f, const Chunk& c);
+// Empty when every chunk of `group` inside `bytes` (which start at file offset `base`) matches its digest; else why not.
+std::string check_group(const Facts& f, std::span<const Chunk> chunks, uint32_t group, std::span<const uint8_t> bytes, uint64_t base);
 
 // Groups needed at a distance: enough for one pixel of geometric error and one texel per pixel, on a screen `screen_h`
 // pixels tall with vertical field of view `fov_y`. 1..groups.
@@ -46,8 +66,10 @@ public:
     Reader(const Reader&) = delete;
     Reader& operator=(const Reader&) = delete;
 
-    // Larger priorities are read first. Returns a ticket that comes back with the bytes.
-    uint64_t read(std::string path, uint64_t offset, uint64_t size, float priority = 0);
+    // Larger priorities are read first. Returns a ticket that comes back with the bytes. `check` runs on the reading
+    // thread with the bytes; what it returns, if not empty, is the error and the bytes are dropped.
+    using Check = std::function<std::string(std::span<const uint8_t>)>;
+    uint64_t read(std::string path, uint64_t offset, uint64_t size, float priority = 0, Check check = {});
     struct Done {
         uint64_t ticket;
         std::vector<uint8_t> bytes;    // empty with an error
@@ -59,7 +81,7 @@ public:
     uint64_t bytes_read() const { return bytes_read_; }
 
 private:
-    struct Job { uint64_t ticket; std::string path; uint64_t offset, size; float priority; double asked; };
+    struct Job { uint64_t ticket; std::string path; uint64_t offset, size; float priority; double asked; Check check; };
     void work();
     mutable std::mutex m_;
     std::condition_variable wake_;
@@ -81,7 +103,13 @@ public:
     uint64_t size() const { return size_; }
     uint64_t used() const { return used_; }
     uint64_t largest_free() const;
+    uint64_t free_bytes() const { return size_ - used_; }
     size_t pieces() const { return free_.size(); }
+    // 1 - largest free piece / all that is free: 0 when the free space is one piece.
+    double fragmentation() const { return free_bytes() ? 1.0 - double(largest_free()) / double(free_bytes()) : 0.0; }
+    // Where a range taken at `offset` would go if it were moved down: the first free piece below it that holds it.
+    std::optional<uint64_t> lower_home(uint64_t offset, uint64_t bytes, uint64_t align = 16) const;
+    const std::map<uint64_t, uint64_t>& taken() const { return taken_; }
 
 private:
     uint64_t size_, used_ = 0;
@@ -93,11 +121,20 @@ private:
 // projected size, say); `cost[g]` is what group g takes on the card. Group 0 of every wanted asset comes first, by
 // priority; then one more group at a time round the assets, by priority, while the budget lasts. The result can be
 // below what is resident now: that is eviction.
+//
+// Assets may share a texture set (`set`, the same number for all who share it; NO_SET for none). `shared[g]` is what
+// group g adds to that set; it is paid once, by the first of its users to keep group g, and never again by the others.
+// At most `max_sets` different sets are kept at all: an asset whose set would be one too many keeps nothing.
+constexpr uint32_t NO_SET = ~0u;
 struct Want {
     uint32_t want = 0;
     float priority = 0;
     std::span<const uint64_t> cost;
+    uint32_t set = NO_SET;
+    std::span<const uint64_t> shared;
 };
-std::vector<uint32_t> plan(std::span<const Want> wants, uint64_t budget);
+std::vector<uint32_t> plan(std::span<const Want> wants, uint64_t budget, uint32_t max_sets = ~0u);
+// What a plan takes on the card: each asset's own costs, and each set's once, for the most groups any user keeps.
+uint64_t planned_bytes(std::span<const Want> wants, std::span<const uint32_t> keep);
 
 }  // namespace yda

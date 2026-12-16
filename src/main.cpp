@@ -28,6 +28,7 @@ struct Options {
     std::string shots, descent, only;   // only: pictures whose name has this in it
     std::string assets = YD_ASSETS;     // where the benchmark assets are (cmake --build build --target assets)
     std::string asset_bench;            // folder for the asset benchmark's pictures and numbers
+    std::string asset_stream;           // folder for the streaming and lifecycle benchmark (many distinct assets)
     VkExtent2D size{1600, 900};
     bool studio = false;
     int rig = 0;
@@ -973,6 +974,201 @@ static void asset_bench(const Options& o, const World& world) {
     fclose(out);
 }
 
+
+// ---- streaming and lifecycle (Documentation/AssetAuthoring.md, A6.1): a drive past hundreds of distinct assets, each
+// with a texture set of its own, so descriptors must be recycled; then the same drive in a small budget and small
+// arenas, there and back, so sets shrink, groups are evicted and restored, assets are let go and woken, and meshes are
+// moved within fragmented arenas. Identity files check what may share a set. Numbers go to stream.jsonl.
+static std::vector<std::string> yda_files(const std::string& folder) {
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(folder, ec))
+        if (e.path().extension() == ".yda") out.push_back(e.path().string());
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+static double percentile(std::vector<double> v, double p) {
+    if (v.empty()) return 0;
+    std::sort(v.begin(), v.end());
+    return v[std::min(v.size() - 1, size_t(p / 100 * double(v.size() - 1) + 0.5))];
+}
+
+static void asset_stream(const Options& o, const World& world) {
+    std::filesystem::create_directories(o.asset_stream);
+    FILE* out = fopen((o.asset_stream + "/stream.jsonl").c_str(), "w");
+    if (!out) throw std::runtime_error("cannot write in " + o.asset_stream);
+    auto record = [&](const char* fmt, auto... args) {
+        char line[4096];
+        snprintf(line, sizeof line, fmt, args...);
+        fprintf(out, "%s\n", line);
+        fflush(out);
+    };
+    // The distinct assets: every family the folder has, then the four benchmarks.
+    std::vector<std::string> files;
+    for (const char* f : {"family", "family_boulder"})
+        for (auto& p : yda_files(o.assets + "/" + f)) files.push_back(p);
+    for (const char* n : {"crate_industrial", "drum_fuel", "boulder", "wall_module"})
+        if (std::filesystem::exists(o.assets + "/" + n + ".yda")) files.push_back(o.assets + "/" + n + ".yda");
+    const auto legacy = yda_files(o.assets + "/legacy-a5");                    // written before content digests
+    const auto identity = yda_files(o.asset_stream + "/identity");            // asset/yda/identity.py
+    uint64_t disk = 0;
+    for (auto& f : files) disk += std::filesystem::file_size(f);
+    printf("streaming: %zu distinct assets, %.1f MiB on disk; %zu older files, %zu identity files\n", files.size(), disk / 1048576.0, legacy.size(), identity.size());
+    if (files.size() < 257) throw std::runtime_error("asset stream: needs more than 256 distinct assets (asset/yd-asset family ...)");
+    const auto spots = places(world);
+
+    struct Run { const char* name; uint64_t budget, vertex, index, heads; double idle, speed; bool back; };
+    for (const Run& run : {Run{"roomy", 512ull << 20, 96ull << 20, 48ull << 20, 256ull << 20, 20, 30, false},
+                           Run{"tight", 20ull << 20, 12ull << 20, 6ull << 20, 24ull << 20, 2, 30, true}}) {
+        for (auto& f : files) {   // from the disk, as far as its own cache lets
+            const int fd = open(f.c_str(), O_RDONLY);
+            if (fd >= 0) posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED), close(fd);
+        }
+        Gpu gpu(nullptr, o.size, false, o.validate);
+        Renderer r(gpu, world);
+        r.hurry();
+        Assets& as = r.assets();
+        as.budget = run.budget, as.head_budget = run.heads, as.idle_s = run.idle;
+        if (!as.limit_arenas(run.vertex, run.index)) throw std::runtime_error("arenas in use before the run");
+        const int complaints = Gpu::complaints;
+        std::vector<uint32_t> ids;
+        for (auto& f : files) ids.push_back(as.add(f));
+
+        // Along the ground from the yard's place: two rows of assets 12 m apart, the camera driving between them.
+        Camera c = spots[3].cam;
+        const Body& b = world.nearest(c.pos);
+        const dvec3 up = glm::normalize(c.pos - b.pos);
+        dvec3 front = c.forward() - up * glm::dot(c.forward(), up);
+        front = glm::normalize(front);
+        const dvec3 right = glm::cross(front, up), start = c.pos;
+        auto ground = [&](double x, double z, double lift) {
+            const dvec3 d = glm::normalize(start + right * x + front * z - b.pos);
+            return b.pos + d * (b.radius + b.height(d) + lift);
+        };
+        const glm::dquat face = glm::normalize(glm::quat_cast(glm::dmat3(right, up, -front)));
+        std::vector<Prop> props;
+        for (size_t k = 0; k < ids.size(); ++k) {
+            const double z = 20 + 6.0 * double(k), x = (k % 2 ? 1 : -1) * (5.0 + double(k % 5));
+            props.push_back({ids[k], uint32_t(k + 1), ground(x, z, -0.02), face * glm::angleAxis(double(k) * 0.9, dvec3(0, 1, 0)), 1});
+        }
+        const double length = 20 + 6.0 * double(ids.size()) + 40;
+        // Frames go at the card's pace; the camera moves by the time that has passed, as in play.
+        std::vector<double> frame_ms, cpu_ms, gpu_ms, latency, full;
+        std::vector<char> was_ready(ids.size(), 0);
+        size_t unready = 0, in_view = 0, peak_sets = 0, peak_open = 0;
+        uint64_t peak_resident = 0, peak_heads = 0;
+        double peak_frag = 0, along = 0, dir = 1, last_log = 0, t = 0;
+        auto prev = Clock::now();
+        const auto t0 = prev;
+        int shots = 0;
+        for (int legs = 0; legs < (run.back ? 2 : 1);) {
+            const auto now = Clock::now();
+            const double dt = std::min(std::chrono::duration<double>(now - prev).count(), 0.1);
+            prev = now;
+            t += dt;
+            along += dir * run.speed * dt;
+            if (along > length || along < 0) {
+                ++legs, dir = -dir;
+                along = std::clamp(along, 0.0, length);
+                if (legs >= (run.back ? 2 : 1)) break;
+            }
+            Camera v = c;
+            v.pos = ground(0, along, 1.7);
+            v.look_along(glm::normalize(front * dir - up * 0.12), up);
+            Scene s{v};
+            s.props = props;
+            const double c0 = thread_ms();
+            r.draw(s, [](VkCommandBuffer) {});
+            cpu_ms.push_back(thread_ms() - c0);
+            frame_ms.push_back(dt * 1e3), gpu_ms.push_back(gpu.gpu_ms);
+            const auto& a = as.stats;
+            // What is near and in front but not drawable yet: what one would see pop in.
+            for (size_t k = 0; k < ids.size(); ++k) {
+                const double dz = (6.0 * double(k) + 20 - along) * dir;
+                const bool ready = as.ready(ids[k]);
+                if (dz > 2 && dz < 30) ++in_view, unready += !ready;
+                if (ready && !was_ready[k]) {
+                    const auto [first, all] = as.latency(ids[k]);
+                    latency.push_back(first);
+                }
+                was_ready[k] = ready;
+            }
+            peak_sets = std::max(peak_sets, a.sets), peak_open = std::max(peak_open, a.open);
+            peak_resident = std::max(peak_resident, a.resident + a.retiring), peak_heads = std::max(peak_heads, a.heads);
+            peak_frag = std::max({peak_frag, a.vertex_fragmentation, a.index_fragmentation});
+            if (a.resident + a.retiring > as.budget + (8ull << 20) && std::string(run.name) == "tight")
+                fprintf(stderr, "  over budget: %.1f MiB resident, %.1f retiring\n", a.resident / 1048576.0, a.retiring / 1048576.0);
+            if (t - last_log >= 0.5) {
+                last_log = t;
+                const auto [used, offered] = gpu.budget();
+                record(R"({"run":"%s","t":%.2f,"along_m":%.1f,"resident_mib":%.2f,"retiring_mib":%.2f,"wanted_mib":%.2f,"sets":%zu,"texture_sets":%zu,"open":%zu,"dormant":%zu,"heads_mib":%.2f,"reading":%zu,"read_mib":%.1f,"shrinks":%zu,"evicted":%zu,"restores":%zu,"moves":%zu,"vfrag":%.3f,"ifrag":%.3f,"cpu_ms":%.3f,"gpu_ms":%.3f,"device_mib":%.1f})",
+                       run.name, t, along, a.resident / 1048576.0, a.retiring / 1048576.0, a.wanted / 1048576.0, a.sets, a.texture_sets, a.open, a.dormant, a.heads / 1048576.0,
+                       a.reading, a.read / 1048576.0, a.shrinks, a.evicted, a.restores, a.moves, a.vertex_fragmentation, a.index_fragmentation, cpu_ms.back(), gpu.gpu_ms, used / 1048576.0);
+            }
+            if (shots < 2 && along > length * (shots + 1) / 3) {
+                std::vector<uint8_t> rgba;
+                gpu.read_back(rgba);
+                save_png(o.asset_stream + "/" + run.name + "_" + std::to_string(shots++) + ".png", gpu.size, rgba);
+            }
+        }
+        const auto& a = as.stats;
+        const double seconds = std::chrono::duration<double>(Clock::now() - t0).count();
+        const auto [used, offered] = gpu.budget();
+        record(R"({"run":"%s","summary":true,"assets":%zu,"seconds":%.1f,"frames":%zu,"texture_sets":%zu,"sets_taken":%zu,"sets_given":%zu,"peak_sets":%zu,"shrinks":%zu,"evicted":%zu,"restores":%zu,"moves":%zu,"moved_mib":%.2f,"deferred":%zu,"mismatched":%zu,"refused":%zu,"peak_open":%zu,"dormant":%zu,"peak_heads_mib":%.1f,"peak_resident_mib":%.1f,"budget_mib":%.0f,"peak_fragmentation":%.3f,"read_mib":%.1f,"disk_mib":%.1f,"latency_ms_p50":%.1f,"latency_ms_p95":%.1f,"latency_ms_max":%.1f,"woken":%zu,"unready_share":%.4f,"frame_ms_p50":%.2f,"frame_ms_p99":%.2f,"cpu_ms_p50":%.3f,"cpu_ms_p99":%.3f,"gpu_ms_p50":%.3f,"gpu_ms_p99":%.3f,"device_mib":%.1f,"validation_messages":%d})",
+               run.name, ids.size(), seconds, frame_ms.size(), a.texture_sets, a.sets_taken, a.sets_given, peak_sets, a.shrinks, a.evicted, a.restores, a.moves, a.moved / 1048576.0,
+               a.deferred, a.mismatched, a.refused, peak_open, a.dormant, peak_heads / 1048576.0, peak_resident / 1048576.0, as.budget / 1048576.0, peak_frag, a.read / 1048576.0, disk / 1048576.0,
+               percentile(latency, 50), percentile(latency, 95), percentile(latency, 100), latency.size(), in_view ? double(unready) / double(in_view) : 0.0,
+               percentile(frame_ms, 50), percentile(frame_ms, 99), percentile(cpu_ms, 50), percentile(cpu_ms, 99), percentile(gpu_ms, 50), percentile(gpu_ms, 99),
+               used / 1048576.0, Gpu::complaints - complaints);
+        printf("  %-6s %zu assets, %zu texture sets through %zu slots (%zu taken, %zu given back, at most %zu at once); %.0f s, %zu frames\n", run.name, ids.size(),
+               a.texture_sets, size_t(256), a.sets_taken, a.sets_given, peak_sets, seconds, frame_ms.size());
+        printf("         budget %.0f MiB, peak %.1f MiB; %zu shrinks, %zu groups evicted, %zu restored, %zu moves (%.1f MiB), fragmentation at most %.2f; %zu let go, at most %zu open\n",
+               as.budget / 1048576.0, peak_resident / 1048576.0, a.shrinks, a.evicted, a.restores, a.moves, a.moved / 1048576.0, peak_frag, a.dormant, peak_open);
+        printf("         drawable %.0f / %.0f / %.0f ms after being asked (p50/p95/max, %zu times), %.2f%% of near assets not yet drawn; frame %.1f / %.1f ms, CPU %.2f / %.2f, card %.2f / %.2f (p50/p99); %d validation messages\n",
+               percentile(latency, 50), percentile(latency, 95), percentile(latency, 100), latency.size(), in_view ? 100.0 * double(unready) / double(in_view) : 0.0,
+               percentile(frame_ms, 50), percentile(frame_ms, 99), percentile(cpu_ms, 50), percentile(cpu_ms, 99), percentile(gpu_ms, 50), percentile(gpu_ms, 99), Gpu::complaints - complaints);
+
+        // Identity and older files, in the roomy run: each pair is drawn side by side until all is read.
+        if (std::string(run.name) == "roomy" && (!identity.empty() || !legacy.empty())) {
+            std::vector<uint32_t> extra;
+            for (auto& f : identity) extra.push_back(as.add(f));
+            for (auto& f : legacy) extra.push_back(as.add(f));
+            // The identity files are named after their source: <source>_same, _finer, _damaged.
+            std::string source = identity.empty() ? "drum_fuel" : std::filesystem::path(identity[0]).stem().string();
+            source = source.substr(0, source.rfind('_'));
+            std::string src_path = o.assets + "/" + source + ".yda";
+            for (const char* f : {"family", "family_boulder"})
+                if (std::filesystem::exists(o.assets + "/" + f + "/" + source + ".yda")) src_path = o.assets + "/" + f + "/" + source + ".yda";
+            const uint32_t src = as.add(src_path);
+            Camera v = c;
+            v.pos = ground(0, -10, 1.7);
+            v.look_along(glm::normalize(front - up * 0.2), up);
+            Scene s{v};
+            s.props.push_back({src, 90000, ground(0, -8, -0.02), face, 1});
+            for (size_t k = 0; k < extra.size(); ++k) s.props.push_back({extra[k], uint32_t(90001 + k), ground(-2.0 + double(k % 5), -7.0 + double(k / 5), -0.02), face, 1});
+            for (int i = 0; i < 600; ++i) r.draw(s, [](VkCommandBuffer) {});
+            // Then close to each, so that it wants every group, its finest included.
+            for (size_t k = 0; k < extra.size(); ++k) {
+                const dvec3 at = s.props[k + 1].pos;
+                Scene near = s;
+                near.cam.pos = at - front * 0.9 + up * 0.6;
+                near.cam.look_along(glm::normalize(at + up * 0.3 - near.cam.pos), up);
+                for (int i = 0; i < 240; ++i) r.draw(near, [](VkCommandBuffer) {});
+            }
+            for (size_t k = 0; k < extra.size(); ++k) {
+                const std::string name = std::filesystem::path(k < identity.size() ? identity[k] : legacy[k - identity.size()]).stem().string();
+                const auto* f = as.facts(extra[k]);
+                record(R"({"identity":"%s","older":%d,"ready":%d,"groups":%u,"shares_with_source":%d,"content":%d,"error":"%s"})", name.c_str(), int(k >= identity.size()),
+                       int(as.ready(extra[k])), as.resident(extra[k]), int(as.shares_textures(src, extra[k])), int(f && f->content), as.error(extra[k]).c_str());
+                printf("  %-26s %s, %u groups, %s%s%s\n", name.c_str(), as.ready(extra[k]) ? "drawn" : "not drawn", as.resident(extra[k]),
+                       !as.error(extra[k]).empty() ? "refused" : as.shares_textures(src, extra[k]) ? "shares its source's set" : "a set of its own", as.error(extra[k]).empty() ? "" : ": ", as.error(extra[k]).c_str());
+            }
+        }
+    }
+    fclose(out);
+}
+
 // Flies from space to the ground at 60 steps a second and says how well it kept up.
 static void descent(const Options& o, const World& world) {
     std::filesystem::create_directories(o.descent);
@@ -1580,14 +1776,16 @@ int main(int argc, char** argv) {
         else if (a == "--validate") o.validate = true;
         else if (a == "--assets" && next) o.assets = argv[++i];
         else if (a == "--asset-bench" && next) o.asset_bench = argv[++i];
+        else if (a == "--asset-stream" && next) o.asset_stream = argv[++i];
         else {
-            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder] [--assets folder]\n");
+            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder] [--assets folder]\n");
             return 2;
         }
     }
     try {
         const World world;
         if (!o.asset_bench.empty()) asset_bench(o, world);
+        if (!o.asset_stream.empty()) asset_stream(o, world);
         else if (!o.shots.empty()) shots(o, world);
         else if (!o.descent.empty()) descent(o, world);
         else play(o, world);

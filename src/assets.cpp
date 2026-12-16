@@ -43,18 +43,21 @@ struct FrameData {
 static_assert(sizeof(FrameData) == 40);
 
 double seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-uint64_t fnv(uint64_t h, std::span<const uint8_t> b) {
-    for (uint8_t x : b) h = (h ^ x) * 0x100000001b3ull;
-    return h;
-}
+constexpr uint32_t NO_SLOT = ~0u;
 }  // namespace
 
+// One albedo, normal and ORM on the card. Assets whose metadata gives the same texture key (every level of every
+// slot, see yda::Facts) share one; an asset without content digests has one of its own. A set holds descriptor slots
+// only while some level of it is on the card.
 struct Assets::Textures {
-    uint64_t key = 0;
-    uint32_t set = 0;                     // descriptors 3 * set .. + 2
+    yda::Digest key{};
+    bool shareable = false;
+    uint32_t number = 0;                  // for the plan: who shares with whom
+    uint32_t set = NO_SLOT;               // descriptors 3 * set .. + 2, while on the card
     Image image[3];
     uint32_t top[3] = {99, 99, 99};       // file level held as the image's level 0; 99: none
     uint32_t mips[3] = {}, width[3] = {}, format[3] = {};
+    std::vector<uint64_t> cost;           // what each group adds to it on the card
 };
 
 Assets::Assets(Gpu& gpu, std::span<const VkDescriptorSetLayout> scene_sets, uint32_t push_bytes, VkShaderStageFlags push_stages)
@@ -87,7 +90,7 @@ Assets::Assets(Gpu& gpu, std::span<const VkDescriptorSetLayout> scene_sets, uint
     sci.anisotropyEnable = VK_TRUE, sci.maxAnisotropy = 8;
     VK(vkCreateSampler(gpu.device, &sci, nullptr, &sampler_));
 
-    const VkBufferUsageFlags dst = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    const VkBufferUsageFlags dst = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     vertices_ = gpu.make_buffer(VERTEX_ARENA, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | dst, false);
     indices_ = gpu.make_buffer(INDEX_ARENA, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | dst, false);
     ranges_ = gpu.make_buffer(RANGES * 8, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
@@ -144,7 +147,56 @@ uint32_t Assets::add(const std::string& path) {
         return id;
     }
     e.ticket = reader_.read(path, 0, std::min(size, HEAD_READ), 1e9f);
+    tickets_[e.ticket] = id;
     return id;
+}
+
+void Assets::forget(uint32_t a) {
+    if (a < entries_.size() && entries_[a].state == Entry::State::Open) sleep(entries_[a]);
+}
+
+// Off the card and out of memory, but still known: its facts stay for culling and planning.
+void Assets::sleep(Entry& e) {
+    evict(e, 0);
+    if (e.textures) {
+        Textures& t = *e.textures;
+        bool others = false;
+        for (const Entry& o : entries_) others |= &o != &e && o.textures.get() == &t && o.resident > 0;
+        if (!others) {
+            for (uint32_t s = 0; s < 3; ++s) {
+                retire(t.image[s]);
+                t.image[s] = {};
+                t.top[s] = 99;
+            }
+            release_set(t);
+        }
+    }
+    if (e.ticket) tickets_.erase(e.ticket), e.ticket = 0;
+    e.file.reset();
+    std::vector<uint8_t>().swap(e.head);
+    e.arrived.clear();
+    e.state = Entry::State::Dormant;
+    e.want = e.target = 0;
+}
+
+void Assets::release_set(Textures& t) {
+    if (t.set == NO_SLOT) return;
+    for (uint32_t s = 0; s < 3; ++s) slot_views_[t.set * 3 + s] = VK_NULL_HANDLE;
+    // Frames still in flight may name it; it is handed out again only after they are done.
+    retired_.push_back({frame_ + Gpu::FRAMES, {}, 0, 0, 0, 0, 0, 0, t.set});
+    t.set = NO_SLOT;
+    ++stats.sets_given;
+}
+
+bool Assets::limit_arenas(uint64_t vb, uint64_t ib) {
+    if (vertex_arena_.used() || index_arena_.used()) return false;
+    vertex_arena_ = yda::Arena(std::min(vb, VERTEX_ARENA));
+    index_arena_ = yda::Arena(std::min(ib, INDEX_ARENA));
+    return true;
+}
+
+bool Assets::shares_textures(uint32_t a, uint32_t b) const {
+    return a < entries_.size() && b < entries_.size() && entries_[a].textures && entries_[a].textures == entries_[b].textures;
 }
 
 const yda::Facts* Assets::facts(uint32_t a) const { return a < entries_.size() && entries_[a].file ? &entries_[a].facts : nullptr; }
@@ -155,7 +207,8 @@ std::string Assets::error(uint32_t a) const { return a < entries_.size() ? entri
 std::pair<double, double> Assets::latency(uint32_t a) const {
     if (a >= entries_.size()) return {0, 0};
     const Entry& e = entries_[a];
-    return {e.first_at > 0 ? (e.first_at - e.asked) * 1e3 : 0, e.full_at > 0 ? (e.full_at - e.asked) * 1e3 : 0};
+    const double from = e.needed_at > 0 ? e.needed_at : e.asked;
+    return {e.first_at > 0 ? (e.first_at - from) * 1e3 : 0, e.full_at > 0 ? (e.full_at - from) * 1e3 : 0};
 }
 
 // ---- reading
@@ -181,60 +234,72 @@ void Assets::open_head(Entry& e, std::vector<uint8_t> b) {
     }
     if (need > b.size() && need <= size && !ec) {   // read the rest of group 0
         e.ticket = reader_.read(e.path, 0, need, 1e9f);
+        tickets_[e.ticket] = uint32_t(&e - entries_.data());
         return;
     }
     e.head = std::move(b);
     std::string why;
     e.file = yda::Asset::open(e.head, &why);
     if (e.file && !e.file->verify(&why)) e.file.reset();
+    yda::Facts facts;
+    if (e.file) {
+        facts = yda::facts(*e.file);
+        // Group 0 is all here: every payload in it must match its digest.
+        why = yda::check_group(facts, e.file->chunks(), 0, e.head, 0);
+        if (!why.empty()) e.file.reset(), ++stats.mismatched;
+    }
     if (!e.file) {
         e.state = Entry::State::Bad;
         e.error = why;
         ++stats.refused;
         return;
     }
+    const bool same = e.opened_once && facts.content && e.facts.content && facts.asset_digest == e.facts.asset_digest;
     e.state = Entry::State::Open;
-    e.facts = yda::facts(*e.file);
+    e.facts = std::move(facts);
+    e.header = e.file->header();
     e.open_sided = yda::meta_string(e.file->meta(), "", "class") == "kit";
-    for (const yda::Chunk& c : e.file->chunks()) {
-        if (c.type == yda::MESH) e.mesh_cost[c.group] += uint64_t(c.p0) * sizeof(yda::Vertex) + uint64_t(c.p1) * 4;
-        if (c.type == yda::TEXM) e.texture_cost[c.group] += c.size;
-    }
-    // Sheets with the same small levels are the same sheets: a kit shares one.
-    uint64_t key = 0xcbf29ce484222325ull;
-    for (const yda::Chunk& c : e.file->chunks())
-        if (c.type == yda::TEXM && c.group == 0) {
-            key = fnv(key, {reinterpret_cast<const uint8_t*>(&c.p1), 4});
-            key = fnv(key, std::span<const uint8_t>(e.head).subspan(size_t(c.offset), c.size));
+    if (!e.opened_once || !same) {
+        // First opened, or the file changed while it was let go: costs and texture set anew.
+        std::fill(std::begin(e.mesh_cost), std::end(e.mesh_cost), 0);
+        std::fill(std::begin(e.texture_cost), std::end(e.texture_cost), 0);
+        for (const yda::Chunk& c : e.file->chunks()) {
+            if (c.type == yda::MESH) e.mesh_cost[c.group] += uint64_t(c.p0) * sizeof(yda::Vertex) + uint64_t(c.p1) * 4;
+            if (c.type == yda::TEXM) e.texture_cost[c.group] += c.size;
         }
-    for (auto& w : sheets_)
-        if (auto t = w.lock(); t && t->key == key) e.textures = t;
-    if (!e.textures) {
-        if (free_sets_.empty()) {
-            e.state = Entry::State::Bad;
-            e.error = "more texture sets than descriptors";
-            return;
+        e.evicted.assign(e.facts.groups, false);
+        e.textures.reset();
+        if (e.facts.texture_key)
+            for (auto& w : sheets_)
+                if (auto t = w.lock(); t && t->shareable && t->key == *e.facts.texture_key) e.textures = t;
+        if (!e.textures) {
+            auto t = std::make_shared<Textures>();
+            t->shareable = bool(e.facts.texture_key);
+            if (t->shareable) t->key = *e.facts.texture_key;
+            t->number = next_sheet_++;
+            for (uint32_t s = 0; s < 3; ++s)
+                if (const yda::Chunk* c = e.file->find(yda::TEXM, s, 0)) t->mips[s] = uint32_t(e.file->mips(s)), t->width[s] = c->p1, t->format[s] = c->p0;
+            t->cost.assign(e.texture_cost, e.texture_cost + e.facts.groups);
+            e.textures = t;
+            std::erase_if(sheets_, [](const auto& w) { return w.expired(); });
+            sheets_.push_back(t);
         }
-        auto t = std::make_shared<Textures>();
-        t->key = key;
-        t->set = free_sets_.back();
-        free_sets_.pop_back();
-        for (uint32_t s = 0; s < 3; ++s)
-            if (const yda::Chunk* c = e.file->find(yda::TEXM, s, 0)) t->mips[s] = uint32_t(e.file->mips(s)), t->width[s] = c->p1, t->format[s] = c->p0;
-        e.textures = t;
-        std::erase_if(sheets_, [](const auto& w) { return w.expired(); });
-        sheets_.push_back(t);
     }
+    e.opened_once = true;
 }
 
 void Assets::receive() {
     for (auto& d : reader_.take()) {
-        auto it = std::find_if(entries_.begin(), entries_.end(), [&](const Entry& e) { return e.ticket == d.ticket; });
-        if (it == entries_.end()) continue;
-        Entry& e = *it;
+        const auto it = tickets_.find(d.ticket);
+        if (it == tickets_.end()) continue;   // its asset was let go meanwhile
+        Entry& e = entries_[it->second];
+        tickets_.erase(it);
+        if (e.ticket != d.ticket) continue;
         e.ticket = 0;
         stats.read += d.bytes.size();
         if (!d.error.empty()) {
+            if (d.error.find("content digest") != std::string::npos) ++stats.mismatched, ++stats.refused;
+            evict(e, 0);
             e.state = Entry::State::Bad;
             e.error = d.error;
             continue;
@@ -254,6 +319,51 @@ void Assets::free_mesh(Mesh& m) {
     if (!m.on) return;
     retired_.push_back({frame_ + Gpu::FRAMES, {}, m.voff, m.vbytes, m.ioff, m.ibytes, m.roff, m.ranges});
     m = {};
+}
+
+// Against fragmentation: meshes high in an arena move down into free pieces below them, copied on the card, while the
+// old ranges wait out the frames that may still draw from them. Runs when an upload found room in total but not in
+// one piece, at most relocate_per_frame bytes a frame.
+void Assets::relocate(VkCommandBuffer cmd) {
+    struct Where { Mesh* mesh; Entry* entry; };
+    std::map<uint64_t, Where> by_v, by_i;
+    for (Entry& e : entries_)
+        for (uint32_t l = 0; l < yda::limit::LODS; ++l)
+            if (e.meshes[l].on) by_v[e.meshes[l].voff] = {&e.meshes[l], &e}, by_i[e.meshes[l].ioff] = {&e.meshes[l], &e};
+    uint64_t moved = 0;
+    std::vector<VkBufferCopy> vc, ic;
+    auto pass = [&](yda::Arena& arena, std::map<uint64_t, Where>& by, bool vertices, std::vector<VkBufferCopy>& copies) {
+        for (auto it = by.rbegin(); it != by.rend() && moved < relocate_per_frame; ++it) {
+            Mesh& m = *it->second.mesh;
+            const uint64_t off = vertices ? m.voff : m.ioff, bytes = vertices ? m.vbytes : m.ibytes, align = vertices ? 32 : 4;
+            if (!arena.lower_home(off, bytes, align)) continue;
+            const auto to = arena.take(bytes, align);
+            if (!to || *to >= off) {
+                if (to) arena.give(*to, bytes);
+                continue;
+            }
+            copies.push_back({off, *to, bytes});
+            Retired r{frame_ + Gpu::FRAMES, {}};
+            if (vertices) r.voff = off, r.vbytes = bytes, m.voff = *to;
+            else r.ioff = off, r.ibytes = bytes, m.ioff = *to;
+            retired_.push_back(r);
+            moved += bytes;
+            ++stats.moves;
+        }
+    };
+    pass(vertex_arena_, by_v, true, vc);
+    pass(index_arena_, by_i, false, ic);
+    if (vc.empty() && ic.empty()) return;
+    // Earlier frames' copies into the arenas are done with before these read them.
+    const VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                              VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT};
+    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    d.memoryBarrierCount = 1;
+    d.pMemoryBarriers = &mb;
+    vkCmdPipelineBarrier2(cmd, &d);
+    if (!vc.empty()) vkCmdCopyBuffer(cmd, vertices_.buffer, vertices_.buffer, uint32_t(vc.size()), vc.data());
+    if (!ic.empty()) vkCmdCopyBuffer(cmd, indices_.buffer, indices_.buffer, uint32_t(ic.size()), ic.data());
+    stats.moved += moved;
 }
 
 // Group `group` of an asset, in `bytes` that start at file offset `base`: checked, then copied through this frame's
@@ -292,15 +402,30 @@ bool Assets::upload(VkCommandBuffer cmd, Entry& e, uint32_t group, std::span<con
     }
     if (need > STAGING) return damaged("a group larger than the staging buffer");
     if (staged + need > STAGING) return false;
+    Textures& t = *e.textures;
+    if (t.set == NO_SLOT) {   // the set's first level on the card: it needs its descriptors
+        if (free_sets_.empty()) return ++stats.deferred, false;
+        t.set = free_sets_.back();
+        free_sets_.pop_back();
+        ++stats.sets_taken;
+    }
     Mesh m;
     if (mesh) {
-        const auto v = vertex_arena_.take(uint64_t(mesh->vertex_count) * 32, 32);
-        const auto i = v ? index_arena_.take(uint64_t(mesh->index_count) * 4, 4) : std::nullopt;
+        const uint64_t vb = uint64_t(mesh->vertex_count) * 32, ib = uint64_t(mesh->index_count) * 4;
+        const auto v = vertex_arena_.take(vb, 32);
+        const auto i = v ? index_arena_.take(ib, 4) : std::nullopt;
         const auto r = i ? range_arena_.take(mesh->ranges.size(), 1) : std::nullopt;
         if (!r) {
-            if (v) vertex_arena_.give(*v, uint64_t(mesh->vertex_count) * 32);
-            if (i) index_arena_.give(*i, uint64_t(mesh->index_count) * 4);
-            return false;   // the arenas are full; eviction makes room
+            if (v) vertex_arena_.give(*v, vb);
+            if (i) index_arena_.give(*i, ib);
+            // Full, or room in all but not in one piece: eviction makes room, relocation makes it one piece.
+            if (vertex_arena_.free_bytes() >= vb && index_arena_.free_bytes() >= ib) cramped_ = true;
+            if (group == 0 && e.resident == 0) {
+                bool others = false;
+                for (const Entry& o : entries_) others |= o.textures.get() == &t && o.resident > 0;
+                if (!others && t.top[0] == 99 && t.top[1] == 99 && t.top[2] == 99) release_set(t);
+            }
+            return ++stats.deferred, false;
         }
         m = {true, uint64_t(mesh->vertex_count) * 32, uint64_t(mesh->index_count) * 4, *v, *i, *r, mesh->index_count, uint32_t(mesh->ranges.size()), mesh->index_count / 3};
     }
@@ -324,7 +449,6 @@ bool Assets::upload(VkCommandBuffer cmd, Entry& e, uint32_t group, std::span<con
     if (!icopy.empty()) vkCmdCopyBuffer(cmd, staging_[gpu_.frame].buffer, indices_.buffer, uint32_t(icopy.size()), icopy.data());
 
     // Texture levels: each slot gets a new image from its finest new level down, with the old levels copied across.
-    Textures& t = *e.textures;
     for (uint32_t s = 0; s < 3; ++s) {
         uint32_t lo = 99;
         for (auto& [c, p] : levels)
@@ -366,13 +490,17 @@ bool Assets::upload(VkCommandBuffer cmd, Entry& e, uint32_t group, std::span<con
         slot_views_[t.set * 3 + s] = fresh.view;
     }
     stats.uploaded += need;
+    if (group < e.evicted.size() && e.evicted[group]) ++stats.restores, e.evicted[group] = false;
     return true;
 }
 
 // Down to `keep` groups: finer meshes go, and the sheets shrink to what their users still hold.
 void Assets::evict(Entry& e, uint32_t keep) {
     const uint32_t lods = e.facts.lods;
-    for (uint32_t g = keep; g < e.resident; ++g) free_mesh(e.meshes[lods - 1 - g]);
+    for (uint32_t g = keep; g < e.resident; ++g) {
+        free_mesh(e.meshes[lods - 1 - g]);
+        if (g < e.evicted.size()) e.evicted[g] = true;
+    }
     if (keep < e.resident) stats.evicted += e.resident - keep;
     e.resident = std::min(e.resident, keep);
     e.arrived.clear();
@@ -383,8 +511,10 @@ void Assets::shrink_textures(VkCommandBuffer cmd, Textures& t) {
     uint32_t need = 99;
     for (const Entry& e : entries_)
         if (e.textures.get() == &t && e.resident > 0) need = std::min(need, e.facts.lods - e.resident);
+    bool any = false;
     for (uint32_t s = 0; s < 3; ++s) {
         if (t.top[s] == 99 || need <= t.top[s]) continue;
+        any = true;
         Image old = t.image[s];
         t.image[s] = {};
         slot_views_[t.set * 3 + s] = VK_NULL_HANDLE;
@@ -410,6 +540,8 @@ void Assets::shrink_textures(VkCommandBuffer cmd, Textures& t) {
         t.top[s] = need < t.mips[s] ? need : 99;
         retire(old);
     }
+    if (any) ++stats.shrinks;
+    if (need == 99) release_set(t);
 }
 
 void Assets::write_slots() {
@@ -436,7 +568,10 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
     std::erase_if(retired_, [&](Retired& r) {
         if (r.frame > frame_) return false;
         gpu_.drop(r.image);
-        if (r.vbytes) vertex_arena_.give(r.voff, r.vbytes), index_arena_.give(r.ioff, r.ibytes), range_arena_.give(r.roff, r.rcount);
+        if (r.vbytes) vertex_arena_.give(r.voff, r.vbytes);
+        if (r.ibytes) index_arena_.give(r.ioff, r.ibytes);
+        if (r.rcount) range_arena_.give(r.roff, r.rcount);
+        if (r.set != NO_SLOT) free_sets_.push_back(r.set);
         return true;
     });
     receive();
@@ -454,8 +589,8 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
     for (const Prop& p : props) {
         if (p.asset >= entries_.size()) continue;
         Entry& e = entries_[p.asset];
-        if (!e.file) continue;
-        const yda::Header& h = e.file->header();
+        if (e.state != Entry::State::Open && e.state != Entry::State::Dormant) continue;
+        const yda::Header& h = e.header;
         const dvec3 mid = dvec3((h.bounds_min[0] + h.bounds_max[0]) / 2, (h.bounds_min[1] + h.bounds_max[1]) / 2, (h.bounds_min[2] + h.bounds_max[2]) / 2);
         const dvec3 c = p.pos + p.rot * (mid * double(p.scale)) - cam.pos;
         const double r = h.radius * p.scale, d = glm::length(c);
@@ -469,15 +604,50 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
         // Out of view still counts, a little, so turning round finds it ready.
         e.nearest = std::min(e.nearest, in_view ? near : near * 2);
         e.priority = std::max(e.priority, float(r / std::max(d, 0.1) * (in_view ? 1 : 0.25)));
+        // Needed again after nothing of it was on the card: from here on its latency counts.
+        if (e.resident == 0 && now_ - e.last_seen > 0.5) e.needed_at = now_, e.first_at = e.full_at = 0;
         e.last_seen = now_;
         if (in_view) seen.push_back({&p, near});
         else ++stats.culled;
     }
 
-    // ---- what each may keep, inside the budget
+    // ---- the life of each: let go of what nobody has needed for a while, and wake what is needed again
+    uint64_t heads = 0;
+    for (Entry& e : entries_) {
+        if (e.state == Entry::State::Dormant && e.nearest < 1e29 && e.ticket == 0) {
+            // Read and checked again from the start; open_head keeps its texture set if the content is the same.
+            std::error_code ec;
+            const uint64_t size = std::filesystem::file_size(e.path, ec);
+            if (ec || size < sizeof(yda::Header)) {
+                e.state = Entry::State::Bad;
+                e.error = "cannot read " + e.path;
+                continue;
+            }
+            e.state = Entry::State::Head;
+            e.asked = now_, e.first_at = e.full_at = 0;
+            e.ticket = reader_.read(e.path, 0, std::min(size, HEAD_READ), 1e9f);
+            tickets_[e.ticket] = uint32_t(&e - entries_.data());
+        }
+        if (e.state == Entry::State::Open) {
+            if (e.resident == 0 && e.ticket == 0 && e.nearest > 1e29 && now_ - std::max(e.last_seen, e.asked) > idle_s) sleep(e);
+            else heads += e.head.size();
+        }
+    }
+    if (heads > head_budget) {
+        // The least recently needed of those with nothing on the card go first.
+        std::vector<Entry*> idle;
+        for (Entry& e : entries_)
+            if (e.state == Entry::State::Open && e.resident == 0 && e.ticket == 0 && e.nearest > 1e29) idle.push_back(&e);
+        std::sort(idle.begin(), idle.end(), [](const Entry* a, const Entry* b) { return a->last_seen < b->last_seen; });
+        for (Entry* e : idle) {
+            if (heads <= head_budget) break;
+            heads -= e->head.size();
+            sleep(*e);
+        }
+    }
+
+    // ---- what each may keep, inside the budget. A shared texture set is paid for once, by whoever keeps it finest.
     std::vector<yda::Want> wants(entries_.size());
-    std::vector<std::vector<uint64_t>> costs(entries_.size());
-    std::unordered_map<const Textures*, size_t> owner;
     for (size_t i = 0; i < entries_.size(); ++i) {
         Entry& e = entries_[i];
         if (e.state != Entry::State::Open) continue;
@@ -485,25 +655,12 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
         // More at once; less only once it has been less for a while.
         if (now_want >= e.want) e.want = now_want, e.want_since = now_;
         else if (now_ - e.want_since > LINGER_S) e.want = now_want, e.want_since = now_;
-        if (e.textures && e.want > 0) {
-            auto [it, fresh] = owner.try_emplace(e.textures.get(), i);
-            if (!fresh && entries_[it->second].priority < e.priority) it->second = i;
-        }
+        wants[i] = {e.want, e.priority, {e.mesh_cost, e.facts.groups}, e.textures->number, e.textures->cost};
     }
-    uint64_t wanted = 0;
-    for (size_t i = 0; i < entries_.size(); ++i) {
-        Entry& e = entries_[i];
-        if (e.state != Entry::State::Open) continue;
-        const bool owns = e.textures && owner.count(e.textures.get()) && owner[e.textures.get()] == i;
-        costs[i].resize(e.facts.groups);
-        for (uint32_t g = 0; g < e.facts.groups; ++g) {
-            costs[i][g] = e.mesh_cost[g] + (owns ? e.texture_cost[g] : 0);
-            if (g < e.want) wanted += costs[i][g];
-        }
-        wants[i] = {e.want, e.priority, costs[i]};
-    }
-    stats.wanted = wanted;
-    const auto keep = yda::plan(wants, budget);
+    std::vector<uint32_t> asked(entries_.size());
+    for (size_t i = 0; i < entries_.size(); ++i) asked[i] = wants[i].want;
+    stats.wanted = yda::planned_bytes(wants, asked);
+    const auto keep = yda::plan(wants, budget, SETS);
     for (size_t i = 0; i < entries_.size(); ++i) {
         Entry& e = entries_[i];
         if (e.state != Entry::State::Open) continue;
@@ -512,6 +669,12 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
             evict(e, e.target);
             if (e.textures) shrink_textures(cmd, *e.textures);
         }
+    }
+
+    // ---- room in one piece, if uploads lacked it
+    if (cramped_) {
+        cramped_ = false;
+        relocate(cmd);
     }
 
     // ---- reads and copies: the most important first, as much as this frame may take
@@ -534,15 +697,27 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
         }
         if (!done) continue;
         copied = true;
-        if (e.resident++ == 0 && e.first_at == 0) e.first_at = now_, stats.first_ms = (now_ - e.asked) * 1e3;
-        if (e.resident >= e.want && e.full_at == 0) e.full_at = now_, stats.full_ms = (now_ - e.asked) * 1e3;
+        const double from = e.needed_at > 0 ? e.needed_at : e.asked;
+        if (e.resident++ == 0 && e.first_at == 0) e.first_at = now_, stats.first_ms = (now_ - from) * 1e3;
+        if (e.resident >= e.want && e.full_at == 0) e.full_at = now_, stats.full_ms = (now_ - from) * 1e3;
     }
     for (size_t i : order) {
         Entry& e = entries_[i];
         if (e.state == Entry::State::Open && e.resident > 0 && e.resident < e.target && e.ticket == 0 && e.arrived.empty()) {
             const auto g = e.file->groups()[e.resident];
             e.reading = e.resident;
-            e.ticket = reader_.read(e.path, g.offset, g.size, e.priority);
+            // Each payload is checked against its digest on the reading thread, before it comes near the card.
+            yda::Reader::Check check;
+            if (e.facts.content) {
+                std::vector<yda::Chunk> chunks;
+                for (const yda::Chunk& c : e.file->chunks())
+                    if (c.group == e.resident) chunks.push_back(c);
+                check = [facts = std::make_shared<const yda::Facts>(e.facts), chunks = std::move(chunks), group = e.resident, base = g.offset](std::span<const uint8_t> b) {
+                    return yda::check_group(*facts, chunks, group, b, base);
+                };
+            }
+            e.ticket = reader_.read(e.path, g.offset, g.size, e.priority, std::move(check));
+            tickets_[e.ticket] = uint32_t(i);
         }
     }
     if (copied) {
@@ -639,11 +814,25 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
     stats.visible = seen.size();
     stats.draws = closed_draws_ + open_draws_;
     stats.calls = (closed_draws_ > 0) + (open_draws_ > 0);
-    stats.reading = 0, stats.waiting = 0, stats.images = 0;
-    for (const Entry& e : entries_) stats.reading += e.ticket != 0, stats.waiting += !e.arrived.empty();
+    stats.reading = 0, stats.waiting = 0, stats.images = 0, stats.open = 0, stats.dormant = 0, stats.heads = 0, stats.shared = 0;
+    std::unordered_map<const Textures*, size_t> users;
+    for (const Entry& e : entries_) {
+        stats.reading += e.ticket != 0, stats.waiting += !e.arrived.empty();
+        stats.open += e.state == Entry::State::Open, stats.dormant += e.state == Entry::State::Dormant;
+        stats.heads += e.head.size();
+        if (e.textures && e.resident > 0) ++users[e.textures.get()];
+    }
+    for (const auto& [t, n] : users) stats.shared += n - 1;
+    stats.texture_sets = 0, stats.sets = SETS - free_sets_.size();
     for (auto& w : sheets_)
-        if (auto t = w.lock())
+        if (auto t = w.lock()) {
+            ++stats.texture_sets;
             for (const Image& i : t->image) stats.images += i.sampled;
+        }
+    stats.retiring = 0;
+    for (const Retired& r : retired_) stats.retiring += r.image.sampled + r.vbytes + r.ibytes;
+    stats.vertex_fragmentation = vertex_arena_.fragmentation();
+    stats.index_fragmentation = index_arena_.fragmentation();
     stats.arena_vertices = vertex_arena_.used();
     stats.arena_indices = index_arena_.used();
     stats.resident = stats.images + stats.arena_vertices + stats.arena_indices;

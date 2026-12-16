@@ -55,3 +55,13 @@ tighter, and the preview's depth test is fixed. CTest 13/13. Vulkan validation c
 AssetAuthoring.md. Not checked: devices without descriptor indexing, other vendors, the debug views under validation
 in a window.
 
+
+## Asset streaming at scale (A6.1), 2026-12-16
+feature/asset-authoring: content digests in `.yda` metadata (tool 1.1; asset/yda/export.py, validate.py `CONTENT`), C++ BLAKE2b
+(asset/runtime/yda_hash), per-group verification on the reader thread, texture keys over all levels, shared-cost planning,
+descriptor sets taken and given back, dormant assets, arena relocation (src/assets), `--asset-stream` (src/main.cpp),
+`yd-asset family` and `yda.identity`. Shared code touched: none outside src/assets and src/main.cpp. CTest 13/13 in the
+working build. In a fresh checkout with no benchmark assets built, `proxy` fails its fixture bounds check (0.072 m); HEAD
+16a9189 fails the same way, so this predates A6.1. Vulkan: `--validate --asset-stream` gives 0 messages in both runs, after
+`TRANSFER_SRC` was added to the arenas. Performance and identity results are in AssetAuthoring.md. Not checked: a cold page
+cache, devices other than RADV on the RX 9070, and budgets below the group-0 floor beyond reporting it.

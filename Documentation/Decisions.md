@@ -28,3 +28,4 @@
 |PROPOSED|Move props and kit architecture in the first playable world to `.yda`|The path exists; what to author and where it stands is a content decision.|
 |PROPOSED|Class budgets (hero/prop/kit/scatter texel density and triangle counts) as the art bar for environment assets|Project targets in the spirit of the visual goal, not measured from another game. Confirm before authoring content at scale.|
 |UNDECIDED|Migrating models/ship.mesh and clothing to `.yda` (UVs, textures)|Would change formats the ship, figure and suit code read. Keep the existing paths until decided.|
+|IMPLEMENTED|Asset identity by full content (BLAKE2b-128 digests in META, checked per group on read), shared texture cost charged once, descriptor sets recycled, dormant heads let go, arena relocation|A6.1 on feature/asset-authoring. Files before tool 1.1 stay readable and never share. `--asset-stream` exercises 388 distinct assets. No save, ship, figure, terrain or destruction change.|

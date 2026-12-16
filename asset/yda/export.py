@@ -18,8 +18,11 @@ Vertex, 32 bytes: f32 position[3]; u32 normal (octahedral snorm16 x | y << 16, a
   g = convexity, b, a reserved).
 COLL payload: u32 count, u32[3]; per shape u32 type (0 box, 1 hull, 2 mesh), u32 points, u32 triangles, u32 0, then
   box: f32 centre[3], half[3], rotation xyzw[4]; hull/mesh: f32 points[3n], u32 triangles[3m].
+META "content" (added in tool 1.1; older files lack it and stay readable): BLAKE2b-128 hex digests of every payload,
+  {"meshes": [per LOD, finest first], "textures": {slot: [per level, level 0 first]}, "collision": d, "asset": d over all
+  of them in that order}. The runtime keys shared texture sets on all levels and checks each payload against its digest.
 """
-import json, struct
+import hashlib, json, struct
 import numpy as np
 
 MAGIC, VERSION = 0x31414459, 1
@@ -88,21 +91,38 @@ def coll_payload(shapes):
     return b''.join(out)
 
 
+def digest(b): return hashlib.blake2b(bytes(b), digest_size=16).hexdigest()
+
+
+def content(lods_payloads, textures, coll):
+    """The META "content" object: digests of each mesh (finest first), texture level and the collision payload."""
+    c = dict(meshes=[digest(b) for b in lods_payloads],
+             textures={name: [digest(d) for d in levels] for name, (fmt, width, levels) in textures.items()},
+             collision=digest(coll))
+    h = hashlib.blake2b(digest_size=16)
+    for d in c['meshes'] + [x for n in SLOTS if n in c['textures'] for x in c['textures'][n]] + [c['collision']]: h.update(bytes.fromhex(d))
+    c['asset'] = h.hexdigest()
+    return c
+
+
 def write(path, meta, lods, textures, shapes):
     """lods: [dict(R=render streams, colour=(n,4) u8, error_m, distance_m)] finest first.
     textures: {slot name: (vk format, width, [bytes per mip])}. meta: dict, written as JSON."""
     L = len(lods)
     items = []   # (group, order, type, index, level, p0, p1, payload)
+    meshes = [mesh_payload(l['R'], l['colour'], l['error_m'], l['distance_m']) for l in lods]
     for i, l in enumerate(lods):
-        items.append((L - 1 - i, 2, MESH, i, 0, len(l['R']['P']), l['R']['I'].size, mesh_payload(l['R'], l['colour'], l['error_m'], l['distance_m'])))
+        items.append((L - 1 - i, 2, MESH, i, 0, len(l['R']['P']), l['R']['I'].size, meshes[i]))
     for name, (fmt, width, levels) in textures.items():
         slot = SLOTS.index(name)
         for m, data in enumerate(levels):
             items.append((max(0, L - 1 - m), 3 + slot, TEXM, slot, m, fmt, max(width >> m, 1), data))
-    items.append((0, 1, COLL, 0, 0, len(shapes), 0, coll_payload(shapes)))
+    coll = coll_payload(shapes)
+    items.append((0, 1, COLL, 0, 0, len(shapes), 0, coll))
     items.sort(key=lambda x: (x[0], x[1], -x[4]))
     # META goes first; it lists the groups, so lay out everything else, then size META to fit.
     meta = dict(meta)
+    meta['content'] = content(meshes, textures, coll)
     for attempt in range(3):
         meta_bytes = json.dumps(meta, separators=(',', ':'), sort_keys=True).encode()
         n = len(items) + 1

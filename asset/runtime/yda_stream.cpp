@@ -108,6 +108,97 @@ std::vector<double> meta_numbers(std::string_view s, std::string_view array, std
     return out;
 }
 
+std::vector<std::string> meta_strings(std::string_view s, std::initializer_list<std::string_view> path) {
+    std::vector<std::string> out;
+    size_t i = 0;
+    for (std::string_view key : path) {
+        i = member(s, i, key);
+        if (i == NONE) return out;
+    }
+    i = ws(s, i);
+    if (i >= s.size() || s[i] != '[') return out;
+    i = ws(s, i + 1);
+    while (i < s.size() && s[i] == '"' && out.size() < 4096) {
+        const size_t end = skip_string(s, i);
+        if (end == NONE) return {};
+        out.emplace_back(s.substr(i + 1, end - i - 2));
+        i = ws(s, end);
+        if (i < s.size() && s[i] == ',') i = ws(s, i + 1);
+        else break;
+    }
+    return out;
+}
+
+namespace {
+// The digests at a path, all of them sound and `count` many, or nothing.
+std::optional<std::vector<Digest>> digests(std::string_view m, std::initializer_list<std::string_view> path, size_t count) {
+    const auto hexes = meta_strings(m, path);
+    if (hexes.size() != count) return std::nullopt;
+    std::vector<Digest> out;
+    for (const auto& h : hexes) {
+        const auto d = parse_hex(h);
+        if (!d) return std::nullopt;
+        out.push_back(*d);
+    }
+    return out;
+}
+void content_of(const Asset& a, Facts& f) {
+    const std::string_view m = a.meta();
+    auto meshes = digests(m, {"content", "meshes"}, f.lods);
+    if (!meshes) return;
+    const auto coll = parse_hex(meta_string(m, "content", "collision")), all = parse_hex(meta_string(m, "content", "asset"));
+    if (!coll || !all) return;
+    static constexpr std::string_view NAMES[3] = {"albedo", "normal", "orm"};
+    std::array<std::vector<Digest>, 3> levels;
+    for (uint32_t s = 0; s < 3; ++s) {
+        const int mips = a.mips(s);
+        if (mips <= 0) continue;
+        auto d = digests(m, {"content", "textures", NAMES[s]}, size_t(mips));
+        if (!d) return;
+        levels[s] = std::move(*d);
+    }
+    f.content = true;
+    f.mesh_digest = std::move(*meshes);
+    f.level_digest = std::move(levels);
+    f.collision_digest = *coll, f.asset_digest = *all;
+    // The set's key: LOD count (which group brings which level), then per slot format, width and every level.
+    Blake2b k(16);
+    const char tag[] = "yda texture set 1";
+    k.update(tag, sizeof tag);
+    k.update(&f.lods, 4);
+    for (uint32_t s = 0; s < 3; ++s) {
+        const Chunk* c = a.find(TEXM, s, 0);
+        const uint32_t head[3] = {c ? c->p0 : 0, c ? c->p1 : 0, uint32_t(f.level_digest[s].size())};
+        k.update(head, sizeof head);
+        for (const Digest& d : f.level_digest[s]) k.update(d.data(), d.size());
+    }
+    f.texture_key = k.digest16();
+}
+}  // namespace
+
+const Digest* expected(const Facts& f, const Chunk& c) {
+    if (!f.content) return nullptr;
+    if (c.type == MESH) return c.index < f.mesh_digest.size() ? &f.mesh_digest[c.index] : nullptr;
+    if (c.type == TEXM) return c.index < 3 && c.level < f.level_digest[c.index].size() ? &f.level_digest[c.index][c.level] : nullptr;
+    if (c.type == COLL) return &f.collision_digest;
+    return nullptr;
+}
+
+std::string check_group(const Facts& f, std::span<const Chunk> chunks, uint32_t group, std::span<const uint8_t> bytes, uint64_t base) {
+    if (!f.content) return {};
+    for (const Chunk& c : chunks) {
+        if (c.group != group) continue;
+        const Digest* want = expected(f, c);
+        if (!want) continue;
+        if (c.offset < base || c.offset - base > bytes.size() || c.size > bytes.size() - (c.offset - base)) return "a chunk lies outside its group";
+        if (digest(bytes.subspan(size_t(c.offset - base), c.size)) != *want) {
+            const char* kind = c.type == MESH ? "mesh" : c.type == TEXM ? "texture level" : "collision";
+            return std::string(kind) + " " + std::to_string(c.index) + "/" + std::to_string(c.level) + " does not match its content digest";
+        }
+    }
+    return {};
+}
+
 Facts facts(const Asset& a) {
     Facts f;
     const std::string_view m = a.meta();
@@ -127,6 +218,7 @@ Facts facts(const Asset& a) {
         if (c.type == MESH || c.type == TEXM) f.group_bytes[c.group] += c.size;
     for (uint32_t s = 0; s < 3; ++s) f.mips[s] = uint32_t(std::max(a.mips(s), 0));
     if (const Chunk* c = a.find(TEXM, ALBEDO, 0)) f.width = c->p1;
+    content_of(a, f);
     return f;
 }
 
@@ -168,10 +260,10 @@ Reader::~Reader() {
     for (auto& t : threads_) t.join();
 }
 
-uint64_t Reader::read(std::string path, uint64_t offset, uint64_t size, float priority) {
+uint64_t Reader::read(std::string path, uint64_t offset, uint64_t size, float priority, Check check) {
     std::lock_guard l(m_);
     const uint64_t t = next_++;
-    jobs_.push_back({t, std::move(path), offset, size, priority, now_ms()});
+    jobs_.push_back({t, std::move(path), offset, size, priority, now_ms(), std::move(check)});
     wake_.notify_one();
     return t;
 }
@@ -215,7 +307,13 @@ void Reader::work() {
                 f.seekg(std::streamoff(j.offset));
                 f.read(reinterpret_cast<char*>(d.bytes.data()), std::streamsize(j.size));
                 if (!f) d.error = "read failed: " + j.path, d.bytes.clear();
-                else bytes_read_ += j.size;
+                else {
+                    bytes_read_ += j.size;
+                    if (j.check) {
+                        d.error = j.check(d.bytes);
+                        if (!d.error.empty()) d.bytes.clear();
+                    }
+                }
             }
         }
         d.ms = now_ms() - j.asked;
@@ -256,31 +354,79 @@ void Arena::give(uint64_t offset, uint64_t bytes) {
     free_[at] = len;
 }
 
+std::optional<uint64_t> Arena::lower_home(uint64_t offset, uint64_t bytes, uint64_t align) const {
+    if (bytes == 0 || align == 0 || (align & (align - 1))) return std::nullopt;
+    for (const auto& [at, len] : free_) {
+        if (at >= offset) break;
+        const uint64_t start = (at + align - 1) / align * align;
+        if (start + bytes <= at + len && start + bytes <= offset) return start;
+    }
+    return std::nullopt;
+}
+
 uint64_t Arena::largest_free() const {
     uint64_t best = 0;
     for (const auto& [o, l] : free_) best = std::max(best, l);
     return best;
 }
 
-std::vector<uint32_t> plan(std::span<const Want> wants, uint64_t budget) {
+std::vector<uint32_t> plan(std::span<const Want> wants, uint64_t budget, uint32_t max_sets) {
     std::vector<uint32_t> keep(wants.size(), 0);
     std::vector<size_t> order(wants.size());
     std::iota(order.begin(), order.end(), size_t(0));
     std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return wants[a].priority > wants[b].priority; });
     uint64_t used = 0;
-    auto cost = [&](size_t i, uint32_t g) { return g < wants[i].cost.size() ? wants[i].cost[g] : UINT64_MAX / 4; };
-    for (size_t i : order)
-        if (wants[i].want > 0 && used + cost(i, 0) <= budget) used += cost(i, 0), keep[i] = 1;
+    std::map<uint32_t, uint32_t> reached;   // per set: groups its users keep at most
+    uint32_t sets = 0;                      // different sets kept, those of their own included
+    auto cost = [&](size_t i, uint32_t g) {
+        const Want& w = wants[i];
+        if (g >= w.cost.size()) return UINT64_MAX / 4;
+        uint64_t c = w.cost[g];
+        if (w.set != NO_SET) {
+            const auto r = reached.find(w.set);
+            if ((r == reached.end() || g >= r->second) && g < w.shared.size()) c += w.shared[g];
+        }
+        return c;
+    };
+    auto grant = [&](size_t i, uint32_t g) {
+        used += cost(i, g);
+        keep[i] = g + 1;
+        if (wants[i].set != NO_SET) {
+            uint32_t& r = reached[wants[i].set];
+            r = std::max(r, g + 1);
+        }
+    };
+    for (size_t i : order) {
+        if (wants[i].want == 0 || used + cost(i, 0) > budget) continue;
+        const bool fresh = wants[i].set == NO_SET || !reached.count(wants[i].set);
+        if (fresh && sets >= max_sets) continue;
+        sets += fresh;
+        grant(i, 0);
+    }
     for (bool more = true; more;) {
         more = false;
         for (size_t i : order) {
             const uint32_t g = keep[i];
             if (g == 0 || g >= wants[i].want || g >= wants[i].cost.size()) continue;
             if (used + cost(i, g) > budget) continue;
-            used += cost(i, g), keep[i] = g + 1, more = true;
+            grant(i, g), more = true;
         }
     }
     return keep;
+}
+
+uint64_t planned_bytes(std::span<const Want> wants, std::span<const uint32_t> keep) {
+    uint64_t sum = 0;
+    std::map<uint32_t, std::pair<uint32_t, size_t>> sets;   // set -> most groups, and a user that keeps them
+    for (size_t i = 0; i < wants.size() && i < keep.size(); ++i) {
+        for (uint32_t g = 0; g < keep[i] && g < wants[i].cost.size(); ++g) sum += wants[i].cost[g];
+        if (wants[i].set == NO_SET || keep[i] == 0) continue;
+        auto& s = sets[wants[i].set];
+        if (keep[i] > s.first) s = {keep[i], i};
+    }
+    for (const auto& [set, most] : sets)
+        for (uint32_t g = 0; g < most.first && g < wants[most.second].shared.size(); ++g) sum += wants[most.second].shared[g];
+    return sum;
 }
 
 }  // namespace yda

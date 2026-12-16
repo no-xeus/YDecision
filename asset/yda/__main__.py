@@ -50,6 +50,11 @@ def main(argv=None):
     o = sub.add_parser('ops'); o.add_argument('--json', action='store_true')
     c = sub.add_parser('compare', help='the CPU preview against `yd --asset-bench DIR` pictures')
     c.add_argument('bench'); c.add_argument('--assets', default='build/assets'); c.add_argument('--json', action='store_true')
+    f = sub.add_parser('family', help='many distinct variants of a recipe, for benchmarks')
+    f.add_argument('recipe', nargs='+'); f.add_argument('-n', type=int, default=64, help='variants of each recipe')
+    f.add_argument('-o', '--out', default='build/assets/family'); f.add_argument('--texture-max', type=int, default=512)
+    f.add_argument('--jobs', type=int); f.add_argument('--reshape', type=int, default=4, help='every k-th variant changes shape too')
+    f.add_argument('--seed', type=int, default=0); f.add_argument('--blender', action='store_true')
     a = ap.parse_args(argv)
     try:
         if a.cmd == 'build':
@@ -60,6 +65,19 @@ def main(argv=None):
             rep = build.build(recipe, a.out, a.texture_max, preview=not a.no_preview, pngs=a.png, blender=bl, log=log)
             print(json.dumps(rep, indent=1) if a.json else _summary(rep))
             return 1 if rep['status'] == 'fail' else 0
+        if a.cmd == 'family':
+            from . import family
+            import time
+            t0 = time.time()
+            recipes = [v for path in a.recipe for v in family.variants(json.load(open(path)), a.n, a.seed, a.reshape)]
+            rows = family.build_all(recipes, a.out, a.jobs, texture_max=a.texture_max, preview=False, no_blender=not a.blender)
+            bad = [r for r in rows if r['status'] in ('fail', 'error')]
+            summary = dict(assets=len(rows), failed=len(bad), bytes=sum(r.get('bytes', 0) for r in rows), seconds=round(time.time() - t0, 1),
+                           files=[os.path.basename(r['file']) for r in rows if 'file' in r])
+            with open(os.path.join(a.out, 'family.json'), 'w') as fh: json.dump(dict(summary, rows=rows), fh, indent=1)
+            print('%d variants, %d failed, %.1f MiB, %.0f s -> %s' % (len(rows), len(bad), summary['bytes'] / 2 ** 20, summary['seconds'], a.out))
+            for r in bad[:10]: print('  %s: %s' % (r['id'], r.get('error', r['status'])))
+            return 1 if bad else 0
         if a.cmd == 'validate':
             from . import validate
             reps = [validate.check(f) for f in a.file]

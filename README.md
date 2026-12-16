@@ -11,6 +11,7 @@ ship to fly, land and walk about in, air, clouds and shadows of mountains, custo
     ./build/yd --studio <folder> [--rig studio|overcast|indoor|night]   # old and scanned head side by side, see Documentation/Portrait.md
     ./build/yd --descent <folder>       # flies from space to the ground and measures it
     ./build/yd --asset-bench <folder>   # the benchmark assets: against their previews, close up, by the thousand
+    ./build/yd --asset-stream <folder>  # hundreds of distinct assets streamed past (build them with `yd-asset family`)
 
 Needs clang or gcc, CMake, glslc and SDL3; the other libraries are fetched at the versions in `CMakeLists.txt`.
 `--validate` checks every Vulkan call and needs the package `Vulkan-ValidationLayers`.

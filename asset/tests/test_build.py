@@ -28,6 +28,22 @@ class Build(unittest.TestCase):
         for ext in ('.yda', '.preview.png', '.report.json'):
             self.assertTrue(os.path.exists(os.path.join(self.tmp.name, 'test_crate' + ext)))
 
+    def test_content_digests(self):
+        # Every payload has a digest; the identity files are told apart by them (A6.1).
+        from yda import identity
+        meta = export.read(self.path)['meta']
+        self.assertEqual(len(meta['content']['meshes']), 4)
+        self.assertEqual(len(meta['content']['textures']['albedo']), len(export.read(self.path)['textures']['albedo']))
+        self.assertEqual(validate.content_check(self.path, meta)[1], True)
+        files = identity.make(self.path, os.path.join(self.tmp.name, 'identity'))
+        for name, ok in (('same', True), ('finer', True), ('damaged', False)):
+            m = export.read(files[name])['meta']
+            self.assertEqual(validate.content_check(files[name], m)[1], ok, name)
+        finer = export.read(files['finer'])['meta']['content']
+        self.assertNotEqual(finer['textures']['albedo'][0], meta['content']['textures']['albedo'][0])
+        self.assertEqual(finer['textures']['albedo'][1:], meta['content']['textures']['albedo'][1:])
+        self.assertNotEqual(finer['asset'], meta['content']['asset'])
+
     def test_round_trip(self):
         a = export.read(self.path)
         self.assertEqual(sorted(a['lods']), [0, 1, 2, 3])
