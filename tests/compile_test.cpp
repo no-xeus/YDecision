@@ -2,6 +2,7 @@
 // openings; lander: ramp and gear joints; two-deck: stairs, lift, shaft).
 #include "craft/compile.h"
 #include "craft/json.h"
+#include "craft/plan.h"
 #include "craft/runtime.h"
 
 #include <algorithm>
@@ -91,6 +92,28 @@ int main() {
         const std::string m = *json::read_file(out + "/test_tug.manifest.json");
         check(m.find(fs::path(YD_CRAFT).string()) == std::string::npos && m.find("\"ydship-manifest/1\"") != std::string::npos, "no absolute paths; versioned");
         fs::remove_all(out);
+    }
+
+    {
+        size_t shapes = 0;
+        for (const auto& [id, text] : sector_json(d, c)) shapes += json::parse(text)->get("collision")->items.size();
+        check(shapes == c.collision.size(), "the chunks carry every compiled shape (walls, leaves, parts, structure)", double(shapes));
+    }
+
+    std::printf("-- Plan pictures\n");
+    {
+        State st = fresh(d, 0.8);
+        st.broken.insert("bus_cool");
+        PlanOptions po;
+        po.overlay = "power";
+        PlanLegend lg;
+        const Image a = plan(d, c, &st, nullptr, po, &lg), b = plan(d, c, &st, nullptr, po);
+        const auto pa = png(a);
+        check(pa.size() > 8 && pa[1] == 'P' && pa == png(b) && a.w == 1200 && a.h > 100, "a PNG, the same bytes twice", double(a.h));
+        check(!lg.notes.empty() && lg.notes[0].find("1 cut") != std::string::npos, "the power overlay counts the cut cable", 0);
+        po.side = true, po.overlay = "collision", po.deck = "main";
+        const Image s = plan(d, c, nullptr, nullptr, po);
+        check(s.w == 1200 && s.h < a.h, "side view, one deck", double(s.h));
     }
 
     std::printf("-- Visibility through portals\n");

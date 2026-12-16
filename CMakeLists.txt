@@ -125,12 +125,13 @@ target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty yda)
 
 # The spacecraft SDK (Documentation/SpacecraftSDK.md): definitions, state and ship simulation, no graphics, no Jolt.
-add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp src/craft/layout.cpp src/craft/network.cpp src/craft/systems.cpp src/craft/flight.cpp src/craft/joints.cpp src/craft/damage.cpp src/craft/compile.cpp src/craft/runtime.cpp)
+add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp src/craft/layout.cpp src/craft/network.cpp src/craft/systems.cpp src/craft/flight.cpp src/craft/joints.cpp src/craft/damage.cpp src/craft/compile.cpp src/craft/runtime.cpp src/craft/plan.cpp)
 target_include_directories(craft PUBLIC src)
 target_compile_options(craft PRIVATE -Wall -Wextra -Wno-missing-field-initializers -O2)
 target_link_libraries(craft PUBLIC glm::glm)
 add_executable(yd-craft tools/yd_craft.cpp)
 target_link_libraries(yd-craft PRIVATE craft)
+target_compile_definitions(yd-craft PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
 
 enable_testing()
 foreach(t world sim ship grip figure site ecology weather fauna civilisation conflict)
@@ -177,6 +178,20 @@ target_compile_options(craft_jolt_test PRIVATE -Wall -Wextra -Wno-missing-field-
 target_compile_definitions(craft_jolt_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
 add_test(NAME craft_jolt COMMAND craft_jolt_test)
 add_test(NAME craft_cli_compile COMMAND yd-craft compile "${CMAKE_SOURCE_DIR}/craft/ships/test_two_deck.ship.json" "${CMAKE_BINARY_DIR}/craft_compiled")
+set_tests_properties(craft_cli_compile PROPERTIES FIXTURES_SETUP craft_compiled)
+find_program(YD_CRAFT_BLENDER blender)
+if(YD_CRAFT_BLENDER)
+  add_test(NAME craft_blender COMMAND "${YD_CRAFT_BLENDER}" -b --factory-startup --python-exit-code 1 -P "${CMAKE_SOURCE_DIR}/tools/craft_blender.py"
+           -- "${CMAKE_BINARY_DIR}/craft_compiled/test_two_deck.manifest.json" --self-test)
+  set_tests_properties(craft_blender PROPERTIES FIXTURES_REQUIRED craft_compiled)
+endif()
+# The benchmark fixtures are generated: the committed copies must match the generator.
+add_test(NAME craft_bench_fixtures COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/craft_bench.py" "${CMAKE_BINARY_DIR}/craft_bench")
+foreach(f bench_hybrid_40 bench_capital_400)
+  add_test(NAME craft_bench_${f}_current COMMAND ${CMAKE_COMMAND} -E compare_files "${CMAKE_BINARY_DIR}/craft_bench/${f}.ship.json" "${CMAKE_SOURCE_DIR}/craft/ships/${f}.ship.json")
+  set_tests_properties(craft_bench_${f}_current PROPERTIES DEPENDS craft_bench_fixtures)
+  add_test(NAME craft_bench_${f}_valid COMMAND yd-craft validate "${CMAKE_SOURCE_DIR}/craft/ships/${f}.ship.json")
+endforeach()
 add_test(NAME craft_cli_simulate COMMAND yd-craft simulate "${CMAKE_SOURCE_DIR}/craft/ships/test_tug.ship.json" --seconds 5 --occupants cabin:2 --breach engine_room:0.01)
 # The tug's hull rings are generated from its recipe: they must be current.
 find_package(Python3 COMPONENTS Interpreter QUIET)

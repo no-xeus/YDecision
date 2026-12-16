@@ -2,6 +2,8 @@
 // 0 good, 1 checks failed, 2 usage or unreadable input. Commands and fields are proposals (Documentation/SpacecraftSDK.md).
 #include "craft/compile.h"
 #include "craft/def.h"
+#include "craft/flight.h"
+#include "craft/plan.h"
 #include "craft/runtime.h"
 #include "craft/layout.h"
 #include "craft/network.h"
@@ -12,6 +14,8 @@
 #include <cstdio>
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <cstring>
 #include <map>
 #include <set>
@@ -34,7 +38,12 @@ static void usage() {
         "    --breach ROOM:AREA_M2 --off COMPONENT --condition COMPONENT:C --switch NAME:0|1 --save OUT.json\n"
         "yd-craft compile SHIP.json OUT_DIR      runtime manifest and sector chunks (S9); unchanged files are left alone\n"
         "yd-craft view SHIP.json X,Y,Z [--state STATE] [--sets N] [--fov RAD --height PX]\n"
-        "                                        what an eye there sees: rooms, portals, residency, LOD draws\n",
+        "                                        what an eye there sees: rooms, portals, residency, LOD draws\n"
+        "yd-craft render SHIP.json OUT.png [--overlay O] [--deck D] [--side] [--width PX] [--state S] [--seconds T]\n"
+        "    O: rooms pressure power coolant propellant reactor_fuel data hydraulic collision nav lod damage\n"
+        "yd-craft benchmark SHIP.json [--steps N]   load, compile, systems step, advance, save/read timings and sizes\n"
+        "yd-craft search SHIP.json [--family F] [--network N] [--text T] [--min CAP=V]   component types it can use\n"
+        "yd-craft create ID OUT.json [--environment atmosphere|vacuum|both]   a minimal valid ship to grow from\n",
         stderr);
 }
 
@@ -242,6 +251,60 @@ static int inspect(const Definition& d, const std::string& what, const std::stri
     return 0;
 }
 
+// A minimal valid ship: cockpit and airlock on one deck, helm, flight computer, battery and bus. Grow it from there.
+static int create(const std::vector<std::string>& a) {
+    if (a.size() < 3) { usage(); return 2; }
+    std::string env = "vacuum";
+    for (size_t i = 3; i + 1 < a.size(); i += 2) if (a[i] == "--environment") env = a[i + 1];
+    namespace fs = std::filesystem;
+    const fs::path out = fs::absolute(a[2]);
+    const std::string cat = fs::path(std::string(YD_CRAFT) + "/catalog/test_parts.json").lexically_relative(out.parent_path()).generic_string();
+    char buf[4096];
+    std::snprintf(buf, sizeof buf, R"J({
+ "format": "ydship/1",
+ "id": "%s",
+ "name": "%s (new)",
+ "preset": "draft",
+ "provenance": "yd-craft create; replace with the ship's own sources",
+ "environment": "%s",
+ "size_class": "micro",
+ "dimensions": {"length": 7, "width": 4, "height": 3.2},
+ "crew": {"min": 1, "max": 1},
+ "catalogs": ["%s"],
+ "structure": [{"id": "hull", "box": {"min": [-1.8, -0.3, -3.4], "max": [1.8, 2.6, 3.4]}, "mass_kg": 3000, "hollow": 0.1}],
+ "decks": [{"id": "main", "floor_y": 0, "height": 2.2}],
+ "compartments": [
+  {"id": "cockpit", "kind": "cockpit", "deck": "main", "volumes": [{"min": [-1.3, 0, -3], "max": [1.3, 2.2, 0.5]}]},
+  {"id": "airlock", "kind": "airlock", "deck": "main", "volumes": [{"min": [-1.0, 0, 0.5], "max": [1.0, 2.2, 2.3]}]}
+ ],
+ "openings": [
+  {"id": "lock_inner", "kind": "airlock_door", "between": ["cockpit", "airlock"], "at": [0, 1, 0.5], "size": {"width": 0.9, "height": 2.0}, "seals": true},
+  {"id": "lock_outer", "kind": "airlock_door", "between": ["airlock", "exterior"], "at": [0, 1, 2.3], "size": {"width": 0.9, "height": 2.0}, "seals": true}
+ ],
+ "components": [
+  {"id": "helm", "type": "test_helm", "at": [0, 0, -2.2], "compartment": "cockpit"},
+  {"id": "flight_computer", "type": "test_flight_computer", "at": [0.9, 0.6, -2.6], "compartment": "cockpit"},
+  {"id": "battery", "type": "test_battery", "at": [-0.8, 0, -0.1], "compartment": "cockpit"},
+  {"id": "bus", "type": "test_bus", "at": [0.9, 0, 0.3], "compartment": "cockpit"}
+ ],
+ "connections": [
+  {"id": "battery_bus", "network": "power", "from": "battery.io", "to": "bus.in"},
+  {"id": "bus_computer", "network": "power", "from": "bus.out", "to": "flight_computer.power"},
+  {"id": "computer_bus", "network": "data", "from": "flight_computer.data", "to": "bus.data"}
+ ]
+}
+)J", a[1].c_str(), a[1].c_str(), env.c_str(), cat.c_str());
+    if (fs::exists(out)) { std::fprintf(stderr, "%s exists; not overwritten\n", a[2].c_str()); return 2; }
+    std::ofstream(out) << buf;
+    Loaded l = load(out.string());
+    json::Writer w;
+    w.begin_object().field("ok", l.ok()).field("file", a[2]);
+    diagnostics(w, l.diagnostics);
+    w.end_object();
+    std::puts(w.str().c_str());
+    return l.ok() ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> a(argv + 1, argv + argc);
     if (a.empty() || a[0] == "-h" || a[0] == "--help") { usage(); return a.empty() ? 2 : 0; }
@@ -251,6 +314,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (a.size() < 2) { usage(); return 2; }
+    if (cmd == "create") return create(a);
     Loaded l = load(a[1]);
     if (cmd == "validate") {
         const bool text = a.size() > 2 && a[2] == "--text";
@@ -384,6 +448,135 @@ int main(int argc, char** argv) {
         w.end_array().end_object();
         std::puts(w.str().c_str());
         return r.over ? 1 : 0;
+    }
+    if (cmd == "render" && a.size() > 2) {
+        PlanOptions o;
+        std::optional<State> st;
+        double seconds = 0;
+        for (size_t i = 3; i < a.size(); ++i) {
+            if (a[i] == "--side") { o.side = true; continue; }
+            if (i + 1 >= a.size()) { usage(); return 2; }
+            const std::string& v = a[++i];
+            if (a[i - 1] == "--overlay") o.overlay = v;
+            else if (a[i - 1] == "--deck") o.deck = v;
+            else if (a[i - 1] == "--width") o.width = std::atoi(v.c_str());
+            else if (a[i - 1] == "--seconds") seconds = std::atof(v.c_str());
+            else if (a[i - 1] == "--state") {
+                auto txt = json::read_file(v);
+                std::vector<Diagnostic> ds;
+                st = txt ? read_state(d, *txt, &ds, v) : std::nullopt;
+                if (!st) { print_text(ds); return 2; }
+            } else { usage(); return 2; }
+        }
+        const Compiled c = compile(d);
+        Systems sys(d, st ? *st : fresh(d, 1));
+        for (int i = 0; i < std::max(1, int(seconds * 120)); ++i) sys.step({}, Environment::vacuum());
+        PlanLegend lg;
+        const Image im = plan(d, c, &sys.state(), &sys.snapshot(), o, &lg);
+        if (!write_png(im, a[2])) { std::fprintf(stderr, "cannot write %s\n", a[2].c_str()); return 2; }
+        json::Writer w;
+        w.begin_object().field("ok", true).field("file", a[2]).field("overlay", lg.overlay).field("view", lg.view)
+            .field("deck", o.deck).field("width", im.w).field("height", im.h).field("metres_per_px", lg.metres_per_px).key("notes").begin_array();
+        for (const auto& n : lg.notes) w.value(n);
+        w.end_array().end_object();
+        std::puts(w.str().c_str());
+        return 0;
+    }
+    if (cmd == "benchmark") {
+        int steps = 1200;
+        if (a.size() > 3 && a[2] == "--steps") steps = std::max(1, std::atoi(a[3].c_str()));
+        using clk = std::chrono::steady_clock;
+        auto ms = [](clk::time_point t0) { return std::round(std::chrono::duration<double, std::milli>(clk::now() - t0).count() * 100) / 100; };
+        auto t0 = clk::now();
+        Loaded again = load(a[1]);
+        const double load_ms = ms(t0);
+        t0 = clk::now();
+        const Compiled c = compile(d);
+        const double compile_ms = ms(t0);
+        size_t chunk_bytes = 0;
+        for (const auto& [id, txt] : sector_json(d, c)) chunk_bytes += txt.size();
+        const size_t manifest_bytes = manifest_json(d, c).size();
+        t0 = clk::now();
+        Systems sys(d, fresh(d, 1));
+        const double make_ms = ms(t0);
+        for (const auto& r : d.compartments) if (r.walkable && r.pressurised) sys.set_occupants(r.id, 1);
+        t0 = clk::now();
+        for (int i = 0; i < steps; ++i) sys.step({}, Environment::vacuum());
+        const double step_us = std::round(std::chrono::duration<double, std::micro>(clk::now() - t0).count() / steps * 10) / 10;
+        t0 = clk::now();
+        const int coarse = sys.advance(3600, {}, Environment::vacuum());
+        const double advance_ms = ms(t0);
+        State::Motion m;
+        t0 = clk::now();
+        for (int i = 0; i < 100; ++i) (void)forces(sys, m, Medium{}, {});
+        const double forces_us = std::round(std::chrono::duration<double, std::micro>(clk::now() - t0).count() / 100 * 10) / 10;
+        t0 = clk::now();
+        const std::string saved = save(sys.state());
+        const double save_ms = ms(t0);
+        t0 = clk::now();
+        std::vector<Diagnostic> ds;
+        auto back = read_state(d, saved, &ds);
+        const double read_ms = ms(t0);
+        size_t worst_rooms = 0;
+        std::string worst;
+        State open = sys.state();
+        for (auto& [id, o] : open.openings) o.pos = 1;
+        t0 = clk::now();
+        for (size_t ri = 0; ri < d.compartments.size(); ++ri) {
+            const auto& r = d.compartments[ri];
+            const View v = visible(d, open, r.volumes[0].mid());
+            if (v.rooms.size() > worst_rooms) worst_rooms = v.rooms.size(), worst = r.id;
+        }
+        const double vis_us = std::round(std::chrono::duration<double, std::micro>(clk::now() - t0).count() / std::max<size_t>(1, d.compartments.size()) * 10) / 10;
+        json::Writer w;
+        w.begin_object().field("ship", d.id).field("length_m", d.length).field("rooms", int(d.compartments.size()))
+            .field("openings", int(d.openings.size())).field("components", int(d.components.size())).field("connections", int(d.connections.size()))
+            .field("load_validate_ms", load_ms).field("compile_ms", compile_ms).field("manifest_bytes", int64_t(manifest_bytes))
+            .field("sector_bytes", int64_t(chunk_bytes)).field("collision_shapes", int(c.collision.size())).field("lod_nodes", int(c.lod.size()))
+            .field("texture_sets", int(c.budget.sets_total)).field("systems_make_ms", make_ms).field("step_us", step_us).field("steps", steps)
+            .field("advance_1h_ms", advance_ms).field("advance_1h_steps", coarse).field("flight_forces_us", forces_us)
+            .field("state_bytes", int64_t(saved.size())).field("save_ms", save_ms).field("read_ms", read_ms).field("reload_ok", back.has_value())
+            .field("visibility_us_per_room", vis_us).field("widest_view_rooms", int(worst_rooms)).field("widest_view_from", worst)
+            .field("note", "CPU only, this machine, one thread; no GPU figures").end_object();
+        std::puts(w.str().c_str());
+        return 0;
+    }
+    if (cmd == "search") {
+        std::string fam, net, text, mincap;
+        double minv = 0;
+        for (size_t i = 2; i + 1 < a.size(); i += 2) {
+            if (a[i] == "--family") fam = a[i + 1];
+            else if (a[i] == "--network") net = a[i + 1];
+            else if (a[i] == "--text") text = a[i + 1];
+            else if (a[i] == "--min") {
+                const auto eq = a[i + 1].find('=');
+                if (eq == std::string::npos) { usage(); return 2; }
+                mincap = a[i + 1].substr(0, eq), minv = std::atof(a[i + 1].c_str() + eq + 1);
+            } else { usage(); return 2; }
+        }
+        json::Writer w;
+        w.begin_object().key("types").begin_array();
+        int n = 0;
+        for (const auto& ty : d.types) {
+            if (!fam.empty() && ty.family != fam) continue;
+            if (!net.empty() && std::none_of(ty.ports.begin(), ty.ports.end(), [&](const Port& p) { return p.network == net; })) continue;
+            if (!text.empty() && (ty.id + " " + ty.name + " " + ty.family).find(text) == std::string::npos) continue;
+            if (!mincap.empty() && (!ty.caps.count(mincap) || ty.caps.at(mincap) < minv)) continue;
+            int used = 0;
+            for (const auto& cc : d.components) used += &d.type_of(cc) == &ty;
+            w.begin_object().field("id", ty.id).field("family", ty.family).field("mass_kg", ty.mass_kg).key("size").begin_array()
+                .value(ty.size.x).value(ty.size.y).value(ty.size.z).end_array().field("power_w", ty.power_w).field("used", used)
+                .field("source", ty.source.empty() ? std::string("inline") : std::filesystem::path(ty.source).filename().string()).key("caps").begin_object();
+            for (const auto& [k, v] : ty.caps) w.field(k, v);
+            for (const auto& [k, v] : ty.tags) w.field(k, v);
+            w.end_object().key("ports").begin_array();
+            for (const auto& p : ty.ports) w.value(p.id + ":" + p.network);
+            w.end_array().end_object();
+            ++n;
+        }
+        w.end_array().field("count", n).end_object();
+        std::puts(w.str().c_str());
+        return 0;
     }
     if (cmd == "state") {
         double fill = 1;

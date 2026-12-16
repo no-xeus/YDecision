@@ -333,7 +333,13 @@ std::map<std::string, std::string> sector_json(const Definition& d, const Compil
         }
         w.end_array().key("collision").begin_array();
         for (const auto& s : c.collision) {
-            const bool mine = (s.kind == "wall" && rooms.count(s.owner)) || ((s.kind == "part" || s.kind == "joint_part") && parts.count(s.owner));
+            bool mine = (s.kind == "wall" && rooms.count(s.owner)) || ((s.kind == "part" || s.kind == "joint_part") && parts.count(s.owner)) ||
+                        (s.kind == "structure" && sid.empty());
+            if (s.kind == "leaf") {   // with the sector of its first room side
+                const Opening& op = d.openings[size_t(d.find("opening", s.owner))];
+                const int side = op.between[0] >= 0 ? op.between[0] : op.between[1];
+                mine = side >= 0 && c.sector_of_room[size_t(side)] == sid;
+            }
             if (!mine) continue;
             w.begin_object().field("id", s.id).field("kind", s.kind).key("box");
             box(w, s.box).field("joint", s.joint >= 0 ? d.joints[size_t(s.joint)].id : "").end_object();

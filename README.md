@@ -57,6 +57,10 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
   uses. `src/assets` streams and draws `.yda` files, `src/proxy` gives them Jolt collision, `src/yard` lays out the benchmarks.
   `asset/yd-asset ops` lists what a recipe can say; parts can import OBJ, glTF, FBX or .blend files, and
   `asset/yd-asset assemble` lays components out by sockets. See Documentation/AssetAuthoring.md.
+- `src/craft/`, `craft/`, `tools/yd_craft.cpp`: the spacecraft SDK (CPU, no Vulkan): ship definitions, systems, flight,
+  joints, damage, the ship compiler and plan pictures; `src/craft_jolt` puts a compiled interior in Jolt. `./build/yd-craft`
+  with no arguments lists its commands (create, search, validate, inspect, compile, view, render, simulate, benchmark);
+  `tools/craft_blender.py` builds a reference scene to model against. See Documentation/SpacecraftSDK.md.
 
 ## Rules that keep it precise
 
