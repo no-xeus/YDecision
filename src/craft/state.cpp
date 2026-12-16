@@ -92,6 +92,11 @@ std::string save(const State& s) {
     for (const auto& [k, v] : s.ledger) w.field(k, v);
     w.end_object();
     auto v3 = [&](const char* k, const dvec3& x) { w.key(k).begin_array().value(x.x).value(x.y).value(x.z).end_array(); };
+    if (!s.broken.empty()) {
+        w.key("broken").begin_array();
+        for (const auto& b : s.broken) w.value(b);
+        w.end_array();
+    }
     if (s.motion) {
         const auto& m = *s.motion;
         w.key("motion").begin_object();
@@ -226,6 +231,11 @@ std::optional<State> read_state(const Definition& d, const std::string& text, st
         }
     s.hull_temp_k = num(root.get("hull_temp_k"), s.hull_temp_k);
     auto vec = [](const Value* x, dvec3 dflt) { return x && x->items.size() == 3 ? dvec3(x->items[0].n, x->items[1].n, x->items[2].n) : dflt; };
+    if (auto c = root.get("broken"))
+        for (const auto& b : c->items) {
+            if (d.find("connection", b.s) < 0) { orphan("broken", b.s, b); continue; }
+            s.broken.insert(b.s);
+        }
     if (auto m = root.get("motion")) {
         State::Motion mo;
         if (auto f = m->get("frame")) mo.frame = f->s;

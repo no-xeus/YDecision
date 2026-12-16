@@ -121,7 +121,7 @@ target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty yda)
 
 # The spacecraft SDK (Documentation/SpacecraftSDK.md): definitions, state and ship simulation, no graphics, no Jolt.
-add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp src/craft/layout.cpp src/craft/network.cpp src/craft/systems.cpp src/craft/flight.cpp src/craft/joints.cpp)
+add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp src/craft/layout.cpp src/craft/network.cpp src/craft/systems.cpp src/craft/flight.cpp src/craft/joints.cpp src/craft/damage.cpp)
 target_include_directories(craft PUBLIC src)
 target_compile_options(craft PRIVATE -Wall -Wextra -Wno-missing-field-initializers -O2)
 target_link_libraries(craft PUBLIC glm::glm)

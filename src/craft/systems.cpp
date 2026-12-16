@@ -227,7 +227,7 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         Islands u{std::vector<int>(N)};
         std::iota(u.up.begin(), u.up.end(), 0);
         for (const auto& c : d_.connections) {
-            if (c.network != net || c.from < 0 || c.to < 0) continue;
+            if (c.network != net || c.from < 0 || c.to < 0 || s_.broken.count(c.id)) continue;
             if (!passes(size_t(c.from)) || !passes(size_t(c.to)) || !link_ok(c)) continue;
             u.up[size_t(u.root(c.from))] = u.root(c.to);
         }
@@ -309,6 +309,7 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         return priority(*T[size_t(a)], d_.components[size_t(a)]) < priority(*T[size_t(b)], d_.components[size_t(b)]);
     });
     std::vector<double> reactor_gen(N, 0), batt_flow(N, 0);   // batt_flow > 0 discharge
+    std::vector<char> live(N, 0);   // power islands with a source, by root
     std::vector<int> roots;
     for (size_t i = 0; i < N; ++i) if (std::find(roots.begin(), roots.end(), pw[i]) == roots.end()) roots.push_back(pw[i]);
     for (int r : roots) {
@@ -351,6 +352,7 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
                 if (charge > 0 && B_in > 0) batt_flow[i] = -charge * in_i / B_in;
             }
         }
+        if (R_av + B_out > 0) live[size_t(r)] = 1;
         snap_.served_w += served;
         snap_.generated_w += gen;
         snap_.battery_w += discharge - charge;
@@ -745,6 +747,70 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
             snap_.alerts.push_back({"OVERHEAT", d_.components[i].id, 0, "above its limit; wearing"});
         } else if (mx > 0 && part_[i]->temp_k > t_.derate_from * mx && q[i] > 0)
             snap_.alerts.push_back({"OVERHEAT", d_.components[i].id, (mx - part_[i]->temp_k) * Cp(i) / q[i], "derated; time to its limit"});
+    }
+
+    // ---- Nanotech repair: critical parts first-class, structure slowly and only up to its cap; holes need hands.
+    for (size_t i = 0; i < N; ++i) {
+        if (fam(i) != "repair_system" || !P[i].working || !powered[i]) continue;
+        const double rate = cap(i, "rate_per_s", 1.0 / 3600) * part_[i]->condition, feed = cap(i, "feedstock_kg_per_unit", 0);
+        const bool revive = cap(i, "revive", 0) > 0;
+        double stock = 0;
+        std::vector<size_t> bins;
+        for (size_t k = 0; k < N; ++k)
+            if (fam(k) == "tank" && T[k]->tags.count("contents") && T[k]->tags.at("contents") == "repair_feedstock") bins.push_back(k), stock += part_[k]->fill * cap(k, "capacity_kg");
+        auto draw = [&](double want_units) {   // units of condition granted after feedstock
+            if (feed <= 0) return want_units;
+            const double kg = std::min(stock, want_units * feed);
+            for (size_t k : bins) {
+                const double m = part_[k]->fill * cap(k, "capacity_kg");
+                if (stock > 0) part_[k]->fill = std::max(0.0, (m - kg * m / stock) / cap(k, "capacity_kg"));
+            }
+            stock -= kg;
+            L["repair_feedstock_kg"] += kg;
+            return kg / feed;
+        };
+        bool starved_feed = false;
+        for (size_t k = 0; k < N; ++k) {
+            State::Part& p = *part_[k];
+            if (!T[k]->critical || p.serial.empty() || p.condition >= 1 || (p.condition <= 0 && !revive)) continue;
+            const double got = draw(std::min(1 - p.condition, rate * dt));
+            if (got <= 0) { starved_feed = true; continue; }
+            p.condition += got;
+            P[k].repairing = true;
+            L["nano_condition_restored"] += got;
+        }
+        const double srate = cap(i, "structure_rate_per_s", 1.0 / 7200), scap = cap(i, "structure_cap", 0.75);
+        for (const auto& r : d_.regions) {
+            bool hole = false;
+            for (const auto& b : s_.breaches) hole |= b.compartment == (r.compartment >= 0 ? d_.compartments[size_t(r.compartment)].id : "") && b.id == "dmg_" + r.id;
+            auto it = s_.damage.find(r.id);
+            if (hole || it == s_.damage.end()) continue;
+            for (size_t k = 0; k < r.layers.size() && k < it->second.size(); ++k)
+                if (r.layers[k].kind == "structure" && it->second[k] < scap) {
+                    const double got = draw(std::min(scap - it->second[k], srate * dt));
+                    if (got <= 0) { starved_feed = true; continue; }
+                    it->second[k] += got;
+                    L["nano_structure_restored"] += got;
+                }
+        }
+        if (starved_feed) snap_.alerts.push_back({"REPAIR_NO_FEEDSTOCK", d_.components[i].id, 0, "no repair feedstock to draw"});
+    }
+
+    // ---- Hazards from cut and burst connections.
+    for (const auto& id : s_.broken) {
+        const Connection& c = d_.connections[size_t(d_.find("connection", id))];
+        if (c.from < 0 || c.to < 0) continue;
+        if (c.network == "power" && (live[size_t(pw[size_t(c.from)])] || live[size_t(pw[size_t(c.to)])]))
+            snap_.alerts.push_back({"HAZARD_ELECTRICAL", id, 0, "a cut cable is live"});
+        else if (c.network == "propellant" || c.network == "reactor_fuel") {
+            bool full = false;
+            const auto& isl = c.network == "propellant" ? pr : fu;
+            for (size_t k = 0; k < N; ++k)
+                full |= (isl[k] == isl[size_t(c.from)] || isl[k] == isl[size_t(c.to)]) && fam(k) == "tank" && T[k]->tags.count("contents")
+                        && T[k]->tags.at("contents") == c.network && part_[k]->fill > 0;
+            if (full) snap_.alerts.push_back({"HAZARD_FUEL", id, 0, "a burst " + c.network + " line with contents behind it"});
+        } else if (c.network == "coolant") snap_.alerts.push_back({"HAZARD_COOLANT", id, 0, "a burst coolant line"});
+        else if (c.network == "hydraulic") snap_.alerts.push_back({"HAZARD_HYDRAULIC", id, 0, "a burst hydraulic line"});
     }
 
     // ---- Breach isolation by the systems computer, and opening motion.

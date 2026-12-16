@@ -189,6 +189,7 @@ int main() {
         // The reactor's waste heat at its floor output; a pump at a tenth of its flow cools a tenth as well.
         Systems ok(d, fresh(d, 0.8)), weak(d, fresh(d, 0.8));
         weak.set_condition("coolant_pump", 0.1);
+        weak.set_on("nanotech", false), ok.set_on("nanotech", false);   // else it mends the pump within the hour (S8)
         ok.advance(3600, {}, vac), weak.advance(3600, {}, vac);
         const double te = ok.state().components.at("reactor").temp_k, tw = weak.state().components.at("reactor").temp_k;
         check(tw > te + 30, "a damaged coolant pump runs the reactor hotter", tw - te);

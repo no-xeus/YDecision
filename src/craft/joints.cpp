@@ -90,6 +90,7 @@ Drive drive(const Definition& d, const State& s, const Snapshot& sn, int j, bool
         Cut cut;
         for (size_t i = 0; i < d.components.size(); ++i)
             if (s.components.at(d.components[i].id).condition <= 0 || !s.components.at(d.components[i].id).on) cut.components.insert(int(i));
+        for (const auto& b : s.broken) cut.connections.insert(d.find("connection", b));
         bool fed = false;
         for (int p : reach(d, k, "hydraulic", cut))
             fed |= d.type_of(d.components[size_t(p)]).family == "hydraulic_pump" && sn.parts.size() > size_t(p) && sn.parts[size_t(p)].working;

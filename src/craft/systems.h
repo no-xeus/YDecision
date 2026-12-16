@@ -67,6 +67,7 @@ struct Alert {
 struct Snapshot {                               // read-only, rebuilt every step
     struct Part {
         bool powered = false, working = false;  // working: on, condition > 0, fed, below max temperature
+        bool repairing = false;                 // nanotech at work: the visual cue
         double draw_w = 0, output = 0;          // output: W for sources, N for thrusters, kg/s for pumps
         double derate = 1, heat_w = 0;
         dvec3 force{0};                         // thrusters, ship axes, at the component
@@ -114,6 +115,7 @@ public:
 
     const State& state() const { return s_; }
     State& state_for_flight() { return s_; }      // motion and route only (flight.h); systems keep the rest
+    State& edit_state() { return s_; }            // damage.h and tests: impacts, patches, reconnections
     const Snapshot& snapshot() const { return snap_; }
     const Definition& definition() const { return d_; }
     double stored_heat_j() const;               // sum of C*T over parts, structure and room air (for the ledger)

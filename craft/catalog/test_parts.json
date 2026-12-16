@@ -18,7 +18,8 @@
     {"id": "cool_out", "network": "coolant", "dir": "out"},
     {"id": "data", "network": "data", "dir": "both"}
    ],
-   "service": {"access": "panel", "clearance": {"min": [-1.2, 0, -1.4], "max": [1.2, 2.1, 1.4]}, "removal": [0, 1, 0], "replace_s": 14400}
+   "service": {"access": "panel", "clearance": {"min": [-1.2, 0, -1.4], "max": [1.2, 2.1, 1.4]}, "removal": [0, 1, 0], "replace_s": 14400},
+   "critical": true
   },
   {
    "id": "test_battery",
@@ -87,7 +88,8 @@
     {"id": "out", "network": "coolant", "dir": "out"},
     {"id": "power", "network": "power", "dir": "in"}
    ],
-   "service": {"access": "panel", "replace_s": 1200}
+   "service": {"access": "panel", "replace_s": 1200},
+   "critical": true
   },
   {
    "id": "test_main_thruster",
@@ -197,7 +199,8 @@
     {"id": "out", "network": "coolant", "dir": "out"},
     {"id": "power", "network": "power", "dir": "in"}
    ],
-   "service": {"access": "panel", "replace_s": 1200}
+   "service": {"access": "panel", "replace_s": 1200},
+   "critical": true
   },
   {
    "id": "test_lt_radiator",
@@ -219,6 +222,17 @@
    "idle_w": 2000,
    "ports": [{"id": "power", "network": "power", "dir": "in"}],
    "service": {"access": "panel", "replace_s": 7200}
+  },
+  {
+   "id": "test_nanotech",
+   "family": "repair_system",
+   "name": "nanotech repair unit (test preset)",
+   "mass_kg": 120,
+   "size": [0.6, 0.4, 0.6],
+   "capabilities": {"rate_per_s": 0.0005, "structure_rate_per_s": 0.0002, "structure_cap": 0.75},
+   "power_w": 3000,
+   "ports": [{"id": "power", "network": "power", "dir": "in"}],
+   "service": {"access": "panel", "replace_s": 3600}
   }
  ]
 }

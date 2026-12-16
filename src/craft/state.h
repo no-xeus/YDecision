@@ -3,6 +3,8 @@
 // definition may gain, lose or reorder things without corrupting saves: unknown keys are kept and reported, not applied.
 #include "def.h"
 
+#include <set>
+
 namespace craft {
 
 struct State {
@@ -41,6 +43,7 @@ struct State {
         bool reported = false;                  // the arrival has been announced (exactly once)
     };
     std::optional<Route> route;
+    std::set<std::string> broken;               // S8: connections cut or burst (pass nothing until reconnected)
     json::Value unknown{json::Value::Object};   // orphans kept for a later definition
 
     double fill(const Definition& d, int component) const;

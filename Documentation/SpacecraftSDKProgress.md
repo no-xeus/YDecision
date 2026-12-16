@@ -17,13 +17,20 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S5 ship systems | done | 08fc65d | systems_test 49 checks; ledgers balance; save/reload byte-identical; CTest 30/30 |
 | S6 flight and travel (craft library) | done | 2ddbceb | flight_test 37 checks; CTest 32/32; game wiring is S6b |
 | S7 articulation | done | 5d35881 | joints_test 33 checks; CTest 34/34 |
+| S8 damage and repairs | in progress | see git log | library builds, CTest 34/34; damage_test written, not yet built or registered |
 
-Next task: S8 — damage and repairs in src/craft (damage.*): impacts on `damage_regions` (layers armour→finish, State::damage
-integrity per layer), penetration creating breaches (Systems::breach) and failing covered components/connections (burst
-pipes, electrical hazards as alerts), bounded representations; manual replacement exists (remove/install/replace);
-nanotech gradual repair of critical parts with configurable rate/resources and visual cue values; persistence and repeat
-events. S6b (game wiring) is deferred to land with S9's runtime: src/sim.* room gravity from craft::felt, routes instead of
-Spot teleport for SDK ships, sleep = advance(), instruments from route_view.
+Next task: finish S8 (work in progress committed).
+* Present: `src/craft/damage.*` (impact through layers, one bounded breach per region, broken connections, `patch`,
+  `reconnect`, `damage_view`); in systems: `State::broken` skipped by every network, HAZARD_ELECTRICAL/FUEL/COOLANT/HYDRAULIC
+  alerts, nanotech `repair_system` (critical parts at `rate_per_s`, structure up to `structure_cap` where no hole is open,
+  optional feedstock, `repairing` cue). Schema: repair_system family, repair_feedstock contents, `broken` in state, codes.
+  Tug: `nanotech` unit, reactor and coolant pumps critical, `bus_cool` in the port region. systems_test switches nanotech
+  off for the damaged-pump case (it would mend the pump).
+* To do: in tests/damage_test.cpp define `room_isolated(s)` (snapshot room engine_room `.isolated`), register target
+  `damage_test` / test `craft_damage` in CMakeLists.txt like joints_test, run and fix; untested still: feedstock starvation
+  (REPAIR_NO_FEEDSTOCK) and `revive`. Then an S8 section in SpacecraftSDK.md, row update, commit, push.
+* Then S9 (compiler and runtime) with the deferred S6b game wiring: src/sim.* room gravity from craft::felt, routes instead
+  of Spot teleport for SDK ships, sleep = advance(), instruments from route_view; legacy craft and saves untouched. Then S10.
 Keep fixtures compact: `python3 -B tools/craft_format.py FILE` (CTest craft_format checks).
 Hull rings after hull edits:
 `python3 -B asset/yd-asset hull asset/recipes/ships/test_tug_hull.json --rings craft/ships/test_tug.hull.json --every 0.25`.

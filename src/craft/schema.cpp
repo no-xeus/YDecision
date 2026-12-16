@@ -61,7 +61,7 @@ const std::vector<Family>& families() {
              opt("throttle_min", share()), opt("gimbal_deg", nonneg("deg")),
              opt("spool_s", nonneg("s"), "time from idle to full")});
         fam("tank", "Holds one resource",
-            {req("capacity_kg", pos("kg")), req("contents", one_of({"propellant", "reactor_fuel", "coolant", "water", "oxygen", "nitrogen", "hydraulic_fluid"})),
+            {req("capacity_kg", pos("kg")), req("contents", one_of({"propellant", "reactor_fuel", "coolant", "water", "oxygen", "nitrogen", "hydraulic_fluid", "repair_feedstock"})),
              opt("pressure_pa", pos("Pa"))});
         fam("pump", "Moves fluid along a network", {req("flow_kg_s", pos("kg/s"))});
         fam("reactor", "Electrical source; technology and fuel open",
@@ -100,6 +100,12 @@ const std::vector<Family>& families() {
         fam("jump_drive", "Independent jumps between navigation points; theory and limits open",
             {req("range_m", pos("m"), "test preset"), opt("energy_j", pos("J")), opt("spool_s", nonneg("s")), opt("speed_m_s", pos("m/s"), "effective, test preset"),
              opt("min_m", nonneg("m"), "shortest jump (test preset)")});
+        fam("repair_system", "Nanotechnology repair: restores critical parts and structure gradually; no microscopic simulation",
+            {opt("rate_per_s", pos("1/s"), "condition restored per second on each damaged critical part (test preset)"),
+             opt("structure_rate_per_s", nonneg("1/s"), "structure layer integrity restored per second where no hole is open"),
+             opt("structure_cap", share(), "how far nanotech restores structure (full restoration needs approval)"),
+             opt("revive", boolean(), "also restores parts that have failed outright"),
+             opt("feedstock_kg_per_unit", nonneg("kg"), "feedstock per unit of condition, from repair_feedstock tanks; 0 none")});
         fam("cargo_mount", "Where cargo is secured", {req("max_mass_kg", pos("kg")), opt("volume", box())});
         fam("role_system", "Role-specific equipment (weapons, cranes, scanners, medical, hangar systems); free numeric capabilities", {}, true);
         return v;
@@ -242,6 +248,7 @@ const Node& state_schema() {
         opt("occupants", map(integer(0, 100000)), "people per compartment"),
         opt("hull_temp_k", pos("K"), "structure as one thermal node"),
         opt("ledger", map(num("")), "running totals: propellant, fuel, electrical and heat energy, gases (systems.h)"),
+        opt("broken", arr(str()), "S8: connections cut or burst"),
         opt("motion", obj({opt("frame", str(), "parent frame, e.g. a body or system id"), req("pos", vec3()), opt("vel", vec3("m/s")),
                            opt("rot", arr(num(""), 4, 4), "quaternion w x y z"), opt("omega", vec3("rad/s"), "ship axes")}), "S6: position of the datum"),
         opt("route", obj({req("kind", one_of({"cruise", "jump", "gate"})), req("phase", one_of({"spool", "transit", "cruise", "arrived", "dropped"})),
@@ -321,6 +328,13 @@ const std::vector<Code>& codes() {
         {"JOINT_STUCK", "Alert: a commanded joint has no working drive (NO_ACTUATOR_POWER, NO_HYDRAULICS, ACTUATOR_FAILED)"},
         {"REMOVAL_PATH", "No way out fits the part"}, {"REMOVAL_SHUT", "An opening on the way out is shut (named after the colon)"},
         {"NOT_REMOVED", "Install: the slot still holds a part"}, {"NO_JOINT", "Systems: no joint by that ID"},
+        {"HAZARD_ELECTRICAL", "Alert: a cut power connection is live; open its breaker or reconnect it"},
+        {"HAZARD_FUEL", "Alert: a burst propellant or reactor-fuel line with contents behind it"},
+        {"HAZARD_COOLANT", "Alert: a burst coolant line; its loop no longer circulates"},
+        {"HAZARD_HYDRAULIC", "Alert: a burst hydraulic line"},
+        {"REPAIR_NO_FEEDSTOCK", "Alert: nanotech repair needs feedstock it cannot draw"},
+        {"NO_REGION", "Damage: no damage region holds the point or has that ID"}, {"NO_BREACH", "Patch: the region has no hole"},
+        {"NOT_BROKEN", "Reconnect: the connection is whole"},
         {"STATE_SHIP", "State belongs to another ship"},
         {"STATE_ORPHAN", "Warn: state names something the definition no longer has; it is kept, not applied"},
         {"STATE_DEFINITION", "Warn: state was made for a different definition digest"},
