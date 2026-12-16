@@ -15,7 +15,7 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S3 spatial architecture | done | 07bfef8 | 14 S3 cases; CTest 25/25 |
 | S4 equipment and routing | done | 977a637 | 24 S4 cases; tug routes build as .yda; CTest 28/28 |
 | S5 ship systems | done | 08fc65d | systems_test 49 checks; ledgers balance; save/reload byte-identical; CTest 30/30 |
-| S6 flight and travel (craft library) | done | see git log | flight_test 37 checks; CTest 32/32; game wiring is S6b |
+| S6 flight and travel (craft library) | done | 2ddbceb | flight_test 37 checks; CTest 32/32; game wiring is S6b |
 
 Next task: S6b — wire craft::Systems/forces/travel into the game for SDK ships without touching the legacy craft:
 read Spacecraft/CODEX.md (main tree, if present), src/sim.* (`Impl::Ship`, `step_ship`, room gravity 9.81 constant),
