@@ -2,6 +2,7 @@
 // Draws the world as a camera sees it: ground, then sky, then the curve from light to screen colours.
 #include "camera.h"
 #include "gpu.h"
+#include "flora.h"
 #include "hull.h"
 #include "portrait.h"
 #include "sim.h"
@@ -20,6 +21,8 @@ struct Scene {
     std::vector<const Pose*> residents;
     const Site* site = nullptr;
     Studio studio{};
+    const Ecology* ecology = nullptr;
+    glm::dvec3 star{0};  // apparent light position in the static body frame
 };
 
 class Renderer {
@@ -43,7 +46,7 @@ public:
     uint32_t overlay = 0;                // F2: 0 none, 1 biomes, 2 moisture and trees, 3 detail against pixel size
     void hurry() { sky_.at_once = true; }   // for single pictures
     struct Stats {
-        size_t patches = 0, missing = 0, resident = 0, uploaded = 0;
+        size_t patches = 0, missing = 0, resident = 0, uploaded = 0, flora_patches = 0;
     } stats;
 
 private:
@@ -66,6 +69,7 @@ private:
     const World& world_;
     terrain::Streamer streamer_;
     Sky sky_;
+    Flora flora_;
     Stones stones_;
     Hull hull_;
     Suit suit_;
@@ -78,6 +82,8 @@ private:
     Image color_, resolved_, depth_, seen_depth_;
     uint32_t generation_ = UINT32_MAX;
     VkFormat post_format_ = VK_FORMAT_UNDEFINED;
-    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, sky_frag_, stone_vert_, stone_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_;
-    VkPipeline terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, ship_pipe_, shade_pipe_, glass_pipe_, suit_pipe_, suit_shade_pipe_, stone_pipe_, clouds_pipe_, post_pipe_ = VK_NULL_HANDLE;
+    VkShaderModule terrain_vert_, terrain_frag_, full_vert_, water_frag_, sky_frag_, stone_vert_, stone_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_;
+    VkShaderModule flora_vert_, flora_frag_;
+    VkPipeline flora_pipe_;
+    VkPipeline terrain_pipe_, thing_pipe_, clear_pipe_, water_pipe_, sky_pipe_, ship_pipe_, shade_pipe_, glass_pipe_, suit_pipe_, suit_shade_pipe_, stone_pipe_, clouds_pipe_, post_pipe_ = VK_NULL_HANDLE;
 };

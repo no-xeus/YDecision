@@ -149,6 +149,7 @@ void build_farm(Site& site, const Body& ground) {
         box(x,y,z,.42,.71,.42,iron);
         box(x,y+.43,z,.34,.15,.34,glow,Thing::Lamp);
     }
+    site.towerBegin = site.parts.size();
     // Grain towers with faceted skins, cap rings and a shared conveyor.
     for (int i=0;i<3;++i) {
         double x=-26+i*5., y=soil(x,21), h=i==1?11:8;
@@ -161,6 +162,7 @@ void build_farm(Site& site, const Body& ground) {
         box(x,(y+h+14)/2,21,.57,14-y-h,.57,clay);
     }
     box(-21,14,21,11,.51,.73,iron);
+    site.towerEnd = site.parts.size();
     // Each two-metre patch carries local slopes and a canopy height.
     auto field=[&](int left,int start,int width,int depth,bool ripe) {
         for (int x=left+1;x<left+width;x+=2) for (int z=start+1;z<start+depth;z+=2) {

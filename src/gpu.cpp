@@ -69,6 +69,9 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
         if (p.apiVersion < VK_API_VERSION_1_3 || p.limits.maxPushConstantsSize < 256) continue;
         const int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 1 : 0;
         uint32_t q = 0;
+        VkPhysicalDeviceFeatures supported{};
+        vkGetPhysicalDeviceFeatures(c, &supported);
+        if (!supported.drawIndirectFirstInstance) continue;
         vkGetPhysicalDeviceQueueFamilyProperties(c, &q, nullptr);
         std::vector<VkQueueFamilyProperties> families(q);
         vkGetPhysicalDeviceQueueFamilyProperties(c, &q, families.data());
@@ -95,6 +98,7 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
     VkPhysicalDeviceFeatures2 f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f12};
     f.features.fillModeNonSolid = f.features.textureCompressionBC = f.features.samplerAnisotropy = VK_TRUE;
     f.features.shaderInt64 = f.features.shaderStorageImageExtendedFormats = VK_TRUE;
+    f.features.drawIndirectFirstInstance = VK_TRUE;  // Flora partitions the indirect instance buffer
     std::vector<const char*> wanted;
     if (window) wanted.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     {
@@ -264,10 +268,12 @@ VkCommandBuffer Gpu::begin() {
         uint64_t t[2 + 2 * PASSES];
         if (vkGetQueryPoolResults(device, f.times, 0, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
             gpu_ms = double(t[1] - t[0]) * tick_ns_ * 1e-6;
-        for (int i = 0; i < PASSES; ++i)
+        for (int i = 0; i < PASSES; ++i) {
+            pass_ms[i] = 0;
             if ((f.marked >> (2 * i) & 3) == 3 &&
                 vkGetQueryPoolResults(device, f.times, uint32_t(2 + 2 * i), 2, 16, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
                 pass_ms[i] = double(t[1] - t[0]) * tick_ns_ * 1e-6;
+        }
     }
     f.marked = 0;
     VK(vkResetCommandPool(device, f.pool, 0));
@@ -281,7 +287,7 @@ VkCommandBuffer Gpu::begin() {
 void Gpu::mark(VkCommandBuffer cmd, int pass, bool done) {
     Frame& f = frames_[frame];
     const uint32_t q = uint32_t(2 + 2 * pass + (done ? 1 : 0));
-    vkCmdWriteTimestamp2(cmd, done ? VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT : VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, f.times, q);
+    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, f.times, q);
     f.marked |= 1u << (q - 2);
 }
 

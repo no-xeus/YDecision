@@ -1,6 +1,5 @@
 #pragma once
-// Where rivers run on a planet: a coarse drainage map, made once when the world is made. Only placement: nothing carves
-// the ground or is drawn as water yet. Climate reads how far away the nearest one is.
+// Static drainage and bank geometry. Weather owns the time-dependent stores and discharge.
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <vector>

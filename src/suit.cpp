@@ -57,7 +57,7 @@ Suit::~Suit() {
 }
 
 VkDeviceAddress Suit::update(const Pose* player, std::span<const Pose* const> residents, const Camera& cam, int self,
-                             VkPipelineLayout layout, uint32_t offset) {
+                             VkPipelineLayout layout, uint32_t offset, glm::dvec3 star) {
     layout_ = layout;
     offset_ = offset;
     visible_.clear();
@@ -105,7 +105,7 @@ VkDeviceAddress Suit::update(const Pose* player, std::span<const Pose* const> re
     const dvec3 centre = (low + high) * 0.5;
     const dvec3 sun = studio.isolated()
         ? visible_.front().pose->rot * glm::angleAxis(double(studio.rotation), dvec3(0,1,0)) * glm::normalize(dvec3(rig.from))
-        : glm::normalize(-centre);
+        : glm::normalize(star-centre);
     const dvec3 x = glm::normalize(glm::cross(sun, std::abs(sun.y) < 0.9 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)));
     d.sun = vec3(sun);
     d.across = vec3(x);

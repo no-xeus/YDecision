@@ -77,6 +77,8 @@ Mesh build(const Body& b, Key key) {
     constexpr int G = N / 4 + 1;
     static thread_local std::array<planet::Base, G * G> slow;
     static thread_local std::array<uint32_t, (N + 1) * (N + 1)> cover;
+    static thread_local std::array<uint32_t, (N + 1) * (N + 1)> banks;
+    Mesh m;
     const bool planet = b.kind == Kind::Planet;
     if (planet) {
         for (int j = 0; j < G; ++j)
@@ -94,11 +96,15 @@ Mesh build(const Body& b, Key key) {
                                         mixed(&planet::Base::belt), mixed(&planet::Base::dry)};
                 const dvec3 d = glm::normalize(pos[at(i, j)]);
                 const Climate c = planet::finish(base, high[at(i, j)] - b.sea, b.rivers ? b.rivers->distance(d) : 1e9);
+                // Four low bits per octahedral component retain 12 bits per axis.
+                // Bank offset in 25 cm steps, saturated outside the flood zone.
+                auto bank = uint32_t(glm::clamp(std::round(c.river*4)+64,0.,255.));
+                banks[size_t(j*(N+1)+i)] = (bank&15) | ((bank>>4)<<16);
+                m.channel |= bank < 128;
                 cover[size_t(j * (N + 1) + i)] = pack_surface(planet::classify(c, base.dry), c.moisture);
             }
     }
 
-    Mesh m;
     m.key = key;
     m.centre = pos[at(N / 2, N / 2)];
     m.verts.resize(VERTS);
@@ -113,6 +119,13 @@ Mesh build(const Body& b, Key key) {
             o.morph = vec3(parent - p);
             o.normal = pack_normal(vec3(normal(i, j, 1)));
             o.parent_normal = pack_normal(vec3(glm::normalize(normal(i - a, j - c, 2) + normal(i + a, j + c, 2))));
+            if (planet) {
+                auto bits = banks[size_t(j*(N+1)+i)];
+                o.normal = (o.normal & 0xfff0fff0u) | bits;
+                // Only the fine normal carries river stage. The parent has two spare nibbles.
+                unsigned wear = b.scars ? b.scars->sample(glm::normalize(p)*b.radius).cover : 0;
+                o.parent_normal = (o.parent_normal & 0xfff0fff0u) | (bits ^ ((wear&15) | ((wear>>4)<<16)));
+            }
             // The parent has no vertex in the middle of an edge: it takes that of one end.
             o.surface = planet ? cover[size_t(j * (N + 1) + i)] | cover[size_t((j - c) * (N + 1) + i - a)] << 16 : 0;
         }
@@ -158,7 +171,7 @@ std::vector<uint16_t> indices() {
     return out;
 }
 
-Streamer::Streamer(const World& world, uint32_t slots, int threads) : world_(world) {
+Streamer::Streamer(const World& world, uint32_t slots, int threads) : source_(world), world_(world) {
     for (uint32_t i = slots; i-- > 0;) free_.push_back(i);
     if (threads <= 0) threads = std::max(1, int(std::thread::hardware_concurrency()) - 2);
     for (int i = 0; i < threads; ++i) threads_.emplace_back([this] { work(); });
@@ -181,9 +194,14 @@ void Streamer::work() {
         const Key key = queue_.back().key;
         queue_.pop_back();
         busy_.insert(key.id());
+        Body body = world_.bodies[key.body];
         l.unlock();
-        Mesh m = build(world_.bodies[key.body], key);
+        Mesh m = build(body, key);
         l.lock();
+        if (body.scars != world_.bodies[key.body].scars) {
+            busy_.erase(key.id());
+            continue;
+        }
         done_.push_back(std::move(m));
     }
 }
@@ -201,13 +219,58 @@ bool Streamer::free_some() {
     for (size_t i = 0; i < count; ++i) {
         auto it = nodes_.find(old[i].second);
         free_.push_back(it->second.slot);
+        dirty_.erase(it->first);
         nodes_.erase(it);
     }
     return !free_.empty();
 }
 
+// Only rebuild coarse ancestors if a sampled vertex (including the normal
+// border) can be touched. Angle in either face axis changes by at most
+// radius/depth radians, with margin for a point close to a face edge.
+static bool samples(Key key, const Scars::Mark& mark) {
+    auto n=AXES[key.face], a=dvec3(n.y,n.z,n.x);
+    double depth=glm::dot(n,mark.centre);
+    if (depth<=mark.radius) return false;
+    double scale=double(uint64_t(N)<<key.level)*.5;
+    double margin=scale*mark.radius/((depth-mark.radius)*QUARTER);
+    auto overlaps=[&](dvec3 axis,uint32_t k) {
+        double u=scale*(1+std::atan(glm::dot(axis,mark.centre)/depth)/QUARTER)-double(k)*N;
+        return u>=-2-margin && u<=N+2+margin && std::abs(u-std::round(u))<=margin;
+    };
+    return overlaps(a,key.x) && overlaps(glm::cross(n,a),key.y);
+}
+
 std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
     std::vector<std::pair<uint32_t, Mesh>> out;
+    auto& planet = world_.bodies.front();
+    auto next = source_.bodies.front().scars;
+    if (planet.scars != next) {
+        // Walking normally changes just one bin. Compare immutable projections
+        // before testing patch bounds, including the border used for normals.
+        const std::vector<Scars::Mark> empty;
+        const auto& old = planet.scars ? planet.scars->marks : empty;
+        const auto& fresh = next ? next->marks : empty;
+        std::vector<Scars::Mark> changed;
+        for (size_t i=0;i<std::max(old.size(),fresh.size());++i) {
+            if (i<old.size() && i<fresh.size() && old[i]==fresh[i]) continue;
+            if (i<old.size()) changed.push_back(old[i]);
+            if (i<fresh.size()) changed.push_back(fresh[i]);
+        }
+        for (auto& [id,n] : nodes_) {
+            if (n.key.body) continue;
+            auto centre = glm::normalize(n.centre)*planet.radius;
+            for (auto& m : changed)
+                if (glm::length(m.centre-centre) <= m.radius+1.25*n.reach && samples(n.key,m)) {
+                    dirty_.insert(id);
+                    break;
+                }
+        }
+        std::lock_guard l(lock_);
+        planet.scars = next;
+        for (auto& m : done_) busy_.erase(m.key.id());
+        done_.clear();
+    }
     while (out.size() < most) {
         Mesh m;
         {
@@ -217,10 +280,21 @@ std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
             done_.pop_front();
             busy_.erase(m.key.id());
         }
-        if (nodes_.contains(m.key.id()) || !free_some()) continue;
+        if (auto it = nodes_.find(m.key.id()); it != nodes_.end()) {
+            if (dirty_.erase(m.key.id())) {
+                auto& n = it->second;
+                n.centre = m.centre;
+                n.reach = m.reach;
+                n.channel = m.channel;
+                n.used = frame_;
+                out.emplace_back(n.slot,std::move(m));
+            }
+            continue;
+        }
+        if (!free_some()) continue;
         const uint32_t slot = free_.back();
         free_.pop_back();
-        nodes_[m.key.id()] = {m.key, slot, m.centre, m.reach, frame_};
+        nodes_[m.key.id()] = {m.key, slot, m.centre, m.reach, frame_, m.channel};
         out.emplace_back(slot, std::move(m));
     }
     return out;
@@ -228,6 +302,10 @@ std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
 
 void Streamer::visit(Node& n, const View& view, const dvec3& local, std::vector<Draw>& out) {
     n.used = frame_;
+    if (dirty_.contains(n.key.id())) {
+        wishes_.push_back({-2.-n.key.level,n.key});
+        ++missing_;
+    }
     const Body& b = world_.bodies[n.key.body];
     const dvec3 to = n.centre - local;
     const double away = glm::length(to), d = std::max(0.0, away - n.reach);
@@ -274,7 +352,7 @@ void Streamer::visit(Node& n, const View& view, const dvec3& local, std::vector<
             }
         }
     }
-    if (seen) out.push_back({n.slot, n.key, n.centre});
+    if (seen) out.push_back({n.slot, n.key, n.centre, n.channel});
 }
 
 std::vector<Draw> Streamer::select(const View& view) {

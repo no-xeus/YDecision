@@ -18,6 +18,7 @@ struct Patch {
     uint kind;           // 0 planet, 1 moon
     vec3 sun;            // direction
     float radius;
+    vec4 hydro; // river stage, wetness, snow, toxin
 };
 struct Thing {
     vec3 pos;            // from the camera
@@ -156,20 +157,24 @@ struct Plant {
     uint look;           // kind 4 bits, moisture 4, dryness 4, how far it has faded in 8
 };
 layout(buffer_reference, scalar) buffer Plants { Plant p[]; };
+struct FloraEdit { uvec3 cell; float growth; };
+layout(buffer_reference, scalar) readonly buffer FloraEdits { FloraEdit e[]; };
 struct FloraPatch {
     vec3 offset;         // centre from the camera
     float morph_from;
     vec3 centre;         // from the middle of the body
     float morph_to;
     uint first;          // its first vertex
-    uint face_level;     // face, level << 8
+    uint face_level;     // face, level << 8, lattice shift << 16
     uint x, y;           // its place in the quadtree
+    float productivity;
 };
 layout(buffer_reference, scalar) buffer FloraBlock {
     uvec4 draws[4];      // as VkDrawIndirectCommand: grass near, grass far, trees near, trees far
     Plants plants;
     uint count;          // patches
-    uint spare;
+    uint edits;
+    FloraEdits changes;
     FloraPatch patches[];
 };
 layout(buffer_reference, scalar) readonly buffer Frame {
@@ -198,7 +203,11 @@ layout(buffer_reference, scalar) readonly buffer Frame {
     vec4 wind;           // xyz: towards, metres a second, from the camera's axes of the world; w: gusts 0..1
     vec4 pushers[8];     // feet that bend the grass: from the camera, w radius; 0 where none
     FloraBlock flora;
-    uint has_flora;      // 1 when plants are drawn
+    uint has_flora;
+    vec4 weather; // cloud, rain mm/h, local C, humidity
+    vec4 ocean; // radius, eye above tide, wave amplitude, local phase
+    vec4 waves; // underwater depth, clock seconds, lightning, visibility weight
+    float coverage[2197];
 };
 
 layout(push_constant, scalar) uniform Push {

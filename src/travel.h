@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-// The most level ground within `spread` metres, for standing and landing.
+// The most level ground within `spread` metres. Offshore map picks snap to nearby dry land.
 glm::dvec3 level(const Body& b, const glm::dvec3& around, double spread);
 
 // The places of keys 1 to 8 and of --shots.
