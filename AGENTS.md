@@ -14,3 +14,7 @@ Keep character refinements in models/fit.py separate from the authored body.mesh
 ## World ecology / Codex handoff
 
 For first-world terrain, biome, flora, climate or ecosystem tasks, read [Documentation/CodexWorldHandoff.md](Documentation/CodexWorldHandoff.md) before editing. It contains the immediate work queue, accepted design constraints, validation gates and token-efficient workflow. Do not restart the architecture discussion or repeat completed audits.
+
+## Spacecraft SDK / Opus handoff
+
+For spacecraft authoring, flight, onboard systems or ship runtime work, read [Documentation/SpacecraftDesign.md](Documentation/SpacecraftDesign.md) and [Documentation/SpacecraftSDKHandoff.md](Documentation/SpacecraftSDKHandoff.md). The design contract records the newer creator decisions; the historical Spacecraft.md audit is evidence of an earlier checkout, not a replacement specification. Follow the S0–S10 acceptance gates, preserve existing gameplay, and report verified results separately from proposals. Work on feature/spacecraft-sdk until reviewed.
