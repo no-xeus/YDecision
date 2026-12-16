@@ -50,6 +50,8 @@ struct Environment {                            // outside the hull, at the ship
 struct Controls {
     double throttle = 0;                        // every thruster, 0..1
     std::map<std::string, double> thruster;     // per component, overrides throttle
+    double pitch = 0, roll = 0, yaw = 0, flap = 0;   // control surfaces, -1..1 (flight.h)
+    bool gimbal_trim = true;                    // assist: gimballed engines aim their thrust through the centre of mass
 };
 
 enum class Air { Ok, Vacuum, Hypoxic, Hyperoxic, Carbon_dioxide, Cold, Hot };
@@ -103,6 +105,7 @@ public:
     void set_occupants(const std::string& compartment, int n);
 
     const State& state() const { return s_; }
+    State& state_for_flight() { return s_; }      // motion and route only (flight.h); systems keep the rest
     const Snapshot& snapshot() const { return snap_; }
     const Definition& definition() const { return d_; }
     double stored_heat_j() const;               // sum of C*T over parts, structure and room air (for the ledger)

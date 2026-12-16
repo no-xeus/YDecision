@@ -94,7 +94,14 @@
    "family": "thruster",
    "mass_kg": 700,
    "size": [1.0, 1.0, 1.8],
-   "capabilities": {"thrust_n": 180000.0, "exhaust_velocity_m_s": 3200, "sea_level_share": 0.85, "throttle_min": 0.05, "spool_s": 1.5},
+   "capabilities": {
+    "gimbal_deg": 6,
+    "thrust_n": 180000.0,
+    "exhaust_velocity_m_s": 3200,
+    "sea_level_share": 0.85,
+    "throttle_min": 0.05,
+    "spool_s": 1.5
+   },
    "power_w": 15000,
    "heat_w": 90000,
    "max_temp_k": 1400,
@@ -200,6 +207,18 @@
    "capabilities": {"area_m2": 20, "emissivity": 0.9, "convection_w_m2k": 25},
    "ports": [{"id": "in", "network": "coolant", "dir": "in"}, {"id": "out", "network": "coolant", "dir": "out"}],
    "service": {"access": "exposed", "replace_s": 3600}
+  },
+  {
+   "id": "test_jump_drive",
+   "family": "jump_drive",
+   "name": "jump drive (theory open; test preset)",
+   "mass_kg": 900,
+   "size": [1.0, 0.8, 1.4],
+   "capabilities": {"range_m": 5000000000.0, "speed_m_s": 20000000.0, "spool_s": 20, "min_m": 100000.0},
+   "power_w": 250000,
+   "idle_w": 2000,
+   "ports": [{"id": "power", "network": "power", "dir": "in"}],
+   "service": {"access": "panel", "replace_s": 7200}
   }
  ]
 }

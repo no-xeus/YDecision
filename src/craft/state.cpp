@@ -86,6 +86,22 @@ std::string save(const State& s) {
     w.key("ledger").begin_object();
     for (const auto& [k, v] : s.ledger) w.field(k, v);
     w.end_object();
+    auto v3 = [&](const char* k, const dvec3& x) { w.key(k).begin_array().value(x.x).value(x.y).value(x.z).end_array(); };
+    if (s.motion) {
+        const auto& m = *s.motion;
+        w.key("motion").begin_object();
+        if (!m.frame.empty()) w.field("frame", m.frame);
+        v3("pos", m.pos), v3("vel", m.vel);
+        w.key("rot").begin_array().value(m.rot.w).value(m.rot.x).value(m.rot.y).value(m.rot.z).end_array();
+        v3("omega", m.omega);
+        w.end_object();
+    }
+    if (s.route) {
+        const auto& r = *s.route;
+        w.key("route").begin_object().field("kind", r.kind).field("phase", r.phase);
+        v3("origin", r.origin), v3("target", r.target);
+        w.field("spooled_s", r.spooled_s).field("travelled_m", r.travelled_m).field("speed_m_s", r.speed_m_s).field("reported", r.reported).end_object();
+    }
     if (!s.unknown.members.empty()) { w.key("orphans"); w.raw(s.unknown); }
     w.end_object();
     return w.str();
@@ -198,6 +214,22 @@ std::optional<State> read_state(const Definition& d, const std::string& text, st
             s.occupants[k] = int(n.n);
         }
     s.hull_temp_k = num(root.get("hull_temp_k"), s.hull_temp_k);
+    auto vec = [](const Value* x, dvec3 dflt) { return x && x->items.size() == 3 ? dvec3(x->items[0].n, x->items[1].n, x->items[2].n) : dflt; };
+    if (auto m = root.get("motion")) {
+        State::Motion mo;
+        if (auto f = m->get("frame")) mo.frame = f->s;
+        mo.pos = vec(m->get("pos"), {}), mo.vel = vec(m->get("vel"), {}), mo.omega = vec(m->get("omega"), {});
+        if (auto q = m->get("rot")) mo.rot = dquat(q->items[0].n, q->items[1].n, q->items[2].n, q->items[3].n);
+        s.motion = mo;
+    }
+    if (auto r = root.get("route")) {
+        State::Route ro;
+        ro.kind = r->get("kind")->s, ro.phase = r->get("phase")->s;
+        ro.origin = vec(r->get("origin"), {}), ro.target = vec(r->get("target"), {});
+        ro.spooled_s = num(r->get("spooled_s"), 0), ro.travelled_m = num(r->get("travelled_m"), 0), ro.speed_m_s = num(r->get("speed_m_s"), 0);
+        if (auto x = r->get("reported")) ro.reported = x->b;
+        s.route = ro;
+    }
     if (auto c = root.get("ledger"))
         for (const auto& [k, x] : c->members) s.ledger[k] = x.n;
     if (std::any_of(diag.begin() + long(before), diag.end(), [](auto& x) { return x.error; })) return std::nullopt;

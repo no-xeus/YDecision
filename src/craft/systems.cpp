@@ -264,6 +264,7 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         else if (fam(i) == "gravity_generator") a = s_.switches["gravity"] ? 1 : 0;
         else if (fam(i) == "oxygen_recycler") a = s_.switches["oxygen_recycling"] ? 1 : 0;
         else if (fam(i) == "actuator") a = driving[i];
+        else if (fam(i) == "jump_drive") a = s_.route && s_.route->kind == "jump" && s_.route->phase == "spool" ? 1 : 0;   // full power while spooling
         else if (fam(i) == "pump" && std::any_of(T[i]->ports.begin(), T[i]->ports.end(), [](const Port& p) { return p.network == "propellant"; }))
             a = firing ? 1 : 0;   // feed pumps run while an engine fires
         draw[i] = t.idle_w + std::max(0.0, t.power_w - t.idle_w) * a;
@@ -399,7 +400,8 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
     for (size_t i : thrusters) {
         if (mdot[i] <= 0) continue;
         const int k = pr[i];
-        double scale = std::min(pump.count(k) ? pump[k] / want[k] : 0.0, have[k] / (want[k] * dt));   // pumps and contents limit
+        // Pumps limit the flow; an island without a pump is pressure-fed. Contents limit it too.
+        double scale = std::min(pump.count(k) ? pump[k] / want[k] : 1.0, have[k] / (want[k] * dt));
         scale = std::clamp(scale, 0.0, 1.0);
         mdot[i] *= scale;
         const double F = mdot[i] * cap(i, "exhaust_velocity_m_s", 1) * (1 - (1 - cap(i, "sea_level_share", 1)) * pfrac);
@@ -407,7 +409,7 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         P[i].output = F;
         P[i].force = glm::mat3_cast(c.rot) * dvec3(0, 0, -1) * F;
         snap_.thrust += P[i].force;
-        snap_.torque += glm::cross(c.at, P[i].force);
+        snap_.torque += glm::cross(c.at + glm::mat3_cast(c.rot) * dvec3(0, 0.5 * T[i]->size.y, 0), P[i].force);   // along its axis
         snap_.propellant_kg_s += mdot[i];
         if (T[i]->heat_w > 0) {
             const double h = T[i]->heat_w * (cap(i, "thrust_n") > 0 ? mdot[i] * cap(i, "exhaust_velocity_m_s", 1) / cap(i, "thrust_n") : 0);

@@ -101,7 +101,8 @@ static void tug() {
     check(l.ok() && l.diagnostics.empty(), "tug validates with no diagnostics", double(l.diagnostics.size()));
     if (!l.ok()) return;
     const Definition& d = *l.def;
-    check(d.types.size() == 20 && d.types[0].source.find("test_parts.json") != std::string::npos, "catalog types loaded with their source", double(d.types.size()));
+    const size_t in_catalog = json::parse(*json::read_file(DIR + "/catalog/test_parts.json"))->get("types")->items.size();
+    check(d.types.size() == in_catalog && d.types[0].source.find("test_parts.json") != std::string::npos, "catalog types loaded with their source", double(d.types.size()));
     const Connection& feed = d.connections[size_t(d.find("connection", "engine_feed"))];
     check(feed.from == d.find("component", "feed_pump") && feed.isolator == d.find("component", "feed_valve"), "connection ends and isolator resolved");
     check(d.openings[size_t(d.find("opening", "lock_outer"))].between[1] == EXTERIOR, "exterior opening");

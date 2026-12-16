@@ -93,9 +93,13 @@ const std::vector<Family>& families() {
             {req("load_n", pos("N")), req("travel_m", pos("m")), req("spring_n_m", pos("N/m")), req("damping_n_s_m", pos("N s/m"))});
         fam("aero_surface", "Wing, fin or control surface for the simplified aerodynamic model",
             {req("area_m2", pos("m2")), req("normal", vec3("")), opt("lift_slope_per_rad", pos("1/rad")), opt("set_deg", num("deg", -90, 90)),
-             opt("control_deg", nonneg("deg"), "deflection at full control")});
+             opt("control_deg", nonneg("deg"), "deflection at full control"),
+             opt("control", one_of({"pitch", "roll", "yaw", "flap"}), "which control input deflects it; roll deflects port and starboard opposite"),
+             opt("cd0", nonneg(""), "zero-lift drag coefficient (test preset)"), opt("stall_deg", pos("deg"), "angle of attack where lift breaks down"),
+             opt("aspect_ratio", pos(""), "for induced drag")});
         fam("jump_drive", "Independent jumps between navigation points; theory and limits open",
-            {req("range_m", pos("m"), "test preset"), opt("energy_j", pos("J")), opt("spool_s", nonneg("s")), opt("speed_m_s", pos("m/s"), "effective, test preset")});
+            {req("range_m", pos("m"), "test preset"), opt("energy_j", pos("J")), opt("spool_s", nonneg("s")), opt("speed_m_s", pos("m/s"), "effective, test preset"),
+             opt("min_m", nonneg("m"), "shortest jump (test preset)")});
         fam("cargo_mount", "Where cargo is secured", {req("max_mass_kg", pos("kg")), opt("volume", box())});
         fam("role_system", "Role-specific equipment (weapons, cranes, scanners, medical, hangar systems); free numeric capabilities", {}, true);
         return v;
@@ -160,6 +164,9 @@ const Node& ship_schema() {
             opt("role", str()),
             req("environment", one_of({"atmosphere", "vacuum", "both"})),
             req("dimensions", obj({req("length", pos("m")), req("width", pos("m")), req("height", pos("m"))})),
+            opt("aero", obj({opt("side_m2", pos("m2")), opt("top_m2", pos("m2")), opt("front_m2", pos("m2")),
+                             opt("cd_side", nonneg("")), opt("cd_top", nonneg("")), opt("cd_front", nonneg(""))}),
+                "simplified hull drag per ship axis (x side, y top, z front); defaults from the dimensions, test presets"),
             opt("size_class", one_of(bins), "checked against length"),
             opt("crew", obj({opt("min", integer()), opt("max", integer()), opt("passengers", integer())})),
             opt("structure", arr(obj({req("id", id("structure")), req("box", box()), req("mass_kg", nonneg("kg")),
@@ -234,6 +241,11 @@ const Node& state_schema() {
         opt("occupants", map(integer(0, 100000)), "people per compartment"),
         opt("hull_temp_k", pos("K"), "structure as one thermal node"),
         opt("ledger", map(num("")), "running totals: propellant, fuel, electrical and heat energy, gases (systems.h)"),
+        opt("motion", obj({opt("frame", str(), "parent frame, e.g. a body or system id"), req("pos", vec3()), opt("vel", vec3("m/s")),
+                           opt("rot", arr(num(""), 4, 4), "quaternion w x y z"), opt("omega", vec3("rad/s"), "ship axes")}), "S6: position of the datum"),
+        opt("route", obj({req("kind", one_of({"cruise", "jump", "gate"})), req("phase", one_of({"spool", "transit", "cruise", "arrived", "dropped"})),
+                          req("origin", vec3()), req("target", vec3()), opt("spooled_s", nonneg("s")), opt("travelled_m", nonneg("m")),
+                          opt("speed_m_s", nonneg("m/s")), opt("reported", boolean())}), "S6: the journey under way"),
     });
     return *n;
 }

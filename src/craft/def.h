@@ -138,6 +138,7 @@ struct Definition {
     std::string faction, manufacturer, access_style;
     std::map<std::string, std::string> style;    // free-form, flattened
     double length = 0, width = 0, height = 0;
+    dvec3 aero_area{0}, aero_cd{-1};             // per axis (x side, y top, z front); 0 / -1: defaults
     int crew_min = 0, crew_max = 0, passengers = 0;
     std::optional<double> declared_mass;
     std::optional<dvec3> declared_inertia, declared_com;

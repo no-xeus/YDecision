@@ -279,3 +279,48 @@ byte-identical to never saving; 30 quiet minutes in 2 k coarse steps differ from
 CTest 30/30. Not covered: make-up gas tanks (a sealed room cannot be repressurised, only equalised), humidity, the
 aerodynamic model and occupant acceleration (S6), joints and articulated doors as geometry (S7), damage regions and
 repair (S8), game integration.
+
+## S6 — flight and continuous travel (craft library; game wiring is S6b)
+
+`src/craft/flight.*`, CPU only. `forces(systems, motion, medium, controls)` → force (frame axes, gravity included),
+torque about the centre of mass, accelerations, lift, drag, thrust, dynamic pressure, stagnation heating, airspeed and
+angle of attack; `integrate()` (semi-implicit Euler, double precision; `translate` off while a jump moves the ship);
+`felt(at, field)` = gravity − frame acceleration − α×r − ω×(ω×r) + the room's artificial field. Mass, centre and inertia
+come from `mass_properties(d, &state)`, so they follow tank contents. The medium (density, pressure, gravity, wind) is the
+caller's: the game owns planets, so no atmosphere model is baked in.
+
+**SIMPLIFIED aerodynamic model** (validates a game flight envelope, certifies nothing): each `aero_surface` is a flat
+lifting surface at its part, normal turned by the part, local airflow including ω×r; lift slope to `stall_deg`, then
+flat-plate lift and drag; drag `cd0` + induced CL²/(π e AR); `control` pitch/roll/yaw/flap deflects by `control_deg`.
+Hull drag per ship axis from the definition's optional `aero` block or the dimension box (test presets). Thrust acts along
+each engine's axis through its middle; with `gimbal_deg` and the `gimbal_trim` assist (default on, like the legacy
+computer's assist) it aims through the centre of mass within the gimbal. Nothing gives lift without airflow.
+
+Envelope alerts: ENVELOPE_ENVIRONMENT (vacuum-only above 1 kPa, atmosphere-only below), ENVELOPE_Q (60 kPa),
+ENVELOPE_HEATING (Sutton–Graves, 1 m nose, 150 kW/m²), ENVELOPE_STALL, ENVELOPE_LIFT (working thrust plus present lift
+below weight). All limits are test presets.
+
+Travel, persisted in `State::route` (`kind` cruise|jump|gate, `phase` spool|transit|cruise|arrived|dropped, origin,
+target, spooled, travelled, speed, `reported`) and `State::motion` (frame, pos, vel, rot, omega). `plan_jump` checks the
+drive's `range_m` and `min_m` (JUMP_RANGE, JUMP_SHORT, NO_JUMP_DRIVE); the drive draws full power only while the route
+spools (Systems reads the phase, so reloads agree) and an interrupted spool restarts; transit moves the ship in real time
+at the drive's `speed_m_s`, keeping its velocity, ending exactly on the target; a drive failing in transit drops the ship
+out where it is. `plan_gate` needs the ship within the gate's capture radius (GATE_FAR), no drive, and moves at the gate's
+speed. `plan_cruise` watches conventional flight and arrives within 50 m. `travel()` returns ARRIVED or DROPPED exactly
+once (`reported` is saved). `route_view` gives truthful remaining distance, spool time and ETA. Jump and gate theory,
+speeds and ranges are open: the fixture numbers are test presets.
+
+Fixtures: `test_aircraft.ship.json` (12 m, atmosphere only: wings, ailerons, tail, fin, one 28 kN engine, 1 t tank; aero
+block); the tug gains a test jump drive (5e9 m range, 2e7 m/s, 20 s spool, 250 kW) and a 6° gimbal on its main engine.
+
+Evidence (CPU, flight_test 37 checks, 1.6 s): lift ∝ v² and ρ exactly; no airflow → falls at g; 25° stalls; atmosphere-only
+in vacuum flagged. A minute of hands-off powered flight stays within 15° of pitch at 115 m/s, no stall; engine off it
+glides 1 km down; roll, pitch and yaw inputs turn it the right way. Tug, a minute at full thrust in vacuum: Δv equals the
+rocket equation within 0.02 %, gimbal trim keeps it from tumbling (1.6 % sideways from the 3° trim), the centre of mass
+moves 0.27 m forward as the aft tanks drain; occupants feel the burn aft, artificial gravity adds exactly 9.81 m/s² down
+and cancels none of it; spinning flings them out by ω²r. Tug at sea level: environment and lift flagged, and nose up at
+full thrust (153 kN against 343 kN) it still falls; 3 km/s at 20 km flags heating. Jump of 3e9 m from 1e11 m: arrival
+announced once with or without a save and reload mid-transit, byte-identical states, exactly on the target; ETA at transit
+start 150 s = distance / speed; 248 kW more demand only while spooling; gate transit 30 s, without a working drive;
+cruise ETA from closing speed and one arrival. CTest 32/32.
+Not yet: the game. S6b wires this into `Sim`/`travel` for SDK ships and keeps the legacy craft on `ship::`.

@@ -245,6 +245,10 @@ struct Loader {
                 }
         }
         if (auto m = root.get("dimensions")) d.length = num(m->get("length")), d.width = num(m->get("width")), d.height = num(m->get("height"));
+        if (auto m = root.get("aero")) {
+            d.aero_area = {num(m->get("side_m2")), num(m->get("top_m2")), num(m->get("front_m2"))};
+            d.aero_cd = {num(m->get("cd_side"), -1), num(m->get("cd_top"), -1), num(m->get("cd_front"), -1)};
+        }
         d.size_class = text(root.get("size_class"));
         if (auto c = root.get("crew")) d.crew_min = int(num(c->get("min"))), d.crew_max = int(num(c->get("max"))), d.passengers = int(num(c->get("passengers")));
         if (auto m = root.get("declared")) {

@@ -30,6 +30,16 @@ struct State {
     std::map<std::string, int> occupants;       // people per compartment
     double hull_temp_k = 293.15;                // the structure as one thermal node
     std::map<std::string, double> ledger;       // running totals of conserved quantities (see systems.h)
+    // S6: where the ship is and the journey under way.
+    struct Motion { std::string frame; dvec3 pos{0}, vel{0}; dquat rot{1, 0, 0, 0}; dvec3 omega{0}; };
+    std::optional<Motion> motion;
+    struct Route {
+        std::string kind, phase;                // cruise | jump | gate; spool, transit, cruise, arrived, dropped
+        dvec3 origin{0}, target{0};
+        double spooled_s = 0, travelled_m = 0, speed_m_s = 0;
+        bool reported = false;                  // the arrival has been announced (exactly once)
+    };
+    std::optional<Route> route;
     json::Value unknown{json::Value::Object};   // orphans kept for a later definition
 
     double fill(const Definition& d, int component) const;
