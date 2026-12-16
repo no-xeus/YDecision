@@ -4,220 +4,42 @@
  "name": "Vacuum tug (SDK test fixture)",
  "preset": "test",
  "provenance": "Spacecraft SDK S1 fixture; grows into the ~22 m vacuum-only benchmark. No faction or manufacturer assigned.",
- "profile": {
-  "style": {
-   "silhouette": "spine with lateral tanks",
-   "note": "placeholder; manufacturer open"
-  }
- },
+ "profile": {"style": {"silhouette": "spine with lateral tanks", "note": "placeholder; manufacturer open"}},
  "role": "utility",
  "environment": "vacuum",
  "size_class": "small",
- "dimensions": {
-  "length": 22,
-  "width": 9,
-  "height": 6
- },
- "crew": {
-  "min": 1,
-  "max": 3,
-  "passengers": 2
- },
- "catalogs": [
-  "../catalog/test_parts.json"
- ],
- "hull": {
-  "rings": "test_tug.hull.json",
-  "clearance": 0.02
- },
- "assets": [
-  {
-   "id": "pressure_hull",
-   "file": "../../asset/recipes/ships/test_tug_hull.json",
-   "role": "exterior"
-  }
- ],
+ "dimensions": {"length": 22, "width": 9, "height": 6},
+ "crew": {"min": 1, "max": 3, "passengers": 2},
+ "catalogs": ["../catalog/test_parts.json"],
+ "hull": {"rings": "test_tug.hull.json", "clearance": 0.02},
+ "assets": [{"id": "pressure_hull", "file": "../../asset/recipes/ships/test_tug_hull.json", "role": "exterior"}],
  "structure": [
-  {
-   "id": "pressure_hull",
-   "box": {
-    "min": [
-     -2.2,
-     -0.4,
-     -9
-    ],
-    "max": [
-     2.2,
-     2.8,
-     4
-    ]
-   },
-   "mass_kg": 9000,
-   "hollow": 0.08
-  },
-  {
-   "id": "engine_truss",
-   "box": {
-    "min": [
-     -3,
-     -1,
-     4
-    ],
-    "max": [
-     3,
-     3,
-     10
-    ]
-   },
-   "mass_kg": 3500
-  }
+  {"id": "pressure_hull", "box": {"min": [-2.2, -0.4, -9], "max": [2.2, 2.8, 4]}, "mass_kg": 9000, "hollow": 0.08},
+  {"id": "engine_truss", "box": {"min": [-3, -1, 4], "max": [3, 3, 10]}, "mass_kg": 3500}
  ],
  "sectors": [
-  {
-   "id": "fore",
-   "box": {
-    "min": [
-     -2.5,
-     -1,
-     -11
-    ],
-    "max": [
-     2.5,
-     3,
-     -2
-    ]
-   }
-  },
-  {
-   "id": "aft",
-   "box": {
-    "min": [
-     -4.5,
-     -1.5,
-     -2
-    ],
-    "max": [
-     4.5,
-     3.5,
-     11
-    ]
-   }
-  }
+  {"id": "fore", "box": {"min": [-2.5, -1, -11], "max": [2.5, 3, -2]}},
+  {"id": "aft", "box": {"min": [-4.5, -1.5, -2], "max": [4.5, 3.5, 11]}}
  ],
- "decks": [
-  {
-   "id": "main",
-   "floor_y": 0,
-   "height": 2.2
-  }
- ],
+ "decks": [{"id": "main", "floor_y": 0, "height": 2.2}],
  "compartments": [
-  {
-   "id": "cockpit",
-   "kind": "cockpit",
-   "deck": "main",
-   "volumes": [
-    {
-     "min": [
-      -1.35,
-      0,
-      -8.6
-     ],
-     "max": [
-      1.35,
-      2.2,
-      -6
-     ]
-    }
-   ]
-  },
-  {
-   "id": "cabin",
-   "kind": "quarters",
-   "deck": "main",
-   "volumes": [
-    {
-     "min": [
-      -1.8,
-      0,
-      -6
-     ],
-     "max": [
-      1.8,
-      2.2,
-      -1
-     ]
-    }
-   ]
-  },
-  {
-   "id": "airlock",
-   "kind": "airlock",
-   "deck": "main",
-   "volumes": [
-    {
-     "min": [
-      -2.0,
-      0,
-      -1
-     ],
-     "max": [
-      -0.2,
-      2.2,
-      0.6
-     ]
-    }
-   ]
-  },
+  {"id": "cockpit", "kind": "cockpit", "deck": "main", "volumes": [{"min": [-1.35, 0, -8.6], "max": [1.35, 2.2, -6]}]},
+  {"id": "cabin", "kind": "quarters", "deck": "main", "volumes": [{"min": [-1.8, 0, -6], "max": [1.8, 2.2, -1]}]},
+  {"id": "airlock", "kind": "airlock", "deck": "main", "volumes": [{"min": [-2.0, 0, -1], "max": [-0.2, 2.2, 0.6]}]},
   {
    "id": "engine_room",
    "kind": "engine_room",
    "deck": "main",
-   "volumes": [
-    {
-     "min": [
-      -1.85,
-      0,
-      0.6
-     ],
-     "max": [
-      1.85,
-      2.2,
-      3.9
-     ]
-    },
-    {
-     "min": [
-      -0.2,
-      0,
-      -1
-     ],
-     "max": [
-      1.85,
-      2.2,
-      0.6
-     ]
-    }
-   ]
+   "volumes": [{"min": [-1.85, 0, 0.6], "max": [1.85, 2.2, 3.9]}, {"min": [-0.2, 0, -1], "max": [1.85, 2.2, 0.6]}]
   }
  ],
  "openings": [
   {
    "id": "cockpit_door",
    "kind": "door",
-   "between": [
-    "cockpit",
-    "cabin"
-   ],
-   "at": [
-    0,
-    1,
-    -6
-   ],
-   "size": {
-    "width": 0.9,
-    "height": 2.0
-   },
+   "between": ["cockpit", "cabin"],
+   "at": [0, 1, -6],
+   "size": {"width": 0.9, "height": 2.0},
    "seals": true,
    "normally": "open",
    "fail": "shut",
@@ -226,19 +48,9 @@
   {
    "id": "engine_door",
    "kind": "door",
-   "between": [
-    "cabin",
-    "engine_room"
-   ],
-   "at": [
-    1,
-    1,
-    -1
-   ],
-   "size": {
-    "width": 0.9,
-    "height": 2.0
-   },
+   "between": ["cabin", "engine_room"],
+   "at": [1, 1, -1],
+   "size": {"width": 0.9, "height": 2.0},
    "seals": true,
    "normally": "open",
    "fail": "shut",
@@ -247,57 +59,27 @@
   {
    "id": "lock_inner",
    "kind": "airlock_door",
-   "between": [
-    "cabin",
-    "airlock"
-   ],
-   "at": [
-    -1,
-    1,
-    -1
-   ],
-   "size": {
-    "width": 0.9,
-    "height": 2.0
-   },
+   "between": ["cabin", "airlock"],
+   "at": [-1, 1, -1],
+   "size": {"width": 0.9, "height": 2.0},
    "seals": true,
    "fail": "as_is"
   },
   {
    "id": "lock_outer",
    "kind": "airlock_door",
-   "between": [
-    "airlock",
-    "exterior"
-   ],
-   "at": [
-    -2.0,
-    1.0,
-    -0.2
-   ],
-   "size": {
-    "width": 0.9,
-    "height": 2.0
-   },
+   "between": ["airlock", "exterior"],
+   "at": [-2.0, 1.0, -0.2],
+   "size": {"width": 0.9, "height": 2.0},
    "seals": true,
    "fail": "as_is"
   },
   {
    "id": "reactor_hatch",
    "kind": "hatch",
-   "between": [
-    "engine_room",
-    "exterior"
-   ],
-   "at": [
-    0,
-    2.6,
-    2.5
-   ],
-   "size": {
-    "width": 1.7,
-    "height": 1.8
-   },
+   "between": ["engine_room", "exterior"],
+   "at": [0, 2.6, 2.5],
+   "size": {"width": 1.7, "height": 1.8},
    "seals": true,
    "fail": "as_is",
    "normally": "shut",
@@ -305,187 +87,25 @@
   }
  ],
  "components": [
-  {
-   "id": "helm",
-   "type": "test_helm",
-   "at": [
-    0,
-    0,
-    -8
-   ],
-   "compartment": "cockpit"
-  },
-  {
-   "id": "flight_computer",
-   "type": "test_flight_computer",
-   "at": [
-    0.9,
-    0.6,
-    -8.3
-   ],
-   "compartment": "cockpit"
-  },
-  {
-   "id": "bunk_port",
-   "type": "test_bunk",
-   "at": [
-    -1.3,
-    0.3,
-    -3.5
-   ],
-   "compartment": "cabin"
-  },
-  {
-   "id": "bunk_starboard",
-   "type": "test_bunk",
-   "at": [
-    1.3,
-    0.3,
-    -3.5
-   ],
-   "compartment": "cabin"
-  },
-  {
-   "id": "o2_recycler",
-   "type": "test_o2_recycler",
-   "at": [
-    1.4,
-    0,
-    -1.6
-   ],
-   "compartment": "cabin"
-  },
-  {
-   "id": "gravity",
-   "type": "test_gravity",
-   "at": [
-    0,
-    -0.25,
-    -3.5
-   ]
-  },
-  {
-   "id": "cockpit_door_drive",
-   "type": "test_door_drive",
-   "at": [
-    0.6,
-    2.2,
-    -6
-   ]
-  },
-  {
-   "id": "engine_door_drive",
-   "type": "test_door_drive",
-   "at": [
-    1.6,
-    2.2,
-    -1
-   ]
-  },
-  {
-   "id": "reactor",
-   "type": "test_reactor_s",
-   "at": [
-    0,
-    0,
-    2.4
-   ],
-   "compartment": "engine_room"
-  },
-  {
-   "id": "fuel_cell",
-   "type": "test_fuel_cell",
-   "at": [
-    -1.4,
-    0.2,
-    1.2
-   ],
-   "compartment": "engine_room"
-  },
-  {
-   "id": "battery",
-   "type": "test_battery",
-   "at": [
-    1.45,
-    0,
-    0.7
-   ],
-   "compartment": "engine_room"
-  },
-  {
-   "id": "bus",
-   "type": "test_bus",
-   "at": [
-    1.5,
-    0.6,
-    3.6
-   ],
-   "compartment": "engine_room"
-  },
-  {
-   "id": "coolant_pump",
-   "type": "test_coolant_pump",
-   "at": [
-    -1.4,
-    0.2,
-    3.4
-   ],
-   "compartment": "engine_room"
-  },
-  {
-   "id": "radiator_port",
-   "type": "test_radiator",
-   "at": [
-    -3.2,
-    2.7,
-    6.5
-   ]
-  },
-  {
-   "id": "tank_port",
-   "type": "test_propellant_tank",
-   "at": [
-    -3,
-    1,
-    6
-   ]
-  },
-  {
-   "id": "tank_starboard",
-   "type": "test_propellant_tank",
-   "at": [
-    3,
-    1,
-    6
-   ]
-  },
-  {
-   "id": "feed_pump",
-   "type": "test_pump",
-   "at": [
-    0,
-    1,
-    5
-   ]
-  },
-  {
-   "id": "feed_valve",
-   "type": "test_valve",
-   "at": [
-    0,
-    1,
-    6
-   ]
-  },
-  {
-   "id": "main_engine",
-   "type": "test_main_thruster",
-   "at": [
-    0,
-    1,
-    9.5
-   ]
-  }
+  {"id": "helm", "type": "test_helm", "at": [0, 0, -8], "compartment": "cockpit"},
+  {"id": "flight_computer", "type": "test_flight_computer", "at": [0.9, 0.6, -8.3], "compartment": "cockpit"},
+  {"id": "bunk_port", "type": "test_bunk", "at": [-1.3, 0.3, -3.5], "compartment": "cabin"},
+  {"id": "bunk_starboard", "type": "test_bunk", "at": [1.3, 0.3, -3.5], "compartment": "cabin"},
+  {"id": "o2_recycler", "type": "test_o2_recycler", "at": [1.4, 0, -1.6], "compartment": "cabin"},
+  {"id": "gravity", "type": "test_gravity", "at": [0, -0.25, -3.5]},
+  {"id": "cockpit_door_drive", "type": "test_door_drive", "at": [0.6, 2.2, -6]},
+  {"id": "engine_door_drive", "type": "test_door_drive", "at": [1.6, 2.2, -1]},
+  {"id": "reactor", "type": "test_reactor_s", "at": [0, 0, 2.4], "compartment": "engine_room"},
+  {"id": "fuel_cell", "type": "test_fuel_cell", "at": [-1.4, 0.2, 1.2], "compartment": "engine_room"},
+  {"id": "battery", "type": "test_battery", "at": [1.45, 0, 0.7], "compartment": "engine_room"},
+  {"id": "bus", "type": "test_bus", "at": [1.5, 0.6, 3.6], "compartment": "engine_room"},
+  {"id": "coolant_pump", "type": "test_coolant_pump", "at": [-1.4, 0.2, 3.4], "compartment": "engine_room"},
+  {"id": "radiator_port", "type": "test_radiator", "at": [-3.2, 2.7, 6.5]},
+  {"id": "tank_port", "type": "test_propellant_tank", "at": [-3, 1, 6]},
+  {"id": "tank_starboard", "type": "test_propellant_tank", "at": [3, 1, 6]},
+  {"id": "feed_pump", "type": "test_pump", "at": [0, 1, 5]},
+  {"id": "feed_valve", "type": "test_valve", "at": [0, 1, 6]},
+  {"id": "main_engine", "type": "test_main_thruster", "at": [0, 1, 9.5]}
  ],
  "connections": [
   {
@@ -493,192 +113,68 @@
    "network": "power",
    "from": "reactor.out",
    "to": "bus.in",
-   "route": [
-    [
-     0,
-     1,
-     3.4
-    ],
-    [
-     1.6,
-     1,
-     3.6
-    ]
-   ]
+   "route": [[0.75, 1.2, 2.4], [0.75, 2.0, 2.4], [1.5, 2.0, 3.6], [1.5, 1.25, 3.6]]
   },
-  {
-   "id": "battery_to_bus",
-   "network": "power",
-   "from": "battery.io",
-   "to": "bus.in"
-  },
-  {
-   "id": "bus_engine",
-   "network": "power",
-   "from": "bus.out",
-   "to": "main_engine.power",
-   "concealed": true
-  },
-  {
-   "id": "bus_pump",
-   "network": "power",
-   "from": "bus.out",
-   "to": "feed_pump.power"
-  },
+  {"id": "battery_to_bus", "network": "power", "from": "battery.io", "to": "bus.in"},
+  {"id": "bus_engine", "network": "power", "from": "bus.out", "to": "main_engine.power", "concealed": true},
+  {"id": "bus_pump", "network": "power", "from": "bus.out", "to": "feed_pump.power"},
   {
    "id": "bus_cool",
    "network": "power",
    "from": "bus.out",
-   "to": "coolant_pump.power"
+   "to": "coolant_pump.power",
+   "route": [[1.75, 1.2, 3.8], [1.75, 2.05, 3.8], [-1.4, 2.05, 3.8], [-1.4, 0.4, 3.8], [-1.4, 0.25, 3.5]]
   },
   {
    "id": "bus_o2",
    "network": "power",
    "from": "bus.out",
    "to": "o2_recycler.power",
-   "concealed": true
+   "concealed": true,
+   "route": [[1.92, 1.2, 3.6], [1.92, 1.2, -1.6], [1.92, 0.8, -1.6]]
   },
-  {
-   "id": "bus_gravity",
-   "network": "power",
-   "from": "bus.out",
-   "to": "gravity.power",
-   "concealed": true
-  },
-  {
-   "id": "bus_computer",
-   "network": "power",
-   "from": "bus.out",
-   "to": "flight_computer.power",
-   "concealed": true
-  },
-  {
-   "id": "bus_door_a",
-   "network": "power",
-   "from": "bus.out",
-   "to": "cockpit_door_drive.power",
-   "concealed": true
-  },
-  {
-   "id": "bus_door_b",
-   "network": "power",
-   "from": "bus.out",
-   "to": "engine_door_drive.power",
-   "concealed": true
-  },
-  {
-   "id": "bus_valve",
-   "network": "power",
-   "from": "bus.out",
-   "to": "feed_valve.power"
-  },
+  {"id": "bus_gravity", "network": "power", "from": "bus.out", "to": "gravity.power", "concealed": true},
+  {"id": "bus_computer", "network": "power", "from": "bus.out", "to": "flight_computer.power", "concealed": true},
+  {"id": "bus_door_a", "network": "power", "from": "bus.out", "to": "cockpit_door_drive.power", "concealed": true},
+  {"id": "bus_door_b", "network": "power", "from": "bus.out", "to": "engine_door_drive.power", "concealed": true},
+  {"id": "bus_valve", "network": "power", "from": "bus.out", "to": "feed_valve.power"},
   {
    "id": "fuel_feed",
    "network": "reactor_fuel",
    "from": "fuel_cell.out",
-   "to": "reactor.fuel"
+   "to": "reactor.fuel",
+   "route": [[-1.4, 0.4, 1.4], [-1.0, 0.45, 2.0], [-0.8, 0.42, 2.35]]
   },
-  {
-   "id": "tank_port_feed",
-   "network": "propellant",
-   "from": "tank_port.out",
-   "to": "feed_pump.in"
-  },
-  {
-   "id": "tank_starboard_feed",
-   "network": "propellant",
-   "from": "tank_starboard.out",
-   "to": "feed_pump.in"
-  },
+  {"id": "tank_port_feed", "network": "propellant", "from": "tank_port.out", "to": "feed_pump.in"},
+  {"id": "tank_starboard_feed", "network": "propellant", "from": "tank_starboard.out", "to": "feed_pump.in"},
   {
    "id": "engine_feed",
    "network": "propellant",
    "from": "feed_pump.out",
    "to": "main_engine.propellant",
-   "isolator": "feed_valve"
+   "isolator": "feed_valve",
+   "route": [[0, 1.0, 5.3], [0, 1.0, 9.3]]
   },
-  {
-   "id": "reactor_cool_out",
-   "network": "coolant",
-   "from": "reactor.cool_out",
-   "to": "coolant_pump.in"
-  },
-  {
-   "id": "cool_to_engine",
-   "network": "coolant",
-   "from": "coolant_pump.out",
-   "to": "main_engine.cool_in"
-  },
-  {
-   "id": "engine_to_radiator",
-   "network": "coolant",
-   "from": "main_engine.cool_out",
-   "to": "radiator_port.in"
-  },
-  {
-   "id": "radiator_return",
-   "network": "coolant",
-   "from": "radiator_port.out",
-   "to": "reactor.cool_in"
-  },
-  {
-   "id": "computer_engine",
-   "network": "data",
-   "from": "flight_computer.data",
-   "to": "main_engine.data"
-  }
+  {"id": "reactor_cool_out", "network": "coolant", "from": "reactor.cool_out", "to": "coolant_pump.in"},
+  {"id": "cool_to_engine", "network": "coolant", "from": "coolant_pump.out", "to": "main_engine.cool_in"},
+  {"id": "engine_to_radiator", "network": "coolant", "from": "main_engine.cool_out", "to": "radiator_port.in"},
+  {"id": "radiator_return", "network": "coolant", "from": "radiator_port.out", "to": "reactor.cool_in"},
+  {"id": "computer_engine", "network": "data", "from": "flight_computer.data", "to": "main_engine.data"}
  ],
  "damage_regions": [
   {
    "id": "engine_room_port",
-   "box": {
-    "min": [
-     -2.3,
-     -0.4,
-     0.6
-    ],
-    "max": [
-     -1.5,
-     2.8,
-     4
-    ]
-   },
+   "box": {"min": [-2.3, -0.4, 0.6], "max": [-1.5, 2.8, 4]},
    "compartment": "engine_room",
    "layers": [
-    {
-     "kind": "armour",
-     "material": "test_plate",
-     "thickness_m": 0.02
-    },
-    {
-     "kind": "structure",
-     "material": "test_alloy",
-     "thickness_m": 0.012
-    },
-    {
-     "kind": "utility",
-     "material": "test_routing",
-     "thickness_m": 0.1
-    },
-    {
-     "kind": "insulation",
-     "material": "test_foam",
-     "thickness_m": 0.05
-    },
-    {
-     "kind": "finish",
-     "material": "test_panel",
-     "thickness_m": 0.01
-    }
+    {"kind": "armour", "material": "test_plate", "thickness_m": 0.02},
+    {"kind": "structure", "material": "test_alloy", "thickness_m": 0.012},
+    {"kind": "utility", "material": "test_routing", "thickness_m": 0.1},
+    {"kind": "insulation", "material": "test_foam", "thickness_m": 0.05},
+    {"kind": "finish", "material": "test_panel", "thickness_m": 0.01}
    ],
-   "components": [
-    "fuel_cell",
-    "coolant_pump"
-   ],
-   "connections": [
-    "fuel_feed",
-    "reactor_cool_out"
-   ]
+   "components": ["fuel_cell", "coolant_pump"],
+   "connections": ["fuel_feed", "reactor_cool_out"]
   }
  ]
 }

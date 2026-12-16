@@ -1,6 +1,7 @@
 // Spacecraft SDK: schema, registry, validation and instance state (S1). CPU only.
 #include "craft/def.h"
 #include "craft/layout.h"
+#include "craft/network.h"
 #include "craft/state.h"
 #include "ship.h"
 
@@ -308,6 +309,100 @@ static void layout() {
     }
 }
 
+static void network_checks() {
+    std::printf("-- Equipment and networks (S4)\n");
+    Loaded l = load(TUG);
+    if (!l.ok()) return check(false, "tug loads");
+    const Definition& d = *l.def;
+    auto C = [&](const char* id) { return d.find("component", id); };
+    auto K = [&](const char* id) { return d.find("connection", id); };
+    const auto power = reach(d, C("main_engine"), "power");
+    check(power.count(C("reactor")) && power.count(C("battery")) && power.count(C("o2_recycler")), "engine, reactor, battery and recycler share the power network", double(power.size()));
+    check(starved(d, {}).empty(), "nothing starved in normal service");
+    auto has_starved = [&](const Cut& cut, int comp, const char* net) {
+        for (auto& [i, n] : starved(d, cut)) if (i == comp && n == net) return true;
+        return false;
+    };
+    check(has_starved({{}, {C("bus")}}, C("o2_recycler"), "power") && has_starved({{}, {C("bus")}}, C("main_engine"), "power"), "a failed bus starves every consumer behind it");
+    check(has_starved({{}, {C("feed_valve")}}, C("main_engine"), "propellant"), "a failed (shut) feed valve isolates the engine's propellant");
+    check(!has_starved({{K("tank_port_feed")}, {}}, C("main_engine"), "propellant"), "one tank isolated: the other still feeds");
+    check(has_starved({{K("tank_port_feed"), K("tank_starboard_feed")}, {}}, C("main_engine"), "propellant"), "both tanks isolated: the engine is starved");
+    check(!has_starved({{K("reactor_to_bus")}, {}}, C("main_engine"), "power"), "reactor link cut: the battery still feeds the bus");
+    const dvec3 p = port_position(d, C("reactor"), d.type_of(d.components[size_t(C("reactor"))]).port("out"));
+    check(glm::length(p - dvec3(0.7, 1.2, 2.4)) < 1e-9, "port positions follow the component", p.x);
+
+    struct Case { const char* what; const char* code; std::function<void(json::Value&)> edit; bool error = true; };
+    auto drop = [](json::Value& v, const char* list, const char* id) {
+        auto& o = member(v, list).items;
+        o.erase(std::remove_if(o.begin(), o.end(), [&](auto& x) { return x.get("id")->s == id; }), o.end());
+    };
+    auto pts = [](std::vector<dvec3> p) { json::Value v; v.type = json::Value::Array; for (auto& x : p) v.items.push_back(vec(x.x, x.y, x.z)); return v; };
+    const std::vector<Case> cases = {
+        {"engine without power", "NET_UNCONNECTED", [&](json::Value& v) { drop(v, "connections", "bus_engine"); }},
+        {"recycler on a bus with no source", "NET_SOURCE", [&](json::Value& v) { drop(v, "connections", "reactor_to_bus"), drop(v, "connections", "battery_to_bus"); }},
+        {"coolant loop without its radiator", "NET_LOOP", [&](json::Value& v) {
+             drop(v, "connections", "engine_to_radiator"), drop(v, "connections", "radiator_return"); }},
+        {"route that starts away from its port", "ROUTE_ENDS", [&](json::Value& v) { member(find(v, "connections", "reactor_to_bus"), "route") = pts({{0, 2, 1}, {1.5, 1.25, 3.6}}); }},
+        {"concealed route across open room space", "ROUTE_PATH", [&](json::Value& v) {
+             auto& c = find(v, "connections", "bus_o2"); member(c, "route") = pts({{1.5, 1.2, 3.6}, {0, 1.2, 0}, {0, 1.2, -1.6}, {1.4, 0.8, -1.6}}); }},
+        {"visible route buried in the hull", "ROUTE_PATH", [&](json::Value& v) {
+             auto& c = find(v, "connections", "bus_cool"); member(c, "route") = pts({{1.5, 1.25, 3.6}, {1.5, 2.5, 3.6}, {-1.4, 2.5, 3.4}, {-1.4, 0.4, 3.4}}); }},
+        {"route through the reactor", "ROUTE_COLLISION", [&](json::Value& v) {
+             auto& c = find(v, "connections", "bus_cool"); member(c, "route") = pts({{1.5, 1.0, 3.6}, {1.5, 1.0, 2.4}, {-1.4, 1.0, 2.4}, {-1.4, 0.4, 3.4}}); }},
+        {"component with neither at nor mount", "PLACEMENT", [&](json::Value& v) { auto& m = find(v, "components", "bunk_port").members; m.erase(std::remove_if(m.begin(), m.end(), [](auto& x) { return x.first == "at"; }), m.end()); }},
+        {"part on a mount of the wrong kind", "MOUNT_KIND", [&](json::Value& v) {
+             json::Value m{json::Value::Object}; member(m, "id") = str("rack_a"), member(m, "kind") = str("rack"), member(m, "at") = vec(1.4, 0, -1.6);
+             member(v, "mounts").type = json::Value::Array, member(v, "mounts").items.push_back(m);
+             json::Value t = *json::parse(R"({"id": "floor_recycler", "family": "oxygen_recycler", "mass_kg": 140, "size": [0.8, 1.6, 0.6], "mount": "floor",
+                 "capabilities": {"o2_kg_s": 2e-4, "recovery": 0.995}, "power_w": 1500, "ports": [{"id": "power", "network": "power", "dir": "in"}]})");
+             member(v, "types").type = json::Value::Array; member(v, "types").items = {t};
+             auto& c = find(v, "components", "o2_recycler"); member(c, "type") = str("floor_recycler"); member(c, "mount") = str("rack_a");
+             auto& cm = c.members; cm.erase(std::remove_if(cm.begin(), cm.end(), [](auto& x) { return x.first == "at"; }), cm.end()); }},
+        {"two parts on one mount", "MOUNT_TAKEN", [&](json::Value& v) {
+             json::Value m{json::Value::Object}; member(m, "id") = str("bunk_mount"), member(m, "kind") = str("floor"), member(m, "at") = vec(-1.3, 0.3, -3.5);
+             member(v, "mounts").type = json::Value::Array, member(v, "mounts").items.push_back(m);
+             member(find(v, "components", "bunk_port"), "mount") = str("bunk_mount"), member(find(v, "components", "bunk_starboard"), "mount") = str("bunk_mount"); }},
+        {"military exposed style, critical reactor sealed (warning)", "ACCESS_STYLE", [&](json::Value& v) {
+             member(member(v, "profile"), "access") = str("exposed");
+             json::Value t = *json::parse(R"({"id": "sealed_reactor", "family": "reactor", "mass_kg": 1800, "size": [1.4, 1.6, 1.8], "critical": true,
+                 "capabilities": {"output_w": 1.2e6, "efficiency": 0.35}, "service": {"access": "internal"},
+                 "ports": [{"id": "out", "network": "power", "dir": "out", "at": [0.7, 1.2, 0]}, {"id": "fuel", "network": "reactor_fuel", "dir": "in"},
+                           {"id": "cool_in", "network": "coolant", "dir": "in"}, {"id": "cool_out", "network": "coolant", "dir": "out"}]})");
+             member(v, "types").type = json::Value::Array; member(v, "types").items = {t};
+             member(find(v, "components", "reactor"), "type") = str("sealed_reactor"); }, false},
+    };
+    for (const auto& c : cases) {
+        Loaded m = mutate(TUG, c.edit);
+        bool found = has(m.diagnostics, c.code, c.error);
+        if (!found) for (const auto& x : m.diagnostics) std::printf("      got %s %s\n", x.code.c_str(), x.message.c_str());
+        check(found && (c.error ? !m.ok() : true), c.what, double(m.diagnostics.size()));
+    }
+
+    // Replacing the reactor with another type keeps every other ID, handle and state entry.
+    Loaded r = mutate(TUG, [](json::Value& v) {
+        json::Value t = *json::parse(R"({"id": "test_reactor_alt", "family": "reactor", "mass_kg": 2100, "size": [1.3, 1.7, 1.7],
+            "capabilities": {"output_w": 1.5e6, "efficiency": 0.4, "fuel_kg_per_j": 1e-12},
+            "ports": [{"id": "out", "network": "power", "dir": "out", "at": [0.7, 1.2, 0]}, {"id": "fuel", "network": "reactor_fuel", "dir": "in", "at": [-0.7, 0.4, 0]},
+                      {"id": "cool_in", "network": "coolant", "dir": "in"}, {"id": "cool_out", "network": "coolant", "dir": "out"}, {"id": "data", "network": "data", "dir": "both"}],
+            "service": {"access": "panel", "clearance": {"min": [-1.2, 0, -1.4], "max": [1.2, 2.1, 1.4]}, "replace_s": 14400}})");
+        member(v, "types").type = json::Value::Array; member(v, "types").items = {t};
+        member(find(v, "components", "reactor"), "type") = str("test_reactor_alt");
+    });
+    for (const auto& x : r.diagnostics) std::printf("      %s %s\n", x.code.c_str(), x.message.c_str());
+    check(r.ok(), "reactor replaced by another type with the same port places validates");
+    if (r.ok()) {
+        bool same = r.def->components.size() == d.components.size();
+        for (size_t i = 0; same && i < d.components.size(); ++i) same = r.def->components[i].id == d.components[i].id && handle(*r.def, "component", d.components[i].id) == handle(d, "component", d.components[i].id);
+        check(same, "every component keeps its ID and handle");
+        State s = fresh(d, 0.7);
+        s.components["reactor"].serial = "reactor_2";
+        std::vector<Diagnostic> ds;
+        auto back = read_state(*r.def, save(s), &ds);
+        check(back && back->components.at("reactor").serial == "reactor_2" && !has(ds, "STATE_ORPHAN", false), "state applies to the replaced part's slot");
+        check(mass_properties(*r.def).mass_kg - mass_properties(d).mass_kg == 300, "mass follows the new part", mass_properties(*r.def).mass_kg - mass_properties(d).mass_kg);
+    }
+}
+
 static void discovery() {
     std::printf("-- Schema discovery\n");
     for (const char* s : {"", "ship", "type", "catalog", "state", "families", "networks", "sizes", "codes", "conventions"}) {
@@ -330,6 +425,7 @@ int main() {
     digest_and_state();
     hull_fit();
     layout();
+    network_checks();
     discovery();
     std::printf(failed ? "%d FAILED\n" : "all good\n", failed);
     return failed ? 1 : 0;

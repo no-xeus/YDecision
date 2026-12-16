@@ -121,7 +121,7 @@ target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty yda)
 
 # The spacecraft SDK (Documentation/SpacecraftSDK.md): definitions, state and ship simulation, no graphics, no Jolt.
-add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp src/craft/layout.cpp)
+add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp src/craft/layout.cpp src/craft/network.cpp)
 target_include_directories(craft PUBLIC src)
 target_compile_options(craft PRIVATE -Wall -Wextra -Wno-missing-field-initializers -O2)
 target_link_libraries(craft PUBLIC glm::glm)
@@ -150,6 +150,15 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME craft_hull_rings_current COMMAND ${CMAKE_COMMAND} -E compare_files
     "${CMAKE_BINARY_DIR}/test_tug.hull.json" "${CMAKE_SOURCE_DIR}/craft/ships/test_tug.hull.json")
   set_tests_properties(craft_hull_rings_current PROPERTIES DEPENDS craft_hull_rings)
+  # Routed connections become real geometry through the asset pipeline (S4).
+  add_test(NAME craft_routes COMMAND yd-craft routes "${CMAKE_SOURCE_DIR}/craft/ships/test_tug.ship.json" "${CMAKE_BINARY_DIR}/test_tug_routes.json")
+  add_test(NAME craft_routes_asset COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1
+    "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/asset/yd-asset" build "${CMAKE_BINARY_DIR}/test_tug_routes.json"
+    -o "${CMAKE_BINARY_DIR}/craft_routes" --texture-max 256 --no-preview --no-blender)
+  set_tests_properties(craft_routes_asset PROPERTIES DEPENDS craft_routes)
+  # Fixtures stay in the compact layout (tools/craft_format.py) so agents read them cheaply.
+  file(GLOB CRAFT_JSON "${CMAKE_SOURCE_DIR}/craft/ships/*.ship.json" "${CMAKE_SOURCE_DIR}/craft/catalog/*.json")
+  add_test(NAME craft_format COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/craft_format.py" --check ${CRAFT_JSON})
 endif()
 foreach(f legacy_utility test_tug test_two_deck)
   add_test(NAME craft_cli_${f} COMMAND yd-craft validate "${CMAKE_SOURCE_DIR}/craft/ships/${f}.ship.json")

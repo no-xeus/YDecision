@@ -1,46 +1,170 @@
 {
- "format": "ydcomp/1", "preset": "test",
+ "format": "ydcomp/1",
+ "preset": "test",
  "provenance": "Spacecraft SDK test fixtures. Every number is a labelled test preset, not lore or balance.",
  "types": [
-  {"id": "test_reactor_s", "family": "reactor", "mass_kg": 1800, "size": [1.4, 1.6, 1.8],
-   "capabilities": {"output_w": 1.2e6, "efficiency": 0.35, "fuel_kg_per_j": 1e-12, "start_s": 30, "min_share": 0.1},
-   "heat_w": 2.2e6, "max_temp_k": 900,
-   "ports": [{"id": "out", "network": "power", "dir": "out"}, {"id": "fuel", "network": "reactor_fuel", "dir": "in"},
-             {"id": "cool_in", "network": "coolant", "dir": "in"}, {"id": "cool_out", "network": "coolant", "dir": "out"}, {"id": "data", "network": "data", "dir": "both"}],
-   "service": {"access": "panel", "clearance": {"min": [-1.2, 0, -1.4], "max": [1.2, 2.1, 1.4]}, "removal": [0, 1, 0], "replace_s": 14400}},
-  {"id": "test_battery", "family": "battery", "mass_kg": 400, "size": [0.8, 1.0, 0.6], "capabilities": {"capacity_j": 1.8e9, "max_power_w": 4e5, "efficiency": 0.95},
-   "ports": [{"id": "io", "network": "power", "dir": "both"}], "service": {"access": "panel", "replace_s": 1800}},
-  {"id": "test_bus", "family": "distributor", "mass_kg": 60, "size": [0.6, 1.2, 0.3], "capabilities": {"max_power_w": 2e6, "channels": 16}, "idle_w": 50,
-   "ports": [{"id": "in", "network": "power", "dir": "in"}, {"id": "out", "network": "power", "dir": "out"}, {"id": "data", "network": "data", "dir": "both"}],
-   "service": {"access": "panel", "replace_s": 900}},
-  {"id": "test_propellant_tank", "family": "tank", "mass_kg": 600, "size": [1.6, 1.6, 3.0], "capabilities": {"capacity_kg": 9000, "contents": "propellant"},
-   "ports": [{"id": "out", "network": "propellant", "dir": "out"}], "service": {"access": "internal"}},
-  {"id": "test_fuel_cell", "family": "tank", "mass_kg": 80, "size": [0.4, 0.4, 0.6], "capabilities": {"capacity_kg": 12, "contents": "reactor_fuel"},
-   "ports": [{"id": "out", "network": "reactor_fuel", "dir": "out"}], "service": {"access": "panel", "replace_s": 600}},
-  {"id": "test_pump", "family": "pump", "mass_kg": 45, "size": [0.4, 0.4, 0.5], "capabilities": {"flow_kg_s": 40}, "power_w": 6000,
-   "ports": [{"id": "in", "network": "propellant", "dir": "in"}, {"id": "out", "network": "propellant", "dir": "out"}, {"id": "power", "network": "power", "dir": "in"}],
-   "service": {"access": "panel", "clearance": {"min": [-0.5, 0, -0.5], "max": [0.5, 1.0, 0.8]}, "replace_s": 1200}},
-  {"id": "test_coolant_pump", "family": "pump", "mass_kg": 35, "size": [0.35, 0.35, 0.45], "capabilities": {"flow_kg_s": 25}, "power_w": 4000,
-   "ports": [{"id": "in", "network": "coolant", "dir": "in"}, {"id": "out", "network": "coolant", "dir": "out"}, {"id": "power", "network": "power", "dir": "in"}],
-   "service": {"access": "panel", "replace_s": 1200}},
-  {"id": "test_main_thruster", "family": "thruster", "mass_kg": 700, "size": [1.0, 1.0, 1.8],
-   "capabilities": {"thrust_n": 180e3, "exhaust_velocity_m_s": 3200, "sea_level_share": 0.85, "throttle_min": 0.05, "spool_s": 1.5},
-   "power_w": 15000, "heat_w": 90000, "max_temp_k": 1400,
-   "ports": [{"id": "propellant", "network": "propellant", "dir": "in"}, {"id": "power", "network": "power", "dir": "in"}, {"id": "data", "network": "data", "dir": "in"},
-             {"id": "cool_in", "network": "coolant", "dir": "in"}, {"id": "cool_out", "network": "coolant", "dir": "out"}],
-   "service": {"access": "exposed", "clearance": {"min": [-0.9, -0.9, -1.2], "max": [0.9, 0.9, 1.2]}, "removal": [0, 0, 1], "replace_s": 7200}},
-  {"id": "test_radiator", "family": "radiator", "mass_kg": 220, "size": [3.0, 0.08, 2.0], "capabilities": {"area_m2": 12, "emissivity": 0.9, "convection_w_m2k": 25},
-   "ports": [{"id": "in", "network": "coolant", "dir": "in"}, {"id": "out", "network": "coolant", "dir": "out"}], "service": {"access": "exposed", "replace_s": 5400}},
-  {"id": "test_valve", "family": "valve", "mass_kg": 6, "size": [0.15, 0.15, 0.25], "capabilities": {"flow_area_m2": 0.002, "fail": "closed"}, "power_w": 20,
-   "ports": [{"id": "power", "network": "power", "dir": "in"}], "service": {"access": "panel", "replace_s": 300}},
-  {"id": "test_o2_recycler", "family": "oxygen_recycler", "mass_kg": 140, "size": [0.8, 1.6, 0.6], "capabilities": {"o2_kg_s": 2e-4, "recovery": 0.995}, "power_w": 1500,
-   "ports": [{"id": "power", "network": "power", "dir": "in"}, {"id": "air", "network": "air", "dir": "both"}], "service": {"access": "panel", "replace_s": 2400}},
-  {"id": "test_gravity", "family": "gravity_generator", "mass_kg": 300, "size": [1.0, 0.2, 1.0], "capabilities": {"field_m_s2": 9.81}, "power_w": 40000,
-   "ports": [{"id": "power", "network": "power", "dir": "in"}], "service": {"access": "panel", "replace_s": 7200}},
-  {"id": "test_door_drive", "family": "actuator", "mass_kg": 25, "size": [0.2, 0.2, 0.6], "capabilities": {"drive": "electric", "force_n": 2000, "speed": 0.8}, "power_w": 300,
-   "ports": [{"id": "power", "network": "power", "dir": "in"}], "service": {"access": "panel", "replace_s": 900}},
-  {"id": "test_flight_computer", "family": "computer", "mass_kg": 20, "size": [0.4, 0.2, 0.3], "power_w": 400,
-   "ports": [{"id": "power", "network": "power", "dir": "in"}, {"id": "data", "network": "data", "dir": "both"}], "service": {"access": "panel", "replace_s": 600}},
+  {
+   "id": "test_reactor_s",
+   "family": "reactor",
+   "mass_kg": 1800,
+   "size": [1.4, 1.6, 1.8],
+   "capabilities": {"output_w": 1200000.0, "efficiency": 0.35, "fuel_kg_per_j": 1e-12, "start_s": 30, "min_share": 0.1},
+   "heat_w": 2200000.0,
+   "max_temp_k": 900,
+   "ports": [
+    {"id": "out", "network": "power", "dir": "out", "at": [0.7, 1.2, 0]},
+    {"id": "fuel", "network": "reactor_fuel", "dir": "in", "at": [-0.7, 0.4, 0]},
+    {"id": "cool_in", "network": "coolant", "dir": "in"},
+    {"id": "cool_out", "network": "coolant", "dir": "out"},
+    {"id": "data", "network": "data", "dir": "both"}
+   ],
+   "service": {"access": "panel", "clearance": {"min": [-1.2, 0, -1.4], "max": [1.2, 2.1, 1.4]}, "removal": [0, 1, 0], "replace_s": 14400}
+  },
+  {
+   "id": "test_battery",
+   "family": "battery",
+   "mass_kg": 400,
+   "size": [0.8, 1.0, 0.6],
+   "capabilities": {"capacity_j": 1800000000.0, "max_power_w": 400000.0, "efficiency": 0.95},
+   "ports": [{"id": "io", "network": "power", "dir": "both"}],
+   "service": {"access": "panel", "replace_s": 1800}
+  },
+  {
+   "id": "test_bus",
+   "family": "distributor",
+   "mass_kg": 60,
+   "size": [0.6, 1.2, 0.3],
+   "capabilities": {"max_power_w": 2000000.0, "channels": 16},
+   "idle_w": 50,
+   "ports": [
+    {"id": "in", "network": "power", "dir": "in", "at": [0, 0.6, 0]},
+    {"id": "out", "network": "power", "dir": "out", "at": [0.3, 0.6, 0]},
+    {"id": "data", "network": "data", "dir": "both"}
+   ],
+   "service": {"access": "panel", "replace_s": 900}
+  },
+  {
+   "id": "test_propellant_tank",
+   "family": "tank",
+   "mass_kg": 600,
+   "size": [1.6, 1.6, 3.0],
+   "capabilities": {"capacity_kg": 9000, "contents": "propellant"},
+   "ports": [{"id": "out", "network": "propellant", "dir": "out"}],
+   "service": {"access": "internal"}
+  },
+  {
+   "id": "test_fuel_cell",
+   "family": "tank",
+   "mass_kg": 80,
+   "size": [0.4, 0.4, 0.6],
+   "capabilities": {"capacity_kg": 12, "contents": "reactor_fuel"},
+   "ports": [{"id": "out", "network": "reactor_fuel", "dir": "out"}],
+   "service": {"access": "panel", "replace_s": 600}
+  },
+  {
+   "id": "test_pump",
+   "family": "pump",
+   "mass_kg": 45,
+   "size": [0.4, 0.4, 0.5],
+   "capabilities": {"flow_kg_s": 40},
+   "power_w": 6000,
+   "ports": [
+    {"id": "in", "network": "propellant", "dir": "in"},
+    {"id": "out", "network": "propellant", "dir": "out"},
+    {"id": "power", "network": "power", "dir": "in"}
+   ],
+   "service": {"access": "panel", "clearance": {"min": [-0.5, 0, -0.5], "max": [0.5, 1.0, 0.8]}, "replace_s": 1200}
+  },
+  {
+   "id": "test_coolant_pump",
+   "family": "pump",
+   "mass_kg": 35,
+   "size": [0.35, 0.35, 0.45],
+   "capabilities": {"flow_kg_s": 25},
+   "power_w": 4000,
+   "ports": [
+    {"id": "in", "network": "coolant", "dir": "in"},
+    {"id": "out", "network": "coolant", "dir": "out"},
+    {"id": "power", "network": "power", "dir": "in"}
+   ],
+   "service": {"access": "panel", "replace_s": 1200}
+  },
+  {
+   "id": "test_main_thruster",
+   "family": "thruster",
+   "mass_kg": 700,
+   "size": [1.0, 1.0, 1.8],
+   "capabilities": {"thrust_n": 180000.0, "exhaust_velocity_m_s": 3200, "sea_level_share": 0.85, "throttle_min": 0.05, "spool_s": 1.5},
+   "power_w": 15000,
+   "heat_w": 90000,
+   "max_temp_k": 1400,
+   "ports": [
+    {"id": "propellant", "network": "propellant", "dir": "in"},
+    {"id": "power", "network": "power", "dir": "in"},
+    {"id": "data", "network": "data", "dir": "in"},
+    {"id": "cool_in", "network": "coolant", "dir": "in"},
+    {"id": "cool_out", "network": "coolant", "dir": "out"}
+   ],
+   "service": {"access": "exposed", "clearance": {"min": [-0.9, -0.9, -1.2], "max": [0.9, 0.9, 1.2]}, "removal": [0, 0, 1], "replace_s": 7200}
+  },
+  {
+   "id": "test_radiator",
+   "family": "radiator",
+   "mass_kg": 220,
+   "size": [3.0, 0.08, 2.0],
+   "capabilities": {"area_m2": 12, "emissivity": 0.9, "convection_w_m2k": 25},
+   "ports": [{"id": "in", "network": "coolant", "dir": "in"}, {"id": "out", "network": "coolant", "dir": "out"}],
+   "service": {"access": "exposed", "replace_s": 5400}
+  },
+  {
+   "id": "test_valve",
+   "family": "valve",
+   "mass_kg": 6,
+   "size": [0.15, 0.15, 0.25],
+   "capabilities": {"flow_area_m2": 0.002, "fail": "closed"},
+   "power_w": 20,
+   "ports": [{"id": "power", "network": "power", "dir": "in"}],
+   "service": {"access": "panel", "replace_s": 300}
+  },
+  {
+   "id": "test_o2_recycler",
+   "family": "oxygen_recycler",
+   "mass_kg": 140,
+   "size": [0.8, 1.6, 0.6],
+   "capabilities": {"o2_kg_s": 0.0002, "recovery": 0.995},
+   "power_w": 1500,
+   "ports": [{"id": "power", "network": "power", "dir": "in", "at": [0.4, 0.8, 0]}, {"id": "air", "network": "air", "dir": "both"}],
+   "service": {"access": "panel", "replace_s": 2400}
+  },
+  {
+   "id": "test_gravity",
+   "family": "gravity_generator",
+   "mass_kg": 300,
+   "size": [1.0, 0.2, 1.0],
+   "capabilities": {"field_m_s2": 9.81},
+   "power_w": 40000,
+   "ports": [{"id": "power", "network": "power", "dir": "in"}],
+   "service": {"access": "panel", "replace_s": 7200}
+  },
+  {
+   "id": "test_door_drive",
+   "family": "actuator",
+   "mass_kg": 25,
+   "size": [0.2, 0.2, 0.6],
+   "capabilities": {"drive": "electric", "force_n": 2000, "speed": 0.8},
+   "power_w": 300,
+   "ports": [{"id": "power", "network": "power", "dir": "in"}],
+   "service": {"access": "panel", "replace_s": 900}
+  },
+  {
+   "id": "test_flight_computer",
+   "family": "computer",
+   "mass_kg": 20,
+   "size": [0.4, 0.2, 0.3],
+   "power_w": 400,
+   "ports": [{"id": "power", "network": "power", "dir": "in"}, {"id": "data", "network": "data", "dir": "both"}],
+   "service": {"access": "panel", "replace_s": 600}
+  },
   {"id": "test_bunk", "family": "bed", "mass_kg": 60, "size": [0.9, 0.6, 2.0], "capabilities": {"occupants": 1}},
   {"id": "test_seat", "family": "seat", "mass_kg": 30, "size": [0.6, 1.2, 0.7], "capabilities": {"helm": false, "occupants": 1}},
   {"id": "test_helm", "family": "seat", "mass_kg": 45, "size": [0.7, 1.3, 0.8], "capabilities": {"helm": true, "occupants": 1}}

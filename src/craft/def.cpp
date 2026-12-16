@@ -1,5 +1,6 @@
 #include "def.h"
 #include "layout.h"
+#include "network.h"
 #include "state.h"
 
 #include <algorithm>
@@ -70,6 +71,7 @@ int Definition::find(const std::string& kind, const std::string& id_) const {
     if (kind == "region") return in(regions);
     if (kind == "structure") return in(structure);
     if (kind == "asset") return in(assets);
+    if (kind == "mount") return in(mounts);
     return -1;
 }
 
@@ -130,6 +132,10 @@ struct Loader {
             c.heat_w = num(t.get("heat_w"), -1);
             c.max_temp_k = num(t.get("max_temp_k"));
             c.provenance = text(t.get("provenance"));
+            c.mount = text(t.get("mount"));
+            c.critical = flag(t.get("critical"), false);
+            for (const auto& n : items(t, "needs")) c.needs.push_back(n.s);
+            c.needs_set = t.get("needs") != nullptr;
             if (auto a = t.get("asset")) c.asset = (fs::path(base) / a->s).lexically_normal().string();
             for (const auto& p : items(t, "ports")) {
                 Port port{text(p.get("id")), text(p.get("network"))};
@@ -230,6 +236,7 @@ struct Loader {
         if (auto p = root.get("profile")) {
             d.faction = text(p->get("faction"));
             d.manufacturer = text(p->get("manufacturer"));
+            d.access_style = text(p->get("access"));
             if (auto s = p->get("style"); s && s->is(Value::Object))
                 for (const auto& [k, v] : s->members) {
                     json::Writer w;
@@ -284,6 +291,7 @@ struct Loader {
             j.rest = num(s.get("rest"), j.lo);
             d.joints.push_back(j);
         }
+        for (const auto& s : items(root, "mounts")) d.mounts.push_back({text(s.get("id")), text(s.get("kind")), v3(s.get("at")), euler(s.get("rot"))});
         for (const auto& s : items(root, "components")) {
             Component c{text(s.get("id"))};
             c.at = v3(s.get("at"));
@@ -357,10 +365,29 @@ struct Loader {
             d.joints[i].parent = idx(js[i].get("parent"), "joint");
             d.joints[i].actuator = idx(js[i].get("actuator"), "component");
         }
+        const auto& ms = items(root, "mounts");
+        for (size_t i = 0; i < ms.size() && i < d.mounts.size(); ++i) d.mounts[i].compartment = idx(ms[i].get("compartment"), "compartment");
         const auto& cs = items(root, "components");
+        std::map<int, std::string> taken;
         for (size_t i = 0; i < cs.size() && i < d.components.size(); ++i) {
-            d.components[i].type = idx(cs[i].get("type"), "type");
-            d.components[i].compartment = idx(cs[i].get("compartment"), "compartment");
+            Component& k = d.components[i];
+            k.type = idx(cs[i].get("type"), "type");
+            k.mount = idx(cs[i].get("mount"), "mount");
+            const std::string path = "components[" + std::to_string(i) + "]";
+            if (k.mount >= 0) {
+                const Mount& m = d.mounts[size_t(k.mount)];
+                if (!cs[i].get("at")) k.at = m.at;
+                if (!cs[i].get("rot")) k.rot = m.rot;
+                if (!cs[i].get("compartment") && m.compartment >= 0) k.compartment = m.compartment;
+                if (k.type >= 0 && !d.types[size_t(k.type)].mount.empty() && d.types[size_t(k.type)].mount != m.kind)
+                    walk.add("MOUNT_KIND", path + ".mount", "'" + k.id + "' needs a " + d.types[size_t(k.type)].mount + " mount; '" + m.id + "' is " + m.kind, &cs[i]);
+                if (auto [it, fresh] = taken.emplace(k.mount, k.id); !fresh)
+                    walk.add("MOUNT_TAKEN", path + ".mount", "'" + m.id + "' already holds '" + it->second + "'", &cs[i]);
+            } else if (!cs[i].get("at"))
+                walk.add("PLACEMENT", path, "'" + k.id + "' needs at or mount", &cs[i]);
+        }
+        for (size_t i = 0; i < cs.size() && i < d.components.size(); ++i) {
+            if (cs[i].get("compartment")) d.components[i].compartment = idx(cs[i].get("compartment"), "compartment");
             d.components[i].joint = idx(cs[i].get("joint"), "joint");
         }
         const auto& ns = items(root, "connections");
@@ -544,6 +571,7 @@ Loaded load_text(const std::string& text, const std::string& path) {
         }
     }
     if (!l.errors()) check_layout(l.d, r.diagnostics);
+    if (!l.errors()) check_networks(l.d, r.diagnostics);
     if (!l.errors()) r.def = std::move(l.d);
     return r;
 }

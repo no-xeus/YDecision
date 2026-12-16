@@ -2,10 +2,14 @@
 // 0 good, 1 checks failed, 2 usage or unreadable input. Commands and fields are proposals (Documentation/SpacecraftSDK.md).
 #include "craft/def.h"
 #include "craft/layout.h"
+#include "craft/network.h"
 #include "craft/state.h"
 
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -16,7 +20,8 @@ static void usage() {
         "yd-craft schema [section]               format discovery (ship, type, families, networks, sizes, codes, ...)\n"
         "yd-craft validate SHIP.json [--text]    every check; JSON report, or one line per diagnostic\n"
         "yd-craft inspect SHIP.json [WHAT] [ID]  summary | mass | components | compartments | connections | ids | reach\n"
-        "                                        component ID | room ID | deck ID | route FROM [TO|exterior] [BODY]\n"
+        "                                        component ID | room ID | deck ID | route FROM [TO|exterior] [BODY] | isolate ID...\n"
+        "yd-craft routes SHIP.json OUT.json      the routed connections as a yd-asset recipe of tubes\n"
         "yd-craft state SHIP.json [--fill F]     a fresh instance state\n"
         "yd-craft state-check SHIP.json STATE    read a state against the definition\n",
         stderr);
@@ -153,6 +158,20 @@ static int inspect(const Definition& d, const std::string& what, const std::stri
             for (int x : r->openings) w.value(d.openings[size_t(x)].id + ":" + d.openings[size_t(x)].kind);
             w.end_array();
         }
+    } else if (what == "isolate" && !id.empty()) {
+        Cut cut;
+        std::vector<std::string> names{id};
+        names.insert(names.end(), extra.begin(), extra.end());
+        for (const auto& n : names) {
+            if (int k = d.find("connection", n); k >= 0) cut.connections.insert(k);
+            else if (int c = d.find("component", n); c >= 0) cut.components.insert(c);
+            else { std::fprintf(stderr, "isolate: no connection or component '%s'\n", n.c_str()); return 2; }
+        }
+        w.key("cut").begin_array();
+        for (const auto& n : names) w.value(n);
+        w.end_array().key("starved").begin_array();
+        for (const auto& [i, net] : starved(d, cut)) w.begin_object().field("component", d.components[size_t(i)].id).field("network", net).end_object();
+        w.end_array();
     } else if (what == "reach") {
         w.key("rooms").begin_array();
         for (size_t i = 0; i < d.compartments.size(); ++i) {
@@ -241,6 +260,64 @@ int main(int argc, char** argv) {
     }
     const Definition& d = *l.def;
     if (cmd == "inspect") return inspect(d, a.size() > 2 ? a[2] : "summary", a.size() > 3 ? a[3] : "", std::vector<std::string>(a.begin() + std::min<long>(4, long(a.size())), a.end()));
+    if (cmd == "routes" && a.size() > 2) {
+        // Radii and finishes per network are test presets for pictures, not engineering sizes.
+        static const std::map<std::string, std::pair<double, const char*>> look = {
+            {"power", {0.018, "rubber"}}, {"data", {0.008, "rubber"}}, {"coolant", {0.03, "galvanized"}}, {"propellant", {0.04, "painted_steel_orange"}},
+            {"reactor_fuel", {0.025, "hazard_yellow"}}, {"hydraulic", {0.014, "bare_steel"}}, {"air", {0.07, "galvanized"}}, {"water", {0.02, "painted_steel_blue"}}};
+        json::Writer w;
+        w.begin_object().field("id", d.id + "_routes").field("class", "hull")
+            .field("description", "Service runs of " + d.id + " from its connections (yd-craft routes); radii and finishes are test presets.");
+        w.key("provenance").begin_object().field("source", "procedural").field("author", "yd-craft routes").field("licence", "project").end_object();
+        std::set<std::string> nets;
+        for (const auto& c : d.connections) if (!c.route.empty()) nets.insert(c.network);
+        if (nets.empty()) {
+            std::printf("{\"recipe\":null,\"parts\":0,\"code\":\"NO_ROUTES\",\"message\":\"no connection has a route\"}\n");
+            return 1;
+        }
+        w.key("materials").begin_object();
+        for (const auto& n : nets) w.field(n, look.at(n).second);
+        w.end_object();
+        w.key("parts").begin_array();
+        int parts = 0;
+        for (const auto& c : d.connections) {
+            if (c.route.empty() || c.from < 0 || c.to < 0) continue;
+            ++parts;
+            w.begin_object().field("name", c.id + (c.concealed ? "_concealed" : "")).field("shape", "tube").field("material", c.network)
+                .field("radius", look.at(c.network).first).field("seg", 10).key("path").begin_array();
+            std::vector<dvec3> raw{port_position(d, c.from, c.from_port)};
+            raw.insert(raw.end(), c.route.begin(), c.route.end());
+            raw.push_back(port_position(d, c.to, c.to_port));
+            // Bends of four tube radii (or less where the legs are short), so the swept tube never folds over itself.
+            std::vector<dvec3> p{raw[0]};
+            const double bend = 4 * look.at(c.network).first;
+            for (size_t k = 1; k + 1 < raw.size(); ++k) {
+                const dvec3 a = raw[k - 1], b = raw[k], e = raw[k + 1];
+                const double la = glm::length(b - a), lb = glm::length(e - b);
+                if (la < 1e-6 || lb < 1e-6) continue;
+                const double r = std::min({bend, 0.45 * la, 0.45 * lb});
+                const dvec3 p0 = b + (a - b) / la * r, p1 = b + (e - b) / lb * r;
+                for (int t = 0; t <= 6; ++t) {
+                    const double u = t / 6.0;
+                    p.push_back((1 - u) * (1 - u) * p0 + 2 * u * (1 - u) * b + u * u * p1);
+                }
+            }
+            p.push_back(raw.back());
+            for (const auto& q : p) w.begin_array().value(q.x).value(q.y).value(q.z).end_array();
+            w.end_array().end_object();
+        }
+        w.end_array();
+        w.key("texture").begin_object().field("mode", "atlas").field("density", 256).field("max_size", 1024).end_object();
+        w.key("collision").begin_object().field("mode", "none").end_object();
+        w.field("pivot", "origin");
+        w.end_object();
+        FILE* f = std::fopen(a[2].c_str(), "w");
+        if (!f) { std::fprintf(stderr, "cannot write %s\n", a[2].c_str()); return 2; }
+        std::fputs(w.str().c_str(), f);
+        std::fclose(f);
+        std::printf("{\"recipe\":%s,\"parts\":%d}\n", json::quote(a[2]).c_str(), parts);
+        return 0;
+    }
     if (cmd == "state") {
         double fill = 1;
         if (a.size() > 3 && a[2] == "--fill") fill = std::atof(a[3].c_str());

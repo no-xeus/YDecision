@@ -247,6 +247,7 @@ Writer& Writer::value(double v) {
     if (!std::isfinite(v)) { out_ += "null"; return *this; }
     char b[32];
     std::snprintf(b, sizeof b, "%.17g", v);
+    if (v == std::floor(v) && std::abs(v) < 1e15) { out_ += std::to_string(int64_t(v)); return *this; }
     // Shortest form that reads back the same.
     for (int p = 1; p <= 17; ++p) {
         char c[32];

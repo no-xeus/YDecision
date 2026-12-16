@@ -1,7 +1,12 @@
 {
- "format": "ydship/1", "id": "test_two_deck", "name": "Two-deck layout (SDK S3 fixture)", "preset": "test",
+ "format": "ydship/1",
+ "id": "test_two_deck",
+ "name": "Two-deck layout (SDK S3 fixture)",
+ "preset": "test",
  "provenance": "Spacecraft SDK S3 layout fixture: rooms, openings and equipment only; no hull or systems. Not a design.",
- "role": "layout_test", "environment": "both", "dimensions": {"length": 18, "width": 8, "height": 5.2},
+ "role": "layout_test",
+ "environment": "both",
+ "dimensions": {"length": 18, "width": 8, "height": 5.2},
  "catalogs": ["../catalog/test_parts.json"],
  "decks": [{"id": "lower", "floor_y": 0, "height": 2.4}, {"id": "upper", "floor_y": 2.6, "height": 2.4}],
  "compartments": [
@@ -11,21 +16,41 @@
   {"id": "shaft", "kind": "maintenance", "deck": "lower", "crawl": true, "volumes": [{"min": [-2, 0, -6], "max": [-1, 1.0, -2]}]},
   {"id": "corridor_upper", "kind": "corridor", "deck": "upper", "volumes": [{"min": [-1, 2.6, -6], "max": [1, 5.0, 0]}]},
   {"id": "quarters", "kind": "quarters", "deck": "upper", "volumes": [{"min": [1, 2.6, -6], "max": [4, 5.0, -1]}]},
-  {"id": "bridge", "kind": "bridge", "deck": "upper", "volumes": [{"min": [-1.5, 2.6, -10], "max": [1.5, 5.0, -6]}]}],
+  {"id": "bridge", "kind": "bridge", "deck": "upper", "volumes": [{"min": [-1.5, 2.6, -10], "max": [1.5, 5.0, -6]}]}
+ ],
  "openings": [
   {"id": "ramp", "kind": "ramp", "between": ["hold", "exterior"], "at": [0, 1.2, 8], "size": {"width": 3.0, "height": 2.3}},
   {"id": "hold_door", "kind": "door", "between": ["hold", "corridor_lower"], "at": [0, 1.05, 0], "size": {"width": 1.0, "height": 2.1}},
   {"id": "engine_door", "kind": "door", "between": ["corridor_lower", "engine_room"], "at": [1, 1.05, -4], "size": {"width": 0.9, "height": 2.05}},
-  {"id": "engine_hatch", "kind": "hatch", "passage": "equipment", "between": ["engine_room", "exterior"], "at": [4, 1.2, -4], "size": {"width": 1.7, "height": 1.8}},
+  {
+   "id": "engine_hatch",
+   "kind": "hatch",
+   "passage": "equipment",
+   "between": ["engine_room", "exterior"],
+   "at": [4, 1.2, -4],
+   "size": {"width": 1.7, "height": 1.8}
+  },
   {"id": "shaft_hatch", "kind": "shaft_hatch", "between": ["corridor_lower", "shaft"], "at": [-1, 0.5, -4], "size": {"width": 0.8, "height": 0.9}},
   {"id": "stair", "kind": "stair", "between": ["corridor_lower", "corridor_upper"], "at": [0, 2.5, -5], "size": {"width": 1.0, "height": 2.1}},
   {"id": "lift", "kind": "lift", "between": ["corridor_lower", "corridor_upper"], "at": [0.4, 2.5, -1], "size": {"width": 1.2, "height": 2.1}},
   {"id": "quarters_door", "kind": "door", "between": ["corridor_upper", "quarters"], "at": [1, 3.65, -3], "size": {"width": 0.9, "height": 2.05}},
   {"id": "bridge_door", "kind": "door", "between": ["corridor_upper", "bridge"], "at": [0, 3.65, -6], "size": {"width": 1.0, "height": 2.05}},
-  {"id": "bridge_vent", "kind": "vent", "between": ["bridge", "corridor_upper"], "at": [1, 4.8, -6], "size": {"width": 0.3, "height": 0.2}}],
+  {"id": "bridge_vent", "kind": "vent", "between": ["bridge", "corridor_upper"], "at": [1, 4.8, -6], "size": {"width": 0.3, "height": 0.2}}
+ ],
  "components": [
   {"id": "rack", "type": "test_bunk", "at": [-2.4, 0, 4], "compartment": "hold"},
-  {"id": "reactor", "type": "test_reactor_s", "at": [2.7, 0, -4.4], "compartment": "engine_room"},
+  {"id": "reactor", "type": "layout_reactor_mockup", "at": [2.7, 0, -4.4], "compartment": "engine_room"},
   {"id": "helm", "type": "test_helm", "at": [0, 2.6, -9], "compartment": "bridge"},
-  {"id": "bunk", "type": "test_bunk", "at": [3.4, 2.6, -4], "compartment": "quarters"}]
+  {"id": "bunk", "type": "test_bunk", "at": [3.4, 2.6, -4], "compartment": "quarters"}
+ ],
+ "types": [
+  {
+   "id": "layout_reactor_mockup",
+   "family": "structure",
+   "name": "reactor-sized block for layout tests",
+   "mass_kg": 1800,
+   "size": [1.4, 1.6, 1.8],
+   "service": {"access": "panel", "clearance": {"min": [-1.2, 0, -1.4], "max": [1.2, 2.1, 1.4]}, "removal": [0, 1, 0], "replace_s": 14400}
+  }
+ ]
 }

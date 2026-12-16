@@ -187,3 +187,47 @@ legacy fixture's generator is `tools/craft_legacy_fixture.py`).
 Evidence (CPU): craft_test 101 checks, including 14 S3 cases each giving its code; route bridge → exterior for the suited
 body 16.7 m via door, stair, door, ramp. CTest 25/25. Not covered: stairs and ladders as geometry, sloped or stepped
 floors, Jolt capsule traversal and both cameras in the running game (S6/S7, S9).
+
+## S4 — functional equipment and routing
+
+`src/craft/network.*`, checked on every load after the layout. Component types are the reusable families of S1 with
+three additions: `mount` (the mount kind a type needs: floor, wall, rack, thruster_hardpoint…; free-form),
+`needs` (networks whose in ports must be connected; default power when `power_w` > 0, propellant for thrusters,
+reactor fuel for fuelled reactors; `[]` for descriptive parts such as the legacy craft) and `critical`. Ports carry an
+`at` on the type, so `port_position` follows the component. Ships gain typed `mounts` in the structure (id, kind, at,
+rot, compartment); a component on a mount takes its place, turn and room unless it overrides them. `profile.access`
+(`exposed` military, `panel` civilian, `mixed`) states the service style.
+
+Graph model: a network is the components joined by its connections; a component passes its network on unless it is
+failed or removed. `Cut` names isolated links (shut valve, open breaker, burst pipe) and out-of-service parts; a failed
+isolator component isolates its link. Sources: reactors and batteries (power), tanks whose `contents` tag names the
+network (propellant, reactor fuel, water), hydraulic pumps. Queries: `reach(net)`, `starved(cut)`.
+
+| Code | Check |
+|---|---|
+| PLACEMENT, MOUNT_KIND, MOUNT_TAKEN | A component has `at` or a mount; the mount is the kind its type needs; one part per mount |
+| NET_UNCONNECTED | Every needed network reaches an in port of the component |
+| NET_SOURCE | Every consumer reaches a source of each needed network |
+| NET_LOOP | A coolant-ported part's loop has a radiator (or heat exchanger) and a pump |
+| ROUTE_ENDS | A route starts and ends within 0.35 m of its ports |
+| ROUTE_PATH | Visible routes stay in rooms (not buried in the hull outside any room); concealed ones avoid open room space |
+| ROUTE_COLLISION | No route passes through equipment other than its ends |
+| ACCESS_STYLE | Warning: an exposed-service design with a critical part sealed `internal` |
+
+CLI: `yd-craft inspect SHIP isolate ID...` (connections or components out of service → starved consumers per
+network); `yd-craft routes SHIP OUT.json` writes the routed connections as a yd-asset recipe of tubes with bends of four
+radii (radius and finish per network are picture presets, not engineering sizes; exit 1 `NO_ROUTES` if nothing is
+routed). `tools/craft_format.py` keeps definitions and catalogs in a compact layout (one item per line, number
+spelling kept, digest unchanged); the legacy generator writes through it.
+
+Fixture: the tug now has 20 connections (power 11, coolant 4, propellant 3, reactor fuel 1, data 1), five routed
+and six concealed, a feed valve as isolator, port positions on the catalog types; test_two_deck's reactor is a
+layout mockup (`structure` family) since it has no systems.
+
+Evidence (CPU): craft_test 124 checks, 24 for S4: shared power network; nothing starved in service; a failed bus starves
+everything behind it; a shut feed valve isolates the engine; one tank isolated still feeds, both starve; reactor cut
+leaves the battery feeding; 11 malformed cases each give their code; replacing the reactor by another type keeps every
+component ID and handle, applies the old state slot with a new serial and changes the mass by exactly the part's
+difference. CTest 28/28 (new: craft_routes, craft_routes_asset — the tug's routes build as a `.yda` with 4 LODs —
+and craft_format). Not covered: capacities (flow, current) are declared but not enforced until the S5 simulation; route
+geometry is not yet placed in the game.

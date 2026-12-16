@@ -47,6 +47,10 @@ struct ComponentType {
     std::vector<std::string> covers;             // gravity generator compartments (by id)
     double power_w = 0, idle_w = 0, heat_w = -1, max_temp_k = 0;
     std::vector<Port> ports;
+    std::string mount;                           // kind it needs, "" any
+    std::vector<std::string> needs;              // networks that must be connected, when needs_set
+    bool needs_set = false;
+    bool critical = false;
     struct Service {
         std::string access = "internal";
         std::optional<Box> clearance;
@@ -61,12 +65,13 @@ struct Component {
     int type = -1;
     dvec3 at{0};
     dquat rot{1, 0, 0, 0};
-    int compartment = -1, joint = -1;
+    int compartment = -1, joint = -1, mount = -1;
     std::map<std::string, double> params;
     double cap(const ComponentType& t, const std::string& k, double fallback = 0) const;   // params override caps
 };
 
 struct Sector { std::string id, name; Box box; };
+struct Mount { std::string id, kind; dvec3 at{0}; dquat rot{1, 0, 0, 0}; int compartment = -1; };
 struct Deck { std::string id; int sector = -1; double floor_y = 0, height = 0; };
 struct Compartment {
     std::string id, kind, access = "crew";
@@ -130,7 +135,7 @@ struct BodySize { std::string id; double height = 1.8, radius = 0.3; };
 
 struct Definition {
     std::string id, name, preset = "draft", provenance, role, environment, size_class, file;
-    std::string faction, manufacturer;
+    std::string faction, manufacturer, access_style;
     std::map<std::string, std::string> style;    // free-form, flattened
     double length = 0, width = 0, height = 0;
     int crew_min = 0, crew_max = 0, passengers = 0;
@@ -144,6 +149,7 @@ struct Definition {
     std::vector<Compartment> compartments;
     std::vector<Opening> openings;
     std::vector<Joint> joints;
+    std::vector<Mount> mounts;
     std::vector<Component> components;
     std::vector<Connection> connections;
     std::vector<DamageRegion> regions;

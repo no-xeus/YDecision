@@ -28,7 +28,7 @@ print(Ms, cs, dims, file=sys.stderr)
 types = []
 def thr(id, f, ve, m, size, push):
     types.append(dict(id=id, family='thruster', name=f'legacy {id.split("_")[1]} thruster', mass_kg=m, size=size, capabilities=dict(thrust_n=f, exhaust_velocity_m_s=ve),
-        power_w=2000, ports=[dict(id='propellant', network='propellant', dir='in'), dict(id='power', network='power', dir='in'), dict(id='data', network='data', dir='in')],
+        power_w=2000, needs=[], ports=[dict(id='propellant', network='propellant', dir='in'), dict(id='power', network='power', dir='in'), dict(id='data', network='data', dir='in')],
         service=dict(access='panel', replace_s=3600)))
 for k, f in (('main', 260e3), ('brake', 110e3), ('lift', 100e3), ('down', 40e3), ('side', 45e3)):
     thr(f'legacy_{k}_thruster', f, 3000, T[k][0], T[k][1], None)
@@ -50,4 +50,6 @@ ship = {"format": "ydship/1", "id": "legacy_utility", "name": "Embedded utility 
    {"id": "ramp", "kind": "ramp", "between": ["hold", "exterior"], "at": [0, 1.2, 5.0], "size": {"width": 3.2, "height": 2.4}, "seals": True, "joint": "ramp_hinge"}],
  "joints": [{"id": "ramp_hinge", "kind": "hinge", "at": [0, 0, 5.0], "axis": [1, 0, 0], "limits": [-37.24, 90], "rest": 90}],
  "components": [dict(id=c['id'], type=c['type'], at=c['at'], **({'compartment': 'cockpit'} if c['id']=='helm_seat' else {})) for c in comps]}
-json.dump(ship, open(sys.argv[1], 'w'), indent=1)
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import craft_format  # the compact layout of every SDK fixture
+open(sys.argv[1], 'w').write(craft_format.render(craft_format.parse(json.dumps(ship)), 0, 150) + '\n')
