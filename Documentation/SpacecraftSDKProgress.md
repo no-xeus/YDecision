@@ -14,7 +14,7 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S2 layered hulls | done | a172c66 | test_hull 12 OK; craft hull fit; CTest 24/24; hull asset PASS 22/22 |
 | S3 spatial architecture | done | 07bfef8 | 14 S3 cases; CTest 25/25 |
 | S4 equipment and routing | done | 977a637 | 24 S4 cases; tug routes build as .yda; CTest 28/28 |
-| S5 ship systems | done | see git log | systems_test 49 checks; ledgers balance; save/reload byte-identical; CTest 30/30 |
+| S5 ship systems | done | 08fc65d | systems_test 49 checks; ledgers balance; save/reload byte-identical; CTest 30/30 |
 
 Next task: S6 — flight and continuous travel. Extend `ship::`/`Sim` flight (src/ship.*, src/sim.*, src/travel.*) rather
 than replace it: forces from `Systems::snapshot().thrust/torque` (thrusters push along local −z; orient the legacy
