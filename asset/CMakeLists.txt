@@ -1,9 +1,12 @@
-# Asset authoring (Documentation/AssetAuthoring.md). The reader library stands alone: nothing in yd or sim links it yet.
+# Asset authoring (Documentation/AssetAuthoring.md). The reader and streaming helpers need no graphics API; yd and sim link them.
 add_library(yda STATIC runtime/yda.cpp runtime/yda_stream.cpp)
 target_include_directories(yda PUBLIC runtime)
-target_compile_options(yda PRIVATE -Wall -Wextra)
+target_compile_options(yda PRIVATE -Wall -Wextra -O2)
 find_package(Threads REQUIRED)
 target_link_libraries(yda PUBLIC Threads::Threads)
+if(NOT YD_ASSET_TOOLS)
+  return()
+endif()
 
 add_executable(asset_test tests/asset_test.cpp)
 target_link_libraries(asset_test PRIVATE yda)

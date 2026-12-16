@@ -7,6 +7,7 @@
 // The inside of the ship is a second, separate world in which the ship stands still and gravity points to its floor. What
 // passes the ramp changes from one world to the other with its place and speed. So one walks in a rolling ship as in a
 // house, and crates on its floor lie as still as on the ground.
+#include "proxy.h"
 #include "ship.h"
 #include "world.h"
 #include <cstdint>
@@ -15,7 +16,8 @@
 #include <vector>
 
 struct Thing {
-    enum Kind : uint32_t { Box, Ball, Shade, Plain, Lamp, Crop, Flame = 6 } kind;   // only the first two fall about
+    // Only the first two fall about. Proxy: an asset's shadow box (src/assets.h), not drawn itself.
+    enum Kind : uint32_t { Box, Ball, Shade, Plain, Lamp, Crop, Flame = 6, Proxy = 7 } kind;
     uint32_t id;
     glm::dvec3 pos;        // world
     glm::dquat rot;
@@ -24,6 +26,7 @@ struct Thing {
     float mass;
     bool asleep = false, aboard = false;
     bool in_hand = false;  // of the person whose eyes one sees with: drawn before all else, so it goes into no wall
+    uint32_t asset = 0;    // with a proxy: the asset drawn for it (src/assets.h), pos its pivot; 0 none
 };
 
 struct ThingSpec {
@@ -33,6 +36,15 @@ struct ThingSpec {
     glm::vec3 half{0.5f};
     glm::vec3 color{0.6f};
     float density = 300;   // kg/m3
+    // An asset's own collision instead of a box or ball: pos is its pivot, mass is density times the proxy's volume.
+    std::shared_ptr<const Proxy> proxy;
+    uint32_t asset = 0;    // handed back in Thing::asset
+};
+
+struct Fixed {             // an asset that stays where it is put: walls, rocks, kit pieces
+    std::shared_ptr<const Proxy> proxy;
+    glm::dvec3 pos{0};     // its pivot, world
+    glm::dquat rot{1, 0, 0, 0};
 };
 
 struct Walk {                  // what the person wants
@@ -104,6 +116,8 @@ public:
     void clear();
     // Static site structures and nearby resident capsules, all in world coordinates.
     void surroundings(const std::vector<Thing>& structures, const std::vector<Person>& residents);
+    // Assets that stay put, with their own collision. Bodies are made again only when the list changes.
+    void fixed(const std::vector<Fixed>& assets);
     std::vector<Thing> things() const;   // where they are between the last two steps
     Thing thing(uint32_t id) const;      // exactly, after the last step
 

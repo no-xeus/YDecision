@@ -126,6 +126,7 @@ Facts facts(const Asset& a) {
     for (const Chunk& c : a.chunks())
         if (c.type == MESH || c.type == TEXM) f.group_bytes[c.group] += c.size;
     for (uint32_t s = 0; s < 3; ++s) f.mips[s] = uint32_t(std::max(a.mips(s), 0));
+    if (const Chunk* c = a.find(TEXM, ALBEDO, 0)) f.width = c->p1;
     return f;
 }
 

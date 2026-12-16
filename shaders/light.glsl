@@ -21,7 +21,7 @@ vec2 past_things(vec3 at, vec3 n, vec3 sun, float pixel, int self) {
         vec3 c = t.pos - at;
         float along = dot(c, sun), d2 = dot(c, c), r2 = t.reach * t.reach;
         // A thin beam covers much less sky than its bounding sphere.
-        bool box = t.kind == 0 || t.kind == 3 || t.kind == 4;
+        bool box = t.kind == 0 || t.kind == 3 || t.kind == 4 || t.kind == 7;
         if (d2 < r2 * 16) {
             float area = box ? dot(t.half_size, t.half_size.yzx) : r2;
             float facing = clamp(dot(n, c) * inversesqrt(max(d2, 1e-6)) * .5 + .5, 0, 1);

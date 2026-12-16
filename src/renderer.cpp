@@ -20,6 +20,12 @@ static const uint32_t THING_VERT[] =
 static const uint32_t THING_FRAG[] =
 #include "thing.frag.inc"
     ;
+static const uint32_t ASSET_VERT[] =
+#include "asset.vert.inc"
+    ;
+static const uint32_t ASSET_FRAG[] =
+#include "asset.frag.inc"
+    ;
 static const uint32_t FULL_VERT[] =
 #include "fullscreen.vert.inc"
     ;
@@ -106,7 +112,8 @@ static_assert(offsetof(Push, exposure) == 144 && offsetof(Push, ground) == 160 &
 constexpr size_t THING_CAPACITY = Sim::MOST + 2048;  // site geometry, player, effects and held objects
 constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
 
-Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), stones_(gpu, world), hull_(gpu), suit_(gpu), portrait_(gpu) {
+Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), stones_(gpu, world), hull_(gpu), suit_(gpu), portrait_(gpu),
+      assets_(gpu, sky_.set_layouts(), Sky::PUSH, Sky::STAGES) {
     sky_.show_ship(hull_.map.view);
     sky_.show_suit(suit_.map.view);
     sky_.show_portrait(0, portrait_.head_map.view);
@@ -152,6 +159,9 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     head_ = {lit(face_vert_, face_frag_), lit(eye_vert_, eye_frag_), lit(hair_vert_, hair_frag_), dark(face_vert_, 1), dark(eye_vert_, 1),
              dark(face_vert_, 2), dark(hair_vert_, 2), dark(suit_vert_, 2), lit(face_vert_, face_frag_, true)};
     stone_pipe_ = pipeline(stone_vert_, stone_frag_, HDR, true, VK_COMPARE_OP_GREATER, true);
+    asset_vert_ = gpu.shader(ASSET_VERT), asset_frag_ = gpu.shader(ASSET_FRAG);
+    asset_closed_ = pipeline(asset_vert_, asset_frag_, HDR, true, VK_COMPARE_OP_GREATER, true, Over::None, 0, false, false, assets_.layout);
+    asset_open_ = pipeline(asset_vert_, asset_frag_, HDR, true, VK_COMPARE_OP_GREATER, true, Over::None, 1, true, false, assets_.layout);   // kit sheets
     clear_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, Over::Dim);
     sky_pipe_ = pipeline(full_vert_, sky_frag_, HDR, true, VK_COMPARE_OP_GREATER_OR_EQUAL, false);
     clouds_pipe_ = pipeline(full_vert_, clouds_frag_, HDR, true, VK_COMPARE_OP_ALWAYS, false, Over::Keep);
@@ -159,8 +169,8 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
 
 Renderer::~Renderer() {
     vkDeviceWaitIdle(gpu_.device);
-    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire}) vkDestroyPipeline(gpu_.device, p, nullptr);
-    for (VkShaderModule m : {terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_, full_vert_, stone_vert_, stone_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
+    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire, asset_closed_, asset_open_}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkShaderModule m : {terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_, full_vert_, stone_vert_, stone_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_, asset_vert_, asset_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
     for (Image* i : {&color_, &resolved_, &depth_, &seen_depth_}) gpu_.drop(*i);
     for (Buffer& b : staging_) gpu_.drop(b);
     for (Buffer& b : patches_) gpu_.drop(b);
@@ -169,7 +179,7 @@ Renderer::~Renderer() {
     gpu_.drop(index_);
 }
 
-VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, Over over, int part, bool thin, bool wire) {
+VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, Over over, int part, bool thin, bool wire, VkPipelineLayout layout) {
     // Without a fragment shader only depth is drawn, for shadows.
     const VkSpecializationMapEntry se{0, 0, 4};
     const VkSpecializationInfo si{1, &se, 4, &part};
@@ -216,7 +226,7 @@ VkPipeline Renderer::pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat
     ci.pDepthStencilState = &ds;
     ci.pColorBlendState = &cb;
     ci.pDynamicState = &dy;
-    ci.layout = sky_.layout;
+    ci.layout = layout ? layout : sky_.layout;
     VkPipeline p;
     VK(vkCreateGraphicsPipelines(gpu_.device, VK_NULL_HANDLE, 1, &ci, nullptr, &p));
     return p;
@@ -365,6 +375,14 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     push.exposure = exposure;
     const Shown shown = put_things(scene, things_[f].mapped);
     push.shades = shown.shades;
+    {
+        // Each asset's own shadow box, so that it does not shade itself.
+        std::unordered_map<uint32_t, int> own;
+        const auto* td = static_cast<const ThingData*>(things_[f].mapped);
+        for (uint32_t i = 0; i < shown.shades; ++i)
+            if (shown.kinds[i] == Thing::Proxy) own[uint32_t(td[i].seed)] = int(i);
+        assets_.update(cmd, scene.props, cam, gpu_.size, own);
+    }
     const ShipState& ship = scene.ship;
     const bool ship_near = ship.mass > 0 && glm::length(ship.pos - cam.pos) < 60e3;
     push.ship = hull_.update(ship, cam);
@@ -432,10 +450,13 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, suit_pipe_);
     suit_.draw(cmd);
     portrait_.draw(cmd, head_);
+    gpu_.mark(cmd, 3, false);
+    assets_.draw(cmd, asset_closed_, asset_open_);
+    gpu_.mark(cmd, 3, true);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, thing_pipe_);
     auto draw_thing = [&](uint32_t i) {
         const uint32_t k = shown.kinds[i];
-        if (k != Thing::Shade) vkCmdDraw(cmd, k == Thing::Ball || k == Thing::Flame ? 48 * 24 * 6 : 6 * 6, 1, 0, i);
+        if (k != Thing::Shade && k != Thing::Proxy) vkCmdDraw(cmd, k == Thing::Ball || k == Thing::Flame ? 48 * 24 * 6 : 6 * 6, 1, 0, i);
     };
     if (!isolated) {
         uint32_t first_crop = shown.clear_first;

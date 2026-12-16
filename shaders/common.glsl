@@ -21,7 +21,7 @@ struct Patch {
 };
 struct Thing {
     vec3 pos;            // from the camera
-    uint kind;           // 0 crate, 1 ball, 2 the person: a capsule, only for the sky it hides, 3 plain, 4 lamp, 6 flame
+    uint kind;           // 0 crate, 1 ball, 2 the person: a capsule, only for the sky it hides, 3 plain, 4 lamp, 6 flame, 7 an asset's shadow box
     vec4 rot;
     vec3 half_size;
     float reach;         // radius of a sphere around it

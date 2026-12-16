@@ -37,6 +37,7 @@ public:
     std::array<glm::vec4, 8> pushers{};  // from the camera; w radius
     VkDeviceAddress flora = 0;           // plants of this frame, see flora.h; 0: none
     VkPipelineLayout layout;
+    std::array<VkDescriptorSetLayout, 2> set_layouts() const { return {seen_layout_, made_layout_}; }   // sets 0 and 1 of `layout`
     static constexpr VkShaderStageFlags STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
     static constexpr uint32_t PUSH = 240;
 

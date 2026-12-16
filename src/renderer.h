@@ -1,5 +1,6 @@
 #pragma once
 // Draws the world as a camera sees it: ground, then sky, then the curve from light to screen colours.
+#include "assets.h"
 #include "camera.h"
 #include "gpu.h"
 #include "hull.h"
@@ -20,6 +21,7 @@ struct Scene {
     std::vector<const Pose*> residents;
     const Site* site = nullptr;
     Studio studio{};
+    std::vector<Prop> props;          // assets placed in the world; their shadow boxes come among the things, as Proxy
 };
 
 class Renderer {
@@ -38,6 +40,7 @@ public:
 
     const Suit& character() const { return suit_; }
     const Portrait& portrait() const { return portrait_; }
+    Assets& assets() { return assets_; }
     CameraGrade grade;
     float exposure = 1;                  // on top of what the eye does by itself
     uint32_t overlay = 0;                // F2: 0 none, 1 biomes, 2 moisture and trees, 3 detail against pixel size
@@ -56,7 +59,7 @@ private:
     void finish(VkCommandBuffer cmd);
     void resize();
     enum class Over { None, Dim, Pane, Keep };   // how a picture is laid over what is there
-    VkPipeline pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, Over over = Over::None, int part = 0, bool thin = false, bool wire = false);
+    VkPipeline pipeline(VkShaderModule vert, VkShaderModule frag, VkFormat color, bool scene, VkCompareOp depth, bool write, Over over = Over::None, int part = 0, bool thin = false, bool wire = false, VkPipelineLayout layout = VK_NULL_HANDLE);
 
     static constexpr size_t UPLOADS = 64;         // patches handed over in one frame
     static constexpr VkFormat HDR = VK_FORMAT_R16G16B16A16_SFLOAT, DEPTH = VK_FORMAT_D32_SFLOAT;
@@ -71,6 +74,9 @@ private:
     Suit suit_;
     Portrait portrait_;
     Portrait::Pipes head_{};
+    Assets assets_;
+    VkShaderModule asset_vert_, asset_frag_;
+    VkPipeline asset_closed_, asset_open_;
     VkShaderModule face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_;
     Buffer vertices_, index_;
     Buffer staging_[Gpu::FRAMES], patches_[Gpu::FRAMES], things_[Gpu::FRAMES];

@@ -1,4 +1,5 @@
 #include "sim.h"
+#include "proxy_jolt.h"
 #include "terrain.h"
 #include <Jolt/Jolt.h>
 
@@ -60,7 +61,7 @@ struct PairFilter final : J::ObjectLayerPairFilter {
     }
 };
 
-static void start_jolt() {
+void start_jolt() {   // also for asset proxies, src/proxy.cpp
     static const bool once = [] {
         J::RegisterDefaultAllocator();
         J::Factory::sInstance = new J::Factory();
@@ -108,6 +109,8 @@ struct Sim::Impl {
         bool aboard = false;
         bool away = false;       // has no body now
         dvec3 vel{0}, spin{0};   // kept while away
+        std::shared_ptr<const Proxy> proxy;   // an asset's collision instead of a box or ball
+        uint32_t asset = 0;
     };
     struct Tile {
         std::future<Ground> coming;
@@ -128,7 +131,8 @@ struct Sim::Impl {
         J::BodyID body;
         dvec3 centre;
     };
-    std::vector<Fixture> buildings, pedestrians;
+    std::vector<Fixture> buildings, pedestrians, props;
+    std::vector<Fixed> props_given;
     dvec3 origin, drift{0};              // places and speeds in `physics` count from these
     uint64_t now = 0;            // steps since the start
     double left = 0;             // time not yet stepped
@@ -294,7 +298,7 @@ struct Sim::Impl {
             i.old_pos += by;
         }
         origin = fresh;
-        for (const auto* group : {&buildings, &pedestrians})
+        for (const auto* group : {&buildings, &pedestrians, &props})
             for (const Fixture& f : *group)
                 bi.SetPosition(f.body, place(f.centre - origin), J::EActivation::DontActivate);
         for (auto& [id, t] : tiles)
@@ -552,7 +556,9 @@ struct Sim::Impl {
 
     J::BodyID make_body(const Item& i, const dvec3& pos, const dquat& rot, const dvec3& vel, const dvec3& spin) {
         J::ShapeRefC shape;
-        if (i.kind == Thing::Ball)
+        if (i.proxy)
+            shape = i.proxy->jolt->shape;
+        else if (i.kind == Thing::Ball)
             shape = new J::SphereShape(i.half.x);
         else
             shape = new J::BoxShape({i.half.x, i.half.y, i.half.z}, std::min(0.03f, 0.2f * std::min({i.half.x, i.half.y, i.half.z})));
@@ -1165,14 +1171,17 @@ uint32_t Sim::add(const ThingSpec& s) {
         in.items.pop_front();
     }
     if (in.items.empty() && !in.body && !in.ship) in.follow(s.pos);
-    const float volume = s.kind == Thing::Ball ? 4.18879f * s.half.x * s.half.x * s.half.x : 8 * s.half.x * s.half.y * s.half.z;
+    if (s.proxy && !s.proxy->movable) throw std::runtime_error("a triangle mesh proxy cannot move: use Sim::fixed");
+    const float volume = s.proxy ? float(s.proxy->volume) : s.kind == Thing::Ball ? 4.18879f * s.half.x * s.half.x * s.half.x : 8 * s.half.x * s.half.y * s.half.z;
     Impl::Item i;
     i.id = in.next_id++;
-    i.kind = s.kind;
-    i.half = s.half;
+    i.kind = s.proxy ? Thing::Box : s.kind;
+    i.half = s.proxy ? (s.proxy->hi - s.proxy->lo) * 0.5f : s.half;
     i.color = s.color;
     i.mass = volume * s.density;
-    i.reach = s.kind == Thing::Ball ? s.half.x : glm::length(s.half);
+    i.reach = s.proxy ? float(s.proxy->reach()) : s.kind == Thing::Ball ? s.half.x : glm::length(s.half);
+    i.proxy = s.proxy;
+    i.asset = s.asset;
     dvec3 pos = s.pos - in.origin, vel = s.vel - in.drift;
     dquat rot = s.rot;
     if (in.in_room(pos, -0.05)) {
@@ -1228,6 +1237,28 @@ void Sim::surroundings(const std::vector<Thing>& structures, const std::vector<P
     }
 }
 
+void Sim::fixed(const std::vector<Fixed>& assets) {
+    auto& in = *in_;
+    auto same = [](const Fixed& a, const Fixed& b) { return a.proxy == b.proxy && a.pos == b.pos && a.rot == b.rot; };
+    if (assets.size() == in.props_given.size() && std::equal(assets.begin(), assets.end(), in.props_given.begin(), same)) return;
+    auto& bi = in.physics.GetBodyInterface();
+    for (auto& f : in.props) {
+        bi.RemoveBody(f.body);
+        bi.DestroyBody(f.body);
+    }
+    in.props.clear();
+    if (in.items.empty() && !in.body && !in.ship && !assets.empty()) in.follow(assets.front().pos);
+    for (const Fixed& a : assets) {
+        if (!a.proxy) continue;
+        J::BodyCreationSettings c(a.proxy->jolt->shape, place(a.pos - in.origin), jolt(a.rot), J::EMotionType::Static, GROUND);
+        c.mFriction = 0.7f;
+        const auto id = bi.CreateAndAddBody(c, J::EActivation::DontActivate);
+        if (id.IsInvalid()) throw std::runtime_error("assets exceed physics capacity");
+        in.props.push_back({id, a.pos});
+    }
+    in.props_given = assets;
+}
+
 void Sim::clear() {
     for (const auto& i : in_->items) in_->drop(i);
     in_->items.clear();
@@ -1246,7 +1277,7 @@ std::vector<Thing> Sim::things() const {
         dquat rot = glm::slerp(i.old_rot, i.rot, t);
         if (i.aboard) pos = h.pos + h.rot * pos, rot = h.rot * rot;
         else pos += base;
-        out.push_back({i.kind, i.id, pos, rot, i.half, i.color, i.mass, i.away || !in.space(i.aboard).GetBodyInterface().IsActive(i.body), i.aboard});
+        out.push_back({i.kind, i.id, pos, rot, i.half, i.color, i.mass, i.away || !in.space(i.aboard).GetBodyInterface().IsActive(i.body), i.aboard, false, i.asset});
     }
     return out;
 }
@@ -1256,7 +1287,7 @@ Thing Sim::thing(uint32_t id) const {
     for (const auto& i : in.items)
         if (i.id == id)
             return {i.kind, i.id, in.origin + (i.aboard ? in.out_of(i.pos) : i.pos), i.aboard ? in.ship->rot * i.rot : i.rot, i.half, i.color, i.mass,
-                    i.away || !in.space(i.aboard).GetBodyInterface().IsActive(i.body), i.aboard};
+                    i.away || !in.space(i.aboard).GetBodyInterface().IsActive(i.body), i.aboard, false, i.asset};
     throw std::runtime_error("no such thing");
 }
 

@@ -26,6 +26,7 @@ struct Facts {
     std::vector<double> error_m;       // per LOD, finest first
     std::vector<uint64_t> group_bytes; // payload bytes each group puts on the card: meshes and texture levels
     uint32_t lods = 0, groups = 0, mips[3] = {};
+    uint32_t width = 0;                // of the albedo's level 0
 };
 Facts facts(const Asset& a);
 
