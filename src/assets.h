@@ -50,6 +50,20 @@ public:
     // Inside the scene pass: closed and open (kit) pipelines, both made with `layout`.
     void draw(VkCommandBuffer cmd, VkPipeline closed, VkPipeline open) const;
 
+    // The assets' sun shadow map: a square 2 * reach wide round `middle` (world), seen along `sun` (towards the sun).
+    // Set before update(); every prop within it throws a shadow from its mesh, also those out of view. reach 0: none.
+    struct Shadow {
+        glm::dvec3 middle{0}, sun{0, 1, 0}, across{1, 0, 0}, along{0, 0, 1};
+        double reach = 0;
+    } shadow;
+    bool mesh_shadows = true;                        // false: boxes only (Thing kind 7), for comparison
+    static constexpr uint32_t SHADOW_MAP = 2048;
+    static constexpr VkFormat SHADOW_DEPTH = VK_FORMAT_D32_SFLOAT;
+    Image map;                                       // depth, as the ship's (shaders/ship.glsl past_map)
+    // Before the scene pass, after update(): clears the map and draws this frame's casters with `depth` (asset.vert, SHADE 1).
+    void shade(VkCommandBuffer cmd, VkPipeline depth);
+    bool shadow_on() const { return shadow_draws_ > 0; }
+
     VkPipelineLayout layout = VK_NULL_HANDLE;        // the scene's sets, then set 2: textures and this frame's data
     uint64_t budget = 512ull << 20;                  // device bytes for meshes and textures
     uint64_t upload_per_frame = 24ull << 20;         // bytes copied to the card in one frame at most
@@ -63,6 +77,8 @@ public:
     struct Stats {
         size_t assets = 0, props = 0, visible = 0, culled = 0, fading = 0;
         size_t draws = 0, calls = 0, triangles = 0;  // indirect draws, vkCmd draw calls, triangles drawn
+        size_t casters = 0, shadow_draws = 0, shadow_triangles = 0;   // into the shadow map; casters out of view included
+        size_t casters_unseen = 0;
         uint64_t resident = 0, wanted = 0;           // bytes on the card, and what the assets in view would take
         uint64_t uploaded = 0, read = 0;             // bytes this frame; bytes read from files ever
         size_t reading = 0, waiting = 0, evicted = 0, refused = 0;   // groups in flight, ready to copy, evicted ever, damaged ever
@@ -151,6 +167,6 @@ private:
     Buffer vertices_, indices_, ranges_;
     yda::Arena vertex_arena_, index_arena_, range_arena_;
     Buffer staging_[Gpu::FRAMES], instances_[Gpu::FRAMES], commands_[Gpu::FRAMES], frame_data_[Gpu::FRAMES];
-    uint32_t closed_draws_ = 0, open_draws_ = 0;
+    uint32_t closed_draws_ = 0, open_draws_ = 0, shadow_draws_ = 0, shadow_first_ = 0;
     int drawn_frame_ = 0;
 };

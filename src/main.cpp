@@ -30,6 +30,7 @@ struct Options {
     std::string asset_bench;            // folder for the asset benchmark's pictures and numbers
     std::string asset_stream;           // folder for the streaming and lifecycle benchmark (many distinct assets)
     std::string asset_assembly, assembly_out;   // an assembly manifest (.yds) and where its pictures go
+    std::string asset_diverse;          // folder for distinct assets against instances of one, shadows from meshes or boxes
     VkExtent2D size{1600, 900};
     bool studio = false;
     int rig = 0;
@@ -1044,6 +1045,97 @@ static void asset_assembly(const Options& o, const World& world) {
            a.visible, a.draws, a.triangles / 1e3, a.resident / 1048576.0, Gpu::complaints - complaints);
 }
 
+// Many distinct assets in view against as many instances of one; mesh shadows against boxes. All in one grid.
+static void asset_diverse(const Options& o, const World& world) {
+    std::filesystem::create_directories(o.asset_diverse);
+    FILE* out = fopen((o.asset_diverse + "/diverse.jsonl").c_str(), "w");
+    if (!out) throw std::runtime_error("cannot write in " + o.asset_diverse);
+    std::vector<std::string> files;
+    for (const char* sub : {"/family", "/family_boulder"})
+        for (auto& f : yda_files(o.assets + sub)) files.push_back(f);
+    if (files.size() < 384) throw std::runtime_error("asset diverse: needs 384 family assets in " + o.assets + "/family*; build them with yd-asset family");
+    // Spread the kinds: drums, walls and boulders mixed, not one family after the other.
+    std::vector<std::string> mixed;
+    for (size_t k = 0; k < files.size(); ++k) mixed.push_back(files[(k * 151) % files.size()]);
+    uint64_t disk = 0;
+    for (size_t k = 0; k < 384; ++k) disk += std::filesystem::file_size(mixed[k]);
+    const auto spots = places(world);
+    printf("diverse: up to 384 of %zu family assets, %.1f MiB on disk for 384\n", files.size(), disk / 1048576.0);
+    for (size_t count : {64, 256, 384})
+        for (int distinct = 0; distinct < 2; ++distinct)
+            for (int mesh = 1; mesh >= 0; --mesh) {
+                for (size_t k = 0; k < count; ++k) {   // read from the disk each time, as far as its cache lets
+                    const int fd = open(mixed[distinct ? k : 0].c_str(), O_RDONLY);
+                    if (fd >= 0) posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED), close(fd);
+                }
+                Gpu gpu(nullptr, o.size, false, o.validate);
+                Renderer r(gpu, world);
+                r.hurry();
+                Assets& as = r.assets();
+                as.mesh_shadows = mesh;
+                const int complaints = Gpu::complaints;
+                Camera c = spots[3].cam;
+                const Body& b = world.nearest(c.pos);
+                const dvec3 up = glm::normalize(c.pos - b.pos);
+                const dvec3 front = glm::normalize(c.forward() - up * glm::dot(c.forward(), up)), right = glm::cross(front, up);
+                auto ground = [&](double x, double z, double lift) {
+                    const dvec3 d = glm::normalize(c.pos + right * x + front * z - b.pos);
+                    return b.pos + d * (b.radius + b.height(d) + lift);
+                };
+                const glm::dquat face = glm::normalize(glm::quat_cast(glm::dmat3(right, up, -front)));
+                const size_t side = size_t(std::ceil(std::sqrt(double(count))));
+                std::vector<Prop> props;
+                std::unordered_map<std::string, uint32_t> ids;
+                for (size_t k = 0; k < count; ++k) {
+                    const std::string& f = mixed[distinct ? k : 0];
+                    if (!ids.count(f)) ids[f] = as.add(f);
+                    const double x = (double(k % side) - (side - 1) / 2.0) * 3.0, z = 8 + double(k / side) * 3.0;
+                    props.push_back({ids[f], uint32_t(k + 1), ground(x, z, -0.02), face * glm::angleAxis(double(k) * 0.9, dvec3(0, 1, 0)), 1});
+                }
+                Scene s{c};
+                const dvec3 mid = ground(0, 8 + (side - 1) * 1.5, 0);
+                s.cam.pos = ground(0, -double(side) * 0.6, double(side) * 1.1);
+                s.cam.look_along(glm::normalize(mid - s.cam.pos), up);
+                s.props = props;
+                for (const Prop& p : props) s.things.push_back(shadow_box(as, p));
+                const auto t0 = Clock::now();
+                double ready_ms = -1;
+                for (int i = 0; i < 4000 && ready_ms < 0; ++i) {
+                    r.draw(s, [](VkCommandBuffer) {});
+                    bool all = true;
+                    for (const Prop& p : props) all &= as.ready(p.asset);
+                    if (all) ready_ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+                }
+                for (int i = 0; i < 240; ++i) r.draw(s, [](VkCommandBuffer) {});   // let the finer groups arrive
+                std::vector<double> frame, cpu, card, pass;
+                auto prev = Clock::now();
+                for (int i = 0; i < 300; ++i) {
+                    const double c0 = thread_ms();
+                    r.draw(s, [](VkCommandBuffer) {});
+                    cpu.push_back(thread_ms() - c0);
+                    const auto now = Clock::now();
+                    frame.push_back(std::chrono::duration<double, std::milli>(now - prev).count()), prev = now;
+                    card.push_back(gpu.gpu_ms), pass.push_back(gpu.pass_ms[3]);
+                }
+                const std::string name = std::string(distinct ? "distinct_" : "same_") + std::to_string(count) + (mesh ? "_mesh" : "_boxes");
+                std::vector<uint8_t> rgba;
+                gpu.read_back(rgba);
+                save_png(o.asset_diverse + "/" + name + ".png", gpu.size, rgba);
+                const auto& a = as.stats;
+                const auto [used, offered] = gpu.budget();
+                fprintf(out, R"({"name":"%s","props":%zu,"assets":%zu,"mesh_shadows":%d,"ready_ms":%.1f,"drawn":%zu,"draws":%zu,"triangles":%zu,"casters":%zu,"casters_unseen":%zu,"shadow_draws":%zu,"shadow_triangles":%zu,"resident_mib":%.2f,"texture_sets":%zu,"device_mib":%.1f,"frame_ms_p50":%.3f,"frame_ms_p99":%.3f,"cpu_ms_p50":%.3f,"cpu_ms_p99":%.3f,"card_ms_p50":%.3f,"card_ms_p99":%.3f,"asset_pass_ms_p50":%.3f,"update_cpu_ms":%.3f,"validation_messages":%d,"png":"%s.png"})" "\n",
+                        name.c_str(), count, ids.size(), mesh, ready_ms, a.visible, a.draws, a.triangles, a.casters, a.casters_unseen, a.shadow_draws, a.shadow_triangles,
+                        a.resident / 1048576.0, a.texture_sets, used / 1048576.0, percentile(frame, 50), percentile(frame, 99), percentile(cpu, 50), percentile(cpu, 99),
+                        percentile(card, 50), percentile(card, 99), percentile(pass, 50), a.cpu_ms, Gpu::complaints - complaints, name.c_str());
+                fflush(out);
+                printf("  %-20s %3zu props of %3zu assets: drawable %6.0f ms; %3zu drawn, %4zu draws, %5.0f k tri; shadow %3zu casters (%zu unseen), %3zu draws, %5.0f k tri; %6.1f MiB on the card, %5.0f MiB device; frame %.2f/%.2f, CPU %.2f/%.2f, card %.2f/%.2f, asset pass %.2f ms; %d validation messages\n",
+                       name.c_str(), count, ids.size(), ready_ms, a.visible, a.draws, a.triangles / 1e3, a.casters, a.casters_unseen, a.shadow_draws, a.shadow_triangles / 1e3,
+                       a.resident / 1048576.0, used / 1048576.0, percentile(frame, 50), percentile(frame, 99), percentile(cpu, 50), percentile(cpu, 99), percentile(card, 50),
+                       percentile(card, 99), percentile(pass, 50), Gpu::complaints - complaints);
+            }
+    fclose(out);
+}
+
 static void asset_stream(const Options& o, const World& world) {
     std::filesystem::create_directories(o.asset_stream);
     FILE* out = fopen((o.asset_stream + "/stream.jsonl").c_str(), "w");
@@ -1152,9 +1244,9 @@ static void asset_stream(const Options& o, const World& world) {
             if (t - last_log >= 0.5) {
                 last_log = t;
                 const auto [used, offered] = gpu.budget();
-                record(R"({"run":"%s","t":%.2f,"along_m":%.1f,"resident_mib":%.2f,"retiring_mib":%.2f,"wanted_mib":%.2f,"sets":%zu,"texture_sets":%zu,"open":%zu,"dormant":%zu,"heads_mib":%.2f,"reading":%zu,"read_mib":%.1f,"shrinks":%zu,"evicted":%zu,"restores":%zu,"moves":%zu,"vfrag":%.3f,"ifrag":%.3f,"cpu_ms":%.3f,"gpu_ms":%.3f,"device_mib":%.1f})",
+                record(R"({"run":"%s","t":%.2f,"along_m":%.1f,"resident_mib":%.2f,"retiring_mib":%.2f,"wanted_mib":%.2f,"sets":%zu,"texture_sets":%zu,"open":%zu,"dormant":%zu,"heads_mib":%.2f,"reading":%zu,"read_mib":%.1f,"shrinks":%zu,"evicted":%zu,"restores":%zu,"moves":%zu,"vfrag":%.3f,"ifrag":%.3f,"cpu_ms":%.3f,"gpu_ms":%.3f,"device_mib":%.1f,"casters":%zu,"casters_unseen":%zu})",
                        run.name, t, along, a.resident / 1048576.0, a.retiring / 1048576.0, a.wanted / 1048576.0, a.sets, a.texture_sets, a.open, a.dormant, a.heads / 1048576.0,
-                       a.reading, a.read / 1048576.0, a.shrinks, a.evicted, a.restores, a.moves, a.vertex_fragmentation, a.index_fragmentation, cpu_ms.back(), gpu.gpu_ms, used / 1048576.0);
+                       a.reading, a.read / 1048576.0, a.shrinks, a.evicted, a.restores, a.moves, a.vertex_fragmentation, a.index_fragmentation, cpu_ms.back(), gpu.gpu_ms, used / 1048576.0, a.casters, a.casters_unseen);
             }
             if (shots < 2 && along > length * (shots + 1) / 3) {
                 std::vector<uint8_t> rgba;
@@ -1827,9 +1919,10 @@ int main(int argc, char** argv) {
         else if (a == "--assets" && next) o.assets = argv[++i];
         else if (a == "--asset-bench" && next) o.asset_bench = argv[++i];
         else if (a == "--asset-stream" && next) o.asset_stream = argv[++i];
+        else if (a == "--asset-diverse" && next) o.asset_diverse = argv[++i];
         else if (a == "--asset-assembly" && i + 2 < argc) o.asset_assembly = argv[++i], o.assembly_out = argv[++i];
         else {
-            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder | --asset-assembly manifest.yds folder] [--assets folder]\n");
+            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder | --asset-assembly manifest.yds folder | --asset-diverse folder] [--assets folder]\n");
             return 2;
         }
     }
@@ -1838,6 +1931,7 @@ int main(int argc, char** argv) {
         if (!o.asset_bench.empty()) asset_bench(o, world);
         else if (!o.asset_stream.empty()) asset_stream(o, world);
         else if (!o.asset_assembly.empty()) asset_assembly(o, world);
+        else if (!o.asset_diverse.empty()) asset_diverse(o, world);
         else if (!o.shots.empty()) shots(o, world);
         else if (!o.descent.empty()) descent(o, world);
         else play(o, world);

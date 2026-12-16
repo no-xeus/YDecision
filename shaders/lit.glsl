@@ -25,6 +25,7 @@ Around around(vec3 at, vec3 n, float pixel) {
     a.in_open = in_ship(at, n).w;
     a.lit = past.x;
     if (a.lit > 0 && pc.ship_at.w != 0) a.lit *= past_map(ship_tex, 2048, pc.ship.middle, pc.ship.across, pc.ship.along, pc.ship.sun, pc.ship.reach, at, n);
+    if (a.lit > 0) a.lit *= past_props(at, n);
     if (a.lit > 0) a.lit *= over_mountains(normalize(at - pc.frame.map_centre), dot(at, up) + pc.frame.map_high, pixel);
     return a;
 }

@@ -199,6 +199,11 @@ layout(buffer_reference, scalar) readonly buffer Frame {
     vec4 pushers[8];     // feet that bend the grass: from the camera, w radius; 0 where none
     FloraBlock flora;
     uint has_flora;      // 1 when plants are drawn
+    vec3 props_across;   // the assets' shadow map (src/assets.h): its axes and middle from the camera, half its width
+    float props_reach;
+    vec3 props_along;
+    uint props_on;       // 1 when it holds this frame's assets
+    vec3 props_sun, props_middle;
 };
 
 layout(push_constant, scalar) uniform Push {

@@ -8,6 +8,10 @@ them in DIR/bench.jsonl; compare(DIR, assets) renders each again here and measur
   psnr_4px   the same over 4 x 4 px blocks inside both silhouettes: the game antialiases edges and sub-pixel detail
              (4x MSAA) that the preview samples once per pixel, so shading is judged on this one
   mean_diff  average colour difference over those pixels, per channel (a sign of shifted brightness or tint)
+  ssim       structural similarity of luminance over 8 x 8 windows inside both: texture and shading structure, which PSNR
+             misses when only brightness differs, and the other way round
+  ssim_2px   the same on 2 x 2 means (4 x 4 windows), which the gate uses, as it uses psnr_4px
+  edges      F1 of edge pixels (outlines, seams, panel lines) agreeing within a pixel: a moved or missing detail
 
 and writes DIR/compare_<id>_diff.png: the preview, the game's picture, and their difference four times over.
 """
@@ -15,43 +19,61 @@ import json, os, struct, zlib
 import numpy as np
 from . import export, preview, texture
 
-IOU, PSNR = 0.97, 30.0   # what counts as the same picture
+IOU, PSNR, SSIM, EDGES = 0.97, 30.0, 0.90, 0.6   # what counts as the same picture
 
 
 def read_png(path):
-    """8-bit grey, RGB or RGBA PNG, as uint8 (h, w, c)."""
-    data = open(path, 'rb').read()
-    if data[:8] != b'\x89PNG\r\n\x1a\n': raise ValueError(path + ': not a PNG')
-    pos, idat, w = 8, b'', None
-    while pos < len(data):
-        n, kind = struct.unpack('>I4s', data[pos:pos + 8])
-        body = data[pos + 8:pos + 8 + n]
-        if kind == b'IHDR':
-            w, h, depth, colour, _, _, interlace = struct.unpack('>IIBBBBB', body)
-            if depth != 8 or interlace: raise ValueError(path + ': only 8-bit, not interlaced')
-            c = {0: 1, 2: 3, 4: 2, 6: 4}[colour]
-        elif kind == b'IDAT': idat += body
-        pos += 12 + n
-    raw = np.frombuffer(zlib.decompress(idat), np.uint8).reshape(h, 1 + w * c)
-    out = np.zeros((h, w * c), np.int32)
-    for y in range(h):
-        f, line = raw[y, 0], raw[y, 1:].astype(np.int32)
-        up = out[y - 1] if y else np.zeros(w * c, np.int32)
-        if f == 0: out[y] = line
-        elif f == 2: out[y] = (line + up) & 255
-        else:
-            row = np.zeros(w * c, np.int32)
-            for x in range(w * c):
-                left = row[x - c] if x >= c else 0
-                ul = up[x - c] if x >= c else 0
-                if f == 1: p = left
-                elif f == 3: p = (left + up[x]) >> 1
-                else:
-                    pa, pb, pc = abs(up[x] - ul), abs(left - ul), abs(left + up[x] - 2 * ul)
-                    p = left if pa <= pb and pa <= pc else up[x] if pb <= pc else ul
-                row[x] = (line[x] + p) & 255
-            out[y] = row
-    return out.astype(np.uint8).reshape(h, w, c)
+    """Any 8-bit PNG as uint8 (h, w, c), through yda.png (every row filter)."""
+    from . import png
+    return png.read(path)
+
+
+def luminance(img):
+    a = np.asarray(img, float)
+    return a[..., :3] @ [0.2126, 0.7152, 0.0722] if a.ndim == 3 else a
+
+
+def _box(x, k):
+    """Means over k x k windows, one per pixel whose window fits (valid), by summed areas."""
+    c = np.cumsum(np.cumsum(np.pad(x, ((1, 0), (1, 0))), 0), 1)
+    return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)
+
+
+def ssim(a, b, mask=None, k=8):
+    """Structural similarity of two pictures' luminance (8 bit scale), 8 x 8 windows, over windows wholly in `mask`."""
+    x, y = luminance(a), luminance(b)
+    C1, C2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
+    mx, my = _box(x, k), _box(y, k)
+    vx, vy, cxy = _box(x * x, k) - mx ** 2, _box(y * y, k) - my ** 2, _box(x * y, k) - mx * my
+    s = ((2 * mx * my + C1) * (2 * cxy + C2)) / ((mx ** 2 + my ** 2 + C1) * (vx + vy + C2))
+    if mask is not None:
+        inside = _box(mask.astype(float), k) > 0.999
+        return float(s[inside].mean()) if inside.any() else float('nan')
+    return float(s.mean())
+
+
+def edges(img, frac=0.25):
+    """Where the luminance gradient is over `frac` of the picture's largest: outlines, seams, panel lines."""
+    l = luminance(img)
+    gx = np.zeros_like(l); gy = np.zeros_like(l)
+    gx[:, 1:-1] = l[:, 2:] - l[:, :-2]; gy[1:-1] = l[2:] - l[:-2]
+    g = np.hypot(gx, gy)
+    return g > frac * max(float(g.max()), 1e-9)
+
+
+def edge_f1(a, b, mask=None, tol=1):
+    """How well the edges of two pictures agree: F1 of edge pixels found within `tol` px of one in the other."""
+    ea, eb = edges(a), edges(b)
+    if mask is not None: ea &= mask; eb &= mask
+    def grow(e):
+        out = e.copy()
+        for dy in range(-tol, tol + 1):
+            for dx in range(-tol, tol + 1): out |= np.roll(np.roll(e, dy, 0), dx, 1)
+        return out
+    if not ea.any() and not eb.any(): return 1.0
+    precision = (eb & grow(ea)).sum() / max(eb.sum(), 1)
+    recall = (ea & grow(eb)).sum() / max(ea.sum(), 1)
+    return float(2 * precision * recall / max(precision + recall, 1e-9))
 
 
 def compare_one(yda_path, png_path, eye, target, size, out=None):
@@ -78,8 +100,15 @@ def compare_one(yda_path, png_path, eye, target, size, out=None):
         diff[both] = np.clip(np.abs(d) * 4, 0, 255).astype(np.uint8)
         diff[mask ^ drawn] = (255, 0, 255)   # covered in one picture only
         texture.png(out, np.concatenate([cpu8, gpu8, diff], 1))
-    return dict(iou=float(iou), psnr=float(psnr), psnr_4px=float(psnr4), mean_diff=[float(x) for x in (d.mean(0) if both.any() else (0, 0, 0))],
-                pixels=int(both.sum()), ok=bool(iou >= IOU and psnr4 >= PSNR))
+    sim = ssim(cpu8, gpu8, both)
+    # As psnr_4px: the game's antialiasing of sub-pixel detail is not a difference, so the gate looks at 2 x 2 means.
+    h2 = size // 2 * 2
+    half = lambda x: x[:h2, :h2].astype(float).reshape(h2 // 2, 2, h2 // 2, 2, -1).mean((1, 3))
+    sim2 = ssim(half(cpu8), half(gpu8), half(both[..., None])[..., 0] == 1, k=4)
+    ef = edge_f1(cpu8, gpu8, both)
+    return dict(iou=float(iou), psnr=float(psnr), psnr_4px=float(psnr4), ssim=sim, ssim_2px=sim2, edges=ef,
+                mean_diff=[float(x) for x in (d.mean(0) if both.any() else (0, 0, 0))],
+                pixels=int(both.sum()), ok=bool(iou >= IOU and psnr4 >= PSNR and sim2 >= SSIM and ef >= EDGES))
 
 
 def compare(bench_dir, assets_dir):

@@ -79,3 +79,17 @@ import). This Blender package's Python FBX exporter does not run (`ExportFBX` ha
 writes ASCII FBX itself. Vulkan: `--validate --asset-assembly` gives 0 messages for spine and depot_pair. All four
 benchmarks rebuilt at 2048 px with tool 1.1 pass with no warnings. Not checked: real third-party files (only files made
 here), Collada and USD (not in this Blender), and assemblies with collision under play.
+
+## Asset shadows, inspection and diverse benchmarks (A6.3), 2026-12-16
+feature/asset-authoring: an asset sun shadow map (src/assets shade(), depth pipeline from asset.vert SHADE 1, renderer sets
+the map each frame), sampled through past_props in ship.glsl and lit.glsl; kind 7 boxes skip the sun test inside the map
+(light.glsl). Shared code touched: shaders/common.glsl Frame (fields at the end), sets.glsl binding 14, sky FrameData,
+renderer, light.glsl, ship.glsl, lit.glsl. These affect every lit pass, though only where asset props exist (props_on 0
+otherwise). yd-asset compare gains SSIM and edge F1; `yd-asset inspect`; `--asset-diverse`. CTest 14/14 (asset_py adds
+picture-check and measure tests). Vulkan: `--validate` gives 0 messages for --asset-bench, --asset-diverse (12 cases) and
+--asset-assembly. Art: the wall benchmark is at SSIM 0.900 (2 px) against the preview, just under the new 0.90 gate,
+from sub-pixel corrugation; the other three pass. Performance and quality are in AssetAuthoring.md. Scenes without assets: `--validate --shots`
+(121 pictures) gives 0 messages; the orbit shots are pixel-identical to HEAD 16a9189 and the 40 km shot is at SSIM 0.999.
+The wardrobe shots differ from HEAD by SSIM 0.989, less than two runs of the same build differ (0.92), so those
+shots are not deterministic. `yd-asset inspect` fails the same 17 dark pictures (space, night, inside) at HEAD as now.
+Not checked: night, low sun and the ship standing among assets, the person's own shadow on assets beside shadow-map props, and frames in a window.

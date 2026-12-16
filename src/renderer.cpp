@@ -162,6 +162,8 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     asset_vert_ = gpu.shader(ASSET_VERT), asset_frag_ = gpu.shader(ASSET_FRAG);
     asset_closed_ = pipeline(asset_vert_, asset_frag_, HDR, true, VK_COMPARE_OP_GREATER, true, Over::None, 0, false, false, assets_.layout);
     asset_open_ = pipeline(asset_vert_, asset_frag_, HDR, true, VK_COMPARE_OP_GREATER, true, Over::None, 1, true, false, assets_.layout);   // kit sheets
+    asset_shade_ = pipeline(asset_vert_, VK_NULL_HANDLE, VK_FORMAT_UNDEFINED, true, VK_COMPARE_OP_GREATER, true, Over::None, 1, false, false, assets_.layout);   // the assets' shadow map
+    sky_.show_props(assets_.map.view);
     clear_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, Over::Dim);
     sky_pipe_ = pipeline(full_vert_, sky_frag_, HDR, true, VK_COMPARE_OP_GREATER_OR_EQUAL, false);
     clouds_pipe_ = pipeline(full_vert_, clouds_frag_, HDR, true, VK_COMPARE_OP_ALWAYS, false, Over::Keep);
@@ -169,7 +171,7 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
 
 Renderer::~Renderer() {
     vkDeviceWaitIdle(gpu_.device);
-    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire, asset_closed_, asset_open_}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkPipeline p : {terrain_pipe_, thing_pipe_, clear_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire, asset_closed_, asset_open_, asset_shade_}) vkDestroyPipeline(gpu_.device, p, nullptr);
     for (VkShaderModule m : {terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_, full_vert_, stone_vert_, stone_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_, asset_vert_, asset_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
     for (Image* i : {&color_, &resolved_, &depth_, &seen_depth_}) gpu_.drop(*i);
     for (Buffer& b : staging_) gpu_.drop(b);
@@ -381,7 +383,24 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         const auto* td = static_cast<const ThingData*>(things_[f].mapped);
         for (uint32_t i = 0; i < shown.shades; ++i)
             if (shown.kinds[i] == Thing::Proxy) own[uint32_t(td[i].seed)] = int(i);
+        // The assets' shadow map: 64 m square, a little ahead of the camera, snapped to its texels so edges stay still.
+        const dvec3 sun_dir = -cam.pos / sun, x = glm::normalize(glm::cross(sun_dir, std::abs(sun_dir.y) < 0.9 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)));
+        const dvec3 y = glm::cross(sun_dir, x), up_here = glm::normalize(cam.pos - world_.nearest(cam.pos).pos);
+        dvec3 ahead = cam.forward() - up_here * glm::dot(cam.forward(), up_here);
+        ahead = glm::length(ahead) > 1e-3 ? glm::normalize(ahead) : dvec3(0);
+        Assets::Shadow& sh = assets_.shadow;
+        sh = {};
+        if (!scene.props.empty() && assets_.mesh_shadows) {
+            const double reach = 32, texel = 2 * reach / Assets::SHADOW_MAP;
+            dvec3 m = cam.pos + ahead * reach * 0.35;
+            const double a = glm::dot(m, x), b = glm::dot(m, y);
+            m += x * (std::floor(a / texel) * texel - a) + y * (std::floor(b / texel) * texel - b);
+            sh = {m, sun_dir, x, y, reach};
+        }
         assets_.update(cmd, scene.props, cam, gpu_.size, own);
+        sky_.props = {};
+        if (assets_.shadow_on())
+            sky_.props = {vec3(sh.across), float(sh.reach), vec3(sh.along), 1u, vec3(sh.sun), vec3(sh.middle - cam.pos)};
     }
     const ShipState& ship = scene.ship;
     const bool ship_near = ship.mass > 0 && glm::length(ship.pos - cam.pos) < 60e3;
@@ -406,6 +425,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     sky_.tables(cmd);
     sky_.relief(cmd);
     hull_.shade(cmd, ship_near ? shade_pipe_ : VK_NULL_HANDLE);
+    assets_.shade(cmd, asset_shade_);
     suit_.shade(cmd, suit_shade_pipe_, [&] { portrait_.shade_all(cmd, head_); });
     portrait_.shade(cmd, head_, suit_);
 

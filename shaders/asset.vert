@@ -3,6 +3,7 @@
 #include "common.glsl"
 #include "light.glsl"
 #include "asset.glsl"
+layout(constant_id = 0) const int SHADE = 0;   // 1: seen from the sun, for the assets' shadow map
 layout(location = 0) out vec3 from_camera;
 layout(location = 1) out vec3 normal;
 layout(location = 2) out vec4 tangent;
@@ -20,5 +21,10 @@ void main() {
     uv = unpackHalf2x16(v.uv0);
     colour = unpackUnorm4x8(v.colour).rg;
     instance = gl_InstanceIndex;
-    gl_Position = pc.clip * vec4(from_camera, 1);
+    if (SHADE == 0) {
+        gl_Position = pc.clip * vec4(from_camera, 1);
+    } else {
+        vec3 d = from_camera - pc.frame.props_middle;
+        gl_Position = vec4(vec3(dot(d, pc.frame.props_across), dot(d, pc.frame.props_along), dot(d, pc.frame.props_sun) * 0.5) / pc.frame.props_reach + vec3(0, 0, 0.5), 1);
+    }
 }

@@ -11,6 +11,12 @@ float shine(vec3 n, vec3 v, vec3 l, float rough, float f0) {
     return a2 / (d * d) * g * 0.25 * nl * (f0 + (1 - f0) * pow(1 - max(dot(v, h), 0), 5));
 }
 
+// Within the assets' shadow map their shadows come from their meshes; their boxes (kind 7) still darken the sky there.
+bool in_props_map(vec3 p) {
+    if (pc.frame.props_on == 0) return false;
+    vec3 d = p - pc.frame.props_middle;
+    return all(lessThan(abs(vec2(dot(d, pc.frame.props_across), dot(d, pc.frame.props_along))), vec2(pc.frame.props_reach * 0.9)));
+}
 // x: share of the sun, y: share of the light from all around.
 vec2 past_things(vec3 at, vec3 n, vec3 sun, float pixel, int self) {
     vec2 open = vec2(1);
@@ -28,6 +34,7 @@ vec2 past_things(vec3 at, vec3 n, vec3 sun, float pixel, int self) {
             open.y *= 1 - .72 * facing * area / (area + 1.65 * d2 + 1e-6);
         }
         if (t.kind == 2 || along < -t.reach || d2 - along * along > r2) continue;   // the person has a shadow map, see ship.glsl
+        if (t.kind == 7 && in_props_map(t.pos) && in_props_map(at)) continue;      // and so have assets near the camera
         // The sun is a disc, so the edge of a shadow widens with distance.
         float edge = max(along, 0) * 0.0093 + pixel * 1.5 + 1e-4, lit = 1;
         if (box) {

@@ -102,6 +102,7 @@ Assets::Assets(Gpu& gpu, std::span<const VkDescriptorSetLayout> scene_sets, uint
     }
     const uint8_t zero[16] = {};
     blank_[0] = gpu.make_picture(VK_FORMAT_BC7_UNORM_BLOCK, 4, 1, zero);
+    map = gpu.make_image(SHADOW_DEPTH, {SHADOW_MAP, SHADOW_MAP}, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
     slot_views_.assign(SLOTS, VK_NULL_HANDLE);
     for (auto& w : written_) w.assign(SLOTS, VK_NULL_HANDLE);
     for (int f = 0; f < Gpu::FRAMES; ++f) {
@@ -123,6 +124,7 @@ Assets::~Assets() {
     for (Entry& e : entries_) e.textures.reset();
     for (Retired& r : retired_) gpu_.drop(r.image);
     gpu_.drop(blank_[0]);
+    gpu_.drop(map);
     for (Buffer* b : {&vertices_, &indices_, &ranges_}) gpu_.drop(*b);
     for (int f = 0; f < Gpu::FRAMES; ++f)
         for (Buffer* b : {&staging_[f], &instances_[f], &commands_[f], &frame_data_[f]}) gpu_.drop(*b);
@@ -805,6 +807,48 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
         stats.triangles += size_t(count / 3) * (j - i);
         i = j;
     }
+    // ---- the shadow map's casters: every prop within it, in view or not, at the LOD its distance asks for
+    shadow_draws_ = 0, shadow_first_ = n;
+    stats.casters = stats.casters_unseen = stats.shadow_triangles = 0;
+    if (shadow.reach > 0) {
+        std::unordered_map<uint32_t, uint32_t> seen_ids;
+        for (const Seen& s : seen) seen_ids[s.p->id] = 1;
+        std::vector<Item> cast;
+        for (const Prop& p : props) {
+            if (p.asset >= entries_.size()) continue;
+            Entry& e = entries_[p.asset];
+            if (e.resident == 0 || !e.textures || (e.state != Entry::State::Open && e.state != Entry::State::Dormant)) continue;
+            const double r = e.header.radius * p.scale;
+            const dvec3 d = p.pos - shadow.middle;
+            if (std::abs(glm::dot(d, shadow.across)) > shadow.reach + r || std::abs(glm::dot(d, shadow.along)) > shadow.reach + r ||
+                std::abs(glm::dot(d, shadow.sun)) > shadow.reach + r)
+                continue;
+            const uint32_t finest = yda::finest_lod_with(e.facts, e.resident);
+            const double near = std::max(glm::length(p.pos - cam.pos) - r, 0.05) / p.scale;
+            uint32_t lod = yda::lod_for(e.facts, near, fov, H, finest);
+            while (lod + 1 < e.facts.lods && !e.meshes[lod].on) ++lod;
+            if (!e.meshes[lod].on) continue;
+            const InstanceData dd{vec3(p.pos - cam.pos), p.scale, vec4(float(p.rot.x), float(p.rot.y), float(p.rot.z), float(p.rot.w)), 0xffffffffu, lod,
+                                  e.textures->set * 3, 0, p.id, 0, -1, 0};
+            cast.push_back({uint64_t(p.asset) << 24 | uint64_t(lod) << 16, dd});
+            ++stats.casters;
+            stats.casters_unseen += !seen_ids.count(p.id);
+        }
+        std::sort(cast.begin(), cast.end(), [](const Item& a, const Item& b) { return a.key < b.key; });
+        size_t base = std::min(items.size(), size_t(INSTANCES));
+        for (size_t i = 0; i < cast.size() && n < DRAWS && base < INSTANCES;) {
+            size_t j = i;
+            while (j < cast.size() && cast[j].key == cast[i].key && base + (j - i) < INSTANCES) inst[base + (j - i)] = cast[j].d, ++j;
+            const Entry& e = entries_[(cast[i].key >> 24) & 0xffffff];
+            const Mesh& m = e.meshes[(cast[i].key >> 16) & 0xff];
+            cmds[n++] = {m.indices, uint32_t(j - i), uint32_t(m.ioff / 4), int32_t(m.voff / 32), uint32_t(base)};
+            stats.shadow_triangles += size_t(m.indices / 3) * (j - i);
+            ++shadow_draws_;
+            base += j - i;
+            i = j;
+        }
+    }
+    stats.shadow_draws = shadow_draws_;
     FrameData fd{vertices_.address, instances_[f].address, ranges_.address, mode, preview_level, float(std::fmod(now_, 1000.0)), 0};
     memcpy(frame_data_[f].mapped, &fd, sizeof fd);
     drawn_frame_ = f;
@@ -837,6 +881,17 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
     stats.arena_indices = index_arena_.used();
     stats.resident = stats.images + stats.arena_vertices + stats.arena_indices;
     stats.cpu_ms = (seconds() - t0) * 1e3;
+}
+
+void Assets::shade(VkCommandBuffer cmd, VkPipeline depth) {
+    gpu_.shadow_map(cmd, map, SHADOW_MAP, [&] {
+        if (!depth || shadow_draws_ == 0) return;   // an empty map hides nothing
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &sets_[drawn_frame_], 0, nullptr);
+        vkCmdBindIndexBuffer(cmd, indices_.buffer, 0, VK_INDEX_TYPE_UINT32);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, depth);
+        constexpr uint32_t STRIDE = sizeof(VkDrawIndexedIndirectCommand);
+        vkCmdDrawIndexedIndirect(cmd, commands_[drawn_frame_].buffer, shadow_first_ * STRIDE, shadow_draws_, STRIDE);
+    });
 }
 
 void Assets::draw(VkCommandBuffer cmd, VkPipeline closed, VkPipeline open) const {

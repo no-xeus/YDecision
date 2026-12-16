@@ -265,8 +265,9 @@ takes 2–41 s, BC compression 3–6 s, and validation and preview a few seconds
   Per frame: frustum and distance culling, the LOD with 12 % hysteresis and a 0.3 s dithered crossfade, then
   instances sorted by asset and LOD into one `vkCmdDrawIndexedIndirect` per pipeline (one-sided, or two-sided for kit
   pieces). Positions are camera-relative floats made from doubles. Lighting is thing.frag's: sun with mountain and
-  thing shadows, ship shadow, sky and ground ambient with AO, cabin lamps, air. Each asset throws an analytic box shadow
-  (Thing kind 7), but not on itself.
+  thing shadows, ship shadow, sky and ground ambient with AO, cabin lamps, air. Near the camera, assets throw shadows
+  from their meshes, onto themselves and everything else (see *Shadows* below). Further out, each throws an analytic
+  box shadow (Thing kind 7), but not on itself; boxes also darken the sky everywhere.
 * **Collision** (`src/proxy`): boxes, hulls (radius 2 mm) and static meshes become one Jolt shape about the pivot. A body
   weighs density times proxy volume. Hull and mesh proxies can only stay put; `Sim::fixed` places static ones.
 * **Play**: F7 lays out the yard (three walls, a boulder, four crates with one stacked, three drums) in front of you.
@@ -353,11 +354,72 @@ Results, 2026-12-16, RX 9070 (RADV), 1600x900. Validation run, then timings with
   block or mesh byte refused, files without digests opened and unshared, shared-cost planning, the set cap, and arena
   churn at 75 % full with relocation (fragmentation 0.72 → 0.41, largest free piece 4.5 → 9.5 MiB).
 
+## Shadows, inspection and diverse benchmarks
+
+Added in A6.3.
+
+**Shadows.** `Assets::shadow` is a 2048 px depth map, 64 m square (3 cm texels), seen from the sun. The renderer sets
+it each frame 11 m ahead of the camera, snapped to whole texels so that shadow edges do not crawl as the camera moves.
+Every prop within it is drawn into it at the LOD its distance asks for, including props out of view, whose shadows can
+still fall into view. The depth pipeline is `asset.vert` with `SHADE` 1, and the map's axes are in the frame data
+(`Frame.props_*`), so the push block is unchanged. `past_props` in `shaders/ship.glsl` samples it with the ship's soft
+filter (penumbra widening with blocker distance, as the sun is a disc). Every lit surface reads it: terrain, stones,
+things, assets, the ship, the person and the scanned head. Inside the map a box shadow (kind 7) no longer blocks the
+sun, but it still darkens the sky. `Assets::mesh_shadows = false` returns to boxes, for comparison.
+
+**Inspection.** `yd-asset compare` adds SSIM and edge agreement to silhouette and PSNR. A benchmark passes on IoU 0.97,
+PSNR in 4 px blocks 30 dB, SSIM on 2 × 2 means 0.90 and edge F1 0.6. `yd-asset inspect DIR [--reference DIR]` checks
+any folder of game pictures for blank frames, exposure, clipping, debug magenta and flat blocks unlike their
+surroundings (holes). With a reference it reports SSIM, edge F1 and the share of pixels changed.
+
+**Diverse benchmark.** `./build/yd --asset-diverse DIR` lays out k props in one view (k = 64, 256, 384), either k
+instances of one asset or k distinct family assets, each with mesh shadows and with box shadows only. Files are dropped
+from the page cache first. It writes DIR/diverse.jsonl and a picture of each.
+
+Results, 2026-12-16, RX 9070 (RADV), 1600x900, 4x MSAA, family assets at 256 px (drums, walls and boulders mixed;
+384 of them take 265.6 MiB on disk). Without validation; a run under `--validate` gave 0 messages in all 12 cases.
+
+| Scene | Assets | Drawable after | Draws | Triangles | Shadow casters / triangles | On the card | Frame p50 / p99 ms | CPU p50 | Card p50 | Asset pass |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 64 same, mesh shadows | 1 | 14 ms | 1 | 52 k | 64 / 52 k | 0.2 MiB | 4.12 / 4.47 | 0.21 | 4.01 | 0.08 |
+| 64 same, boxes | 1 | 20 ms | 1 | 52 k | 0 | 0.2 MiB | 4.06 / 4.39 | 0.21 | 3.96 | 0.07 |
+| 64 distinct, mesh | 64 | 23 ms | 64 | 43 k | 64 / 43 k | 26.3 MiB | 4.01 / 4.37 | 0.24 | 3.95 | 0.22 |
+| 64 distinct, boxes | 64 | 24 ms | 64 | 43 k | 0 | 26.3 MiB | 4.07 / 4.26 | 0.22 | 3.84 | 0.19 |
+| 256 same, mesh | 1 | 20 ms | 1 | 207 k | 141 / 114 k | 0.1 MiB | 4.80 / 5.10 | 0.26 | 4.65 | 0.14 |
+| 256 same, boxes | 1 | 2 ms | 1 | 207 k | 0 | 0.1 MiB | 4.68 / 4.99 | 0.24 | 4.58 | 0.13 |
+| 256 distinct, mesh | 256 | 69 ms | 256 | 152 k | 145 / 86 k | 49.2 MiB | 4.65 / 5.00 | 0.44 | 4.53 | 0.43 |
+| 256 distinct, boxes | 256 | 72 ms | 256 | 152 k | 0 | 49.2 MiB | 4.51 / 4.89 | 0.44 | 4.39 | 0.37 |
+| 384 same, mesh | 1 | 2 ms | 1 | 310 k | 118 / 96 k | 0.1 MiB | 4.97 / 5.29 | 0.28 | 4.86 | 0.16 |
+| 384 same, boxes | 1 | 2 ms | 1 | 310 k | 0 | 0.1 MiB | 4.87 / 5.18 | 0.25 | 4.79 | 0.15 |
+| 384 distinct, mesh | 384 | not all (256 at most) | 256 | 122 k | 120 / 65 k | 50.0 MiB | 4.92 / 5.24 | 0.42 | 4.72 | 0.46 |
+| 384 distinct, boxes | 384 | not all (256 at most) | 256 | 122 k | 0 | 50.0 MiB | 4.77 / 5.10 | 0.46 | 4.61 | 0.41 |
+
+* **Distinct against instanced**: one draw per distinct asset instead of one per asset and LOD. The asset pass costs
+  3–5 times as much (0.43 against 0.14 ms at 256), and CPU per frame 0.44 against 0.26 ms. Device memory stays at
+  1452–1454 MiB, because the arenas are allocated once; what is on the card grows with distinct textures (49 MiB at
+  256). Time to drawable from a dropped page cache grows from 20 to 69 ms. A "same" case at 2 ms found the file still
+  cached from the case before.
+* **Shadows**: mesh shadows cost 0.06–0.14 ms on the card (p50), most with many distinct casters. In the stream run
+  (388 assets, camera moving) the card p50 went from 2.41 to 2.43 ms and CPU from 0.29 to 0.32 ms. Up to 7 casters a
+  frame were out of view, and 468 of 475 samples had some.
+* **Visual quality**: against box shadows, mesh shadows change the pictures to SSIM 0.95 / 0.93 / 0.90 (64 same, 64
+  and 256 distinct). Shadows are round under drums and follow wall outlines and other walls; box shadows were
+  rectangles. Against the CPU preview, rebuilt with tool 1.1: crate SSIM 0.992 at 2 px, edges 0.970; drum 0.990 /
+  0.947; boulder 0.999 / 0.892; all with PSNR as in A5 (42.3 / 43.4 / 56.1 dB). The wall is 34.4 dB and edges 0.945,
+  but its SSIM at 2 px is 0.900, just under the gate (0.783 per pixel). That is its sub-pixel corrugation, which the
+  game antialiases (see *Checks* above). The new measure flags it, and the gate is left as it is. `inspect` passes
+  every picture from the stream, assembly, diverse and benchmark runs.
+* **Disk**: 2048 px benchmarks 16.3–16.7 MiB each, the 384 family assets at 256 px 265.6 MiB, the build cache
+  626 MiB.
+
 ## Limits and next steps (proposed, not decided)
 
 * **Engine**: culling and sorting run on the CPU, linear in props (0.73 ms at 65536). A compute pass would remove that.
-  Arenas are compacted only when an upload fails, never in the background. Shadows are boxes, so a drum's is
-  square at the corners. There are no shadow maps or lightmaps (uv1) for assets yet.
+  Arenas are compacted only when an upload fails, never in the background. Mesh shadows cover one 64 m map. Beyond
+  it, shadows are still boxes, and there are no cascades or lightmaps (uv1) yet.
+* **Distinct assets in view**: at most 256 textured at once (the descriptor sets). With 384 distinct assets in one
+  view, the 128 of lowest priority wait. Raising `SETS` would change the layout every asset pipeline is built with,
+  so it is a proposal, not a change.
 * **Speed**: synthesis evaluates every noise octave per texel in NumPy, so a full 2048 px build takes minutes. Use
   `--texture-max 512` while iterating, which takes 7–35 s. Unchanged stages and materials now come from the cache.
   Moving noise to C++ (`tools/`) would speed up the first build.

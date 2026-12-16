@@ -54,6 +54,9 @@ def main(argv=None):
     o = sub.add_parser('ops'); o.add_argument('--json', action='store_true')
     c = sub.add_parser('compare', help='the CPU preview against `yd --asset-bench DIR` pictures')
     c.add_argument('bench'); c.add_argument('--assets', default='build/assets'); c.add_argument('--json', action='store_true')
+    ins = sub.add_parser('inspect', help="checks of the game's pictures in a folder: blank, exposure, clipping, magenta, holes")
+    ins.add_argument('folder'); ins.add_argument('--reference', help='a folder of earlier pictures of the same names, to measure change against')
+    ins.add_argument('--json', action='store_true')
     asm = sub.add_parser('assemble', help='an assembly recipe: its components built, its manifest (.yds) written')
     asm.add_argument('recipe'); asm.add_argument('-o', '--out', default='build/assets'); asm.add_argument('--texture-max', type=int)
     asm.add_argument('--no-blender', action='store_true'); asm.add_argument('--json', action='store_true'); asm.add_argument('-q', '--quiet', action='store_true')
@@ -75,6 +78,17 @@ def main(argv=None):
                               cache=Off() if a.no_cache else None, force=a.force)
             print(json.dumps(rep, indent=1) if a.json else _summary(rep))
             return 1 if rep['status'] == 'fail' else 0
+        if a.cmd == 'inspect':
+            from . import inspect
+            rows = inspect.folder(a.folder, a.reference)
+            if a.json: print(json.dumps(rows, indent=1))
+            else:
+                for r in rows:
+                    extra = ('  against reference: ssim %.3f, edges %.3f, %.1f %% changed' % (r['against']['ssim'], r['against']['edges'], 100 * r['against']['changed'])) if 'against' in r else ''
+                    print('%-34s %s  mean %.0f%s' % (r['file'], r['status'].upper(), r['mean_luminance'], extra))
+                    for c in r['checks']:
+                        if c['status'] != 'pass': print('  fail %-10s %s' % (c['code'], c.get('msg', '')))
+            return 1 if any(r['status'] == 'fail' for r in rows) else 0
         if a.cmd == 'assemble':
             from . import assembly, blender
             r = json.load(open(a.recipe))
@@ -132,8 +146,8 @@ def main(argv=None):
             if a.json: print(json.dumps(rows, indent=1))
             else:
                 for r in rows:
-                    print('%-18s %s  silhouettes %.3f alike; %.1f dB in 4 px blocks, %.1f dB per pixel over %d px; mean difference %s' % (
-                          r['id'], 'ok  ' if r['ok'] else 'FAIL', r['iou'], r['psnr_4px'], r['psnr'], r['pixels'], ' '.join('%+.1f' % x for x in r['mean_diff'])))
+                    print('%-18s %s  silhouettes %.3f alike; %.1f dB in 4 px blocks, %.1f dB per pixel over %d px; SSIM %.3f (%.3f at 2 px); edges %.3f; mean difference %s' % (
+                          r['id'], 'ok  ' if r['ok'] else 'FAIL', r['iou'], r['psnr_4px'], r['psnr'], r['pixels'], r['ssim'], r['ssim_2px'], r['edges'], ' '.join('%+.1f' % x for x in r['mean_diff'])))
             return 0 if rows and all(r['ok'] for r in rows) else 1
         if a.cmd == 'ops':
             d = _ops()
