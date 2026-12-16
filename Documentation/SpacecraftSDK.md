@@ -511,3 +511,22 @@ occupied rooms keep `advance` on fine steps for part of the hour. Both are bound
 capital ships are simulated near the player (distant ones use `advance`). With every door open the widest view from a
 capital corridor reaches all 160 rooms, so portal visibility needs door state (or distance limits) to stay small;
 texture-set pressure cannot be measured yet because the fixtures reference no built assets (0 sets).
+
+### Acceptance record (2026-12-16, feature/spacecraft-sdk 7df5cbc and after)
+
+Verified, CPU: CTest 44/44 in the worktree; a fresh clone of the pushed branch (LFS objects from the local store,
+cached dependency sources) builds and passes 44/44 in 12 s. New deterministic ship tests: systems, flight and routes,
+joints, damage and repair, compile and runtime, Jolt interior, Blender hook self-test, benchmark fixtures current and
+valid, CLI on every fixture. Weather, conflict, ecology, asset and proxy regressions are in that run.
+
+Verified, GPU (AMD RX 9070 XT, RADV): `world_gpu_test` 0 errors across 20480 terrain samples (CPU and shader terrain
+agree); `yd --validate --shots DIR --only ship --size 800x450`: seven legacy-craft pictures (planet, moon, flight,
+technician aboard), no validation messages, the craft drawn as before. Earlier notes that Vulkan could not run here
+were wrong: `vulkaninfo` is missing, the driver and validation layer are present.
+
+Not done, and why: SDK ships are not in the playable game (pending the S9 decision), so there are no exterior,
+cockpit, interior, cutaway, maintenance, breach/repair or atmospheric/vacuum/jump captures of SDK ships, no frame
+p50/p95/p99, per-pass GPU, VRAM, draw count or streaming latency for them, and no live-gameplay test of boarding,
+walking during manoeuvres, docking or route continuity in the running game. Those are CPU-tested in the libraries
+(route continuity and reload, felt acceleration, rebasing, persistence, articulation, repairs). Texture-set pressure
+at capital scale needs built assets for the fixtures. The plan pictures are diagrams for checking layout, not art.

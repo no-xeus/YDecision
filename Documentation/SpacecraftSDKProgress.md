@@ -18,12 +18,14 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S6 flight and travel (craft library) | done | 2ddbceb | flight_test 37 checks; CTest 32/32; game wiring is S6b |
 | S7 articulation | done | 5d35881 | joints_test 33 checks; CTest 34/34 |
 | S8 damage and repairs | done | 3b5749f | damage_test 38 checks; CTest 35/35 |
-| S9 compiler and runtime | library done | bd249e2, see git log | compile_test 45, craft_jolt_test 11; CTest 38/38; game wiring awaits decision |
+| S9 compiler and runtime | library done | bd249e2, 287066e | compile_test 45, craft_jolt_test 11; CTest 38/38; game wiring awaits decision |
+| S10 agent tools and acceptance | part 1 done | 7df5cbc, see git log | create/search/render/benchmark, Blender hook, 40 m and 400 m fixtures; CTest 44/44 fresh clone; GPU parity and validated legacy shots pass |
 
-Next task: S10 (agent CLI, Blender hooks, benchmark fixtures, acceptance report).
-* Game wiring of SDK ships into src/sim.* (spawn, CraftBody room for the person, sleep = advance(), route instruments)
-  awaits a creator decision (Decisions.md PROPOSED row); legacy craft and saves untouched.
+Next task: review, then the creator's S9 decision (SDK ships in the game). After it: spawn beside the legacy craft,
+  CraftBody room for the person, sleep = Systems::advance, route instruments, then SDK-ship captures and frame timings.
+* Open S10 items: built assets for the fixtures (texture-set pressure), merged sector stand-ins via `yd-asset assemble`,
+  capital step cost (357 us) and 1 h advance (3.1 s) if many capital ships run near the player.
 Keep fixtures compact: `python3 -B tools/craft_format.py FILE` (CTest craft_format checks).
 Hull rings after hull edits:
 `python3 -B asset/yd-asset hull asset/recipes/ships/test_tug_hull.json --rings craft/ships/test_tug.hull.json --every 0.25`.
-Blockers: Vulkan captures unverified on this machine (no `vulkaninfo`; render node present).
+GPU: RX 9070 XT works (world_gpu_test, `yd --validate --shots`); only `vulkaninfo` is missing.
