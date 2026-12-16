@@ -2,6 +2,7 @@
 // sizes and mass, where rays meet the proxy and the render mesh, how assets come to rest, standing against a wall, and
 // gaps between walls a person fits through or does not. Uses the benchmark assets if built (cmake --build build --target
 // assets), else the test fixture.
+#include "ecology.h"
 #include "proxy.h"
 #include "sim.h"
 #include "yda.h"
@@ -117,11 +118,32 @@ static void shape_checks(const Loaded& l) {
     printf("-- %s\n", l.name.c_str());
     const yda::Header& h = l.asset->header();
     const Proxy& p = *l.proxy;
-    // Size: the proxy's bounds against the drawn bounds, beyond the parts that do not collide.
-    double off = 0;
-    for (int k = 0; k < 3; ++k) off = std::max({off, double(std::abs(p.lo[k] - h.bounds_min[k])), double(std::abs(p.hi[k] - h.bounds_max[k]))});
-    const double size = glm::length(glm::dvec3(h.bounds_max[0] - h.bounds_min[0], h.bounds_max[1] - h.bounds_min[1], h.bounds_max[2] - h.bounds_min[2]));
-    check(off <= 2 * l.tol + l.ignored * size, "proxy bounds match the drawn bounds, largest difference m", off);
+    // Size: the proxy's bounds against the drawn bounds. The proxy is never larger than what is drawn. It may fall short
+    // only where parts that do not collide stick out (a handle above a lid): ignored_area is their share of the drawn
+    // surface, not a length, so what lies beyond the proxy's bounds is measured as a share of the drawn surface too.
+    double over = 0, short_of = 0;
+    for (int k = 0; k < 3; ++k) {
+        over = std::max({over, double(h.bounds_min[k] - p.lo[k]), double(p.hi[k] - h.bounds_max[k])});
+        short_of = std::max({short_of, double(p.lo[k] - h.bounds_min[k]), double(h.bounds_max[k] - p.hi[k])});
+    }
+    check(over <= 2 * l.tol, "proxy no larger than the drawn bounds, m beyond them", over);
+    if (short_of <= 2 * l.tol || l.ignored == 0) check(short_of <= 2 * l.tol, "proxy bounds match the drawn bounds, largest shortfall m", short_of);
+    else {
+        // Drawn surface whose triangles lie beyond the proxy's bounds grown by 2 tol, as a share of the whole.
+        double outside = 0, total = 0;
+        for (size_t t = 0; t + 2 < l.I.size(); t += 3) {
+            const dvec3 a = l.P[l.I[t]], b = l.P[l.I[t + 1]], c = l.P[l.I[t + 2]], m = (a + b + c) / 3.0;
+            const double area = glm::length(glm::cross(b - a, c - a)) / 2;
+            total += area;
+            bool in = true;
+            for (int k = 0; k < 3; ++k) in &= m[k] >= p.lo[k] - 2 * l.tol && m[k] <= p.hi[k] + 2 * l.tol;
+            if (!in) outside += area;
+        }
+        const double share = outside / std::max(total, 1e-30);
+        printf("      proxy %.1f mm short of the drawn bounds; %.2f%% of the drawn surface beyond it, %.2f%% does not collide\n", short_of * 1e3,
+               share * 100, l.ignored * 100);
+        check(share <= l.ignored + 0.005, "proxy short of the drawn bounds only by parts that do not collide, share of the drawn surface beyond", share);
+    }
     check(std::abs(p.lo.y - h.bounds_min[1]) <= l.tol, "proxy bottom where the drawn bottom is, m", p.lo.y - h.bounds_min[1]);
     const double box = double(h.bounds_max[0] - h.bounds_min[0]) * (h.bounds_max[1] - h.bounds_min[1]) * (h.bounds_max[2] - h.bounds_min[2]);
     check(p.volume > 0.2 * box && p.volume < 1.1 * box, "proxy volume, share of its bounds", p.volume / box);
@@ -215,8 +237,8 @@ int main() {
     check(!assets.empty(), "assets to check", double(assets.size()));
     for (const auto& l : assets) shape_checks(*l);
 
-    const World world;
-    const Body& b = world.bodies[0];
+    World world;
+    Body& b = world.bodies[0];
     auto named = [&](const char* n) -> const Loaded* {
         for (const auto& l : assets)
             if (l->name == n) return l.get();
@@ -251,6 +273,37 @@ int main() {
         }
     }
 
+    // Ground changed by an impact (src/ecology.h, P7): the crater is in the collision tiles as it is in what is drawn, so an
+    // asset dropped into it comes to rest on its floor, below where the ground was.
+    printf("-- on damaged ground\n");
+    {
+        const Site s = flat_site(b, dvec3(-0.3, 0.7, 0.6));
+        const double before = b.altitude(s.feet + s.up * 10.0) - 10;
+        Ecology e(b.radius);
+        e.weather.emplace(b);
+        e.civilisation.found(*e.weather, s.feet - b.pos);
+        check(e.apply({e.sequence() + 1, e.weather->hour, Ecology::Action::Crash, s.feet - b.pos}), "an impact is recorded", 1);
+        b.scars = e.scars();
+        const double depth = (b.altitude(s.feet + s.up * 10.0) - 10) - before;   // the point 10 m up is now further above the ground
+        check(depth > 1, "the impact lowers the ground, m", depth);
+        Sim sim(world);
+        sim.enter(s.feet + s.f * 6.0, s.f);
+        run(sim, 1);
+        std::vector<std::pair<uint32_t, const Loaded*>> dropped;
+        for (const auto& l : assets)
+            if (l->proxy->movable && l->name != "wall_module" && l->name != "boulder" && dropped.empty())
+                dropped.push_back({sim.add({.pos = ground(b, s.feet) + s.up * 0.3, .rot = turn(s), .density = 100, .proxy = l->proxy, .asset = 1}), l.get()});
+        run(sim, 4);
+        for (const auto& [id, l] : dropped) {
+            const Thing t = sim.thing(id);
+            const double drawn = b.altitude(t.pos) + l->asset->header().bounds_min[1];
+            printf("      %s in a %.2f m crater: drawn bottom %.1f mm above the damaged ground, %s\n", l->name.c_str(), depth, drawn * 1e3,
+                   t.asleep ? "asleep" : "awake");
+            check(std::abs(drawn) <= std::max(l->tol, 0.05), (l->name + " rests on the crater floor, m").c_str(), drawn);
+        }
+        b.scars.reset();
+    }
+
     const Loaded* wall = named("wall_module");
     if (!wall) {
         printf("(no wall module: no walls to walk at)\n");
@@ -266,12 +319,15 @@ int main() {
         Sim sim(world);
         const dvec3 at = ground(b, s.feet + s.f * 3.0);
         sim.fixed({{wall->proxy, at, turn(s)}});
+        // Away past the origin's reach and back first: the wall's body moves with the origin (Sim follow).
+        sim.enter(ground(b, s.feet + s.e * 5000.0), s.f);
+        run(sim, 0.5);
         sim.enter(s.feet, s.f);
         run(sim, 1);
         sim.want({.move = {0, 1}});
         run(sim, 4);
         const double gap = glm::dot(at - sim.person_now().feet, s.f) - face - Sim::WIDE;   // between the person and the drawn face
-        check(std::abs(gap) < 0.05, "walking at a wall stops at its drawn face, m from it", gap);
+        check(std::abs(gap) < 0.05, "walking at a wall stops at its drawn face after the origin moved twice, m from it", gap);
     }
 
     // Two walls end to end with a gap between them: a gap wider than a person lets them through, a narrower one does not.

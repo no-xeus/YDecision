@@ -137,7 +137,7 @@ target_compile_definitions(proxy_test PRIVATE YD_ASSETS="${CMAKE_BINARY_DIR}/ass
 option(YD_ASSET_TOOLS "Test the asset authoring tools" ON)
 add_subdirectory(asset)
 add_test(NAME proxy COMMAND proxy_test)
-set_tests_properties(proxy PROPERTIES DEPENDS asset_fixture)
+set_tests_properties(proxy PROPERTIES FIXTURES_REQUIRED yda_fixture)
 
 # Optional offline garment diagnostics. Blender is not required for gameplay.
 find_program(YD_BLENDER blender)
