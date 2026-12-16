@@ -51,6 +51,22 @@ class Collision(unittest.TestCase):
         self.assertGreater(collision.volume(s), 0)
         self.assertLessEqual(len(collision.hull(P, 24)['points']), 24)
 
+    def test_reduced_hull_stays_tight(self):
+        # A drum-like cylinder standing on y = 0, with a hoop: the reduced hull keeps its bottom on the ground and hugs it.
+        a = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+        ring = np.column_stack([0.3 * np.cos(a), np.zeros_like(a), 0.3 * np.sin(a)])
+        P = np.vstack([ring, ring + [0, 0.88, 0], ring * [1.06, 0, 1.06] + [0, 0.3, 0]])
+        old_bottom = -0.086   # where farthest-point sampling and growing about the middle put it, for a real drum
+        for m in (32, 48):
+            h = collision.hull(P, m)
+            Q = np.asarray(h['points'])
+            self.assertLessEqual(len(Q), m)
+            self.assertGreater(collision.coverage([h], P, 0.015), 0.98)    # within a centimetre or so either way
+            self.assertGreater(Q[:, 1].min(), -0.012)
+            self.assertGreater(Q[:, 1].min(), old_bottom / 4)
+            self.assertLess(Q[:, 1].max(), 0.88 + 0.012)
+            self.assertLess(np.linalg.norm(Q[:, [0, 2]], axis=1).max(), 0.318 + 0.03)
+
     def test_obb(self):
         m = mesh.transform(geom.box((2, 0.5, 0.25)), mesh.matrix(rot=(0, 30, 0)))
         b = collision.obb(m.P)

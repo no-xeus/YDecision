@@ -33,7 +33,9 @@ def raster(tri, W, H, z=None):
     depth = np.full((H, W), np.inf) if z is not None else None
     for f, sl, inside, w in _each(tri, W, H):
         if z is not None:
-            d = w @ z[f]
+            # Screen-space barycentrics are linear in 1/z, not in z: interpolating z itself let long triangles (a 4 m
+            # wall cap) show through what stands in front of them.
+            d = 1 / (w @ (1 / np.asarray(z[f], float)))
             inside = inside & (d < depth[sl])
             depth[sl][inside] = d[inside]
         fid[sl][inside] = f

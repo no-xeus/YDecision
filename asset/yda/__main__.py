@@ -48,6 +48,8 @@ def main(argv=None):
         s = sub.add_parser(name); s.add_argument('file', nargs='+'); s.add_argument('--json', action='store_true')
     p = sub.add_parser('preview'); p.add_argument('file'); p.add_argument('-o', '--out')
     o = sub.add_parser('ops'); o.add_argument('--json', action='store_true')
+    c = sub.add_parser('compare', help='the CPU preview against `yd --asset-bench DIR` pictures')
+    c.add_argument('bench'); c.add_argument('--assets', default='build/assets'); c.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
     try:
         if a.cmd == 'build':
@@ -82,6 +84,15 @@ def main(argv=None):
             from . import preview
             out = a.out or os.path.splitext(a.file)[0] + '.preview.png'
             print(preview.contact_sheet(a.file, out)); return 0
+        if a.cmd == 'compare':
+            from . import compare
+            rows = compare.compare(a.bench, a.assets)
+            if a.json: print(json.dumps(rows, indent=1))
+            else:
+                for r in rows:
+                    print('%-18s %s  silhouettes %.3f alike; %.1f dB in 4 px blocks, %.1f dB per pixel over %d px; mean difference %s' % (
+                          r['id'], 'ok  ' if r['ok'] else 'FAIL', r['iou'], r['psnr_4px'], r['psnr'], r['pixels'], ' '.join('%+.1f' % x for x in r['mean_diff'])))
+            return 0 if rows and all(r['ok'] for r in rows) else 1
         if a.cmd == 'ops':
             d = _ops()
             if a.json: print(json.dumps(d, indent=1))

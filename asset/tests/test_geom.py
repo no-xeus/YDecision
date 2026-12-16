@@ -71,5 +71,23 @@ class Geom(unittest.TestCase):
         self.assertLessEqual(cov.max(), 1)   # no overlap
 
 
+    def test_raster_depth_perspective(self):
+        # A long floor running away from the eye, and a small piece 2 cm under it. In screen space depth is linear in
+        # 1/z; interpolated in z the floor comes out too far away and the piece under it shows through.
+        from yda.raster import raster
+        W = H = 64
+        def screen(p):   # camera at the origin looking down +z, 60 degrees
+            t = np.tan(np.radians(30))
+            return np.array([(p[0] / (p[2] * t) * 0.5 + 0.5) * W, (0.5 - p[1] / (p[2] * t) * 0.5) * H]), p[2]
+        floor = [(-3, -1, 1), (3, -1, 1), (0, -1, 60)]
+        under = [(-0.3, -1.02, 4), (0.3, -1.02, 4), (0, -1.02, 6)]
+        tri, z = [], []
+        for t3 in (floor, under):
+            s2 = [screen(np.array(p, float)) for p in t3]
+            tri.append([s[0] for s in s2]); z.append([s[1] for s in s2])
+        fid, _ = raster(np.array(tri), W, H, np.array(z))
+        x, y = screen(np.array([0.0, -1.0, 4.8]))[0].astype(int)
+        self.assertEqual(fid[y, x], 0)   # the floor, which hides what lies under it
+
 if __name__ == '__main__':
     unittest.main()

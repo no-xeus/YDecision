@@ -119,21 +119,51 @@ def _volume(points, tris):
 
 def hull(P, max_points=48):
     pts, tris = convex_hull(P)
-    if len(pts) > max_points:   # keep the points that span it best: farthest-point sampling
-        keep = [int(np.argmax(np.linalg.norm(pts - pts.mean(0), axis=1)))]
-        d = np.linalg.norm(pts - pts[keep[0]], axis=1)
-        while len(keep) < max_points:
-            k = int(np.argmax(d)); keep.append(k); d = np.minimum(d, np.linalg.norm(pts - pts[k], axis=1))
-        full = pts
-        pts, tris = convex_hull(pts[keep])
-        # Fewer points cut corners off; grow the hull about its middle until every original point is inside again.
-        c = pts.mean(0)
-        n = np.cross(pts[tris[:, 1]] - pts[tris[:, 0]], pts[tris[:, 2]] - pts[tris[:, 0]])
-        n /= np.linalg.norm(n, axis=1, keepdims=True)
-        reach = ((pts[tris[:, 0]] - c) * n).sum(1)
-        s = max(1.0, float((((full - c) @ n.T) / reach[None]).max()))
-        pts = c + (pts - c) * s
+    if len(pts) > max_points:
+        # Keep the points that leave least outside: start from the extremes, then add whichever of the full hull's points
+        # lies furthest outside the hull so far. Then grow it by half of what is still left out.
+        full, scale = pts, np.ptp(pts, 0).max()
+        keep = list(dict.fromkeys(int(i) for i in np.concatenate([np.argmin(full, 0), np.argmax(full, 0)])))
+        while len(keep) < 4:
+            keep.append(int(np.argmax(np.linalg.norm(full - full[keep].mean(0), axis=1) - np.isin(np.arange(len(full)), keep) * 1e9)))
+        while True:
+            try:
+                pts, tris = convex_hull(full[keep])
+            except ValueError:   # flat start: add the point furthest from the plane of the others
+                keep.append(int(np.argmax(np.abs((full - full[keep[0]]) @ np.cross(full[keep[1]] - full[keep[0]], full[keep[2]] - full[keep[0]])))))
+                continue
+            n, d = _planes(pts, tris)
+            out = (full @ n.T - d[None]).max(1)
+            if len(keep) >= max_points or out.max() <= 1e-4 * scale: break
+            keep.append(int(np.argmax(out)))
+        pts, tris = _grow(pts, tris, full)
     return dict(type='hull', points=pts.tolist(), tris=tris.tolist())
+
+
+def _planes(pts, tris):
+    n = np.cross(pts[tris[:, 1]] - pts[tris[:, 0]], pts[tris[:, 2]] - pts[tris[:, 0]])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-30)
+    return n, (pts[tris[:, 0]] * n).sum(1)
+
+
+def _grow(pts, tris, full):
+    """A reduced hull leaves points outside its faces. Each face moves out by half of what is furthest outside it, so
+    the proxy is off the surface by at most that half either way (validate.py allows 3 % of the radius), and a face
+    nothing pokes through, such as a flat bottom, stays where it is. Growing about the middle until everything was
+    inside put a drum's bottom 9 cm below the ground and its sides 4 cm out."""
+    n, d = _planes(pts, tris)
+    push = np.maximum((full @ n.T - d[None]).max(0), 0) / 2
+    if push.max() <= 0: return pts, tris
+    out = pts.copy()
+    for v in range(len(pts)):   # each corner to where its faces, moved out, meet (least squares)
+        f = np.flatnonzero((tris == v).any(1))
+        out[v] = pts[v] + np.linalg.lstsq(n[f], push[f], rcond=None)[0]
+    try:
+        q, t = convex_hull(out)
+        if len(q) <= len(pts): return q, t
+    except ValueError:
+        pass
+    return pts, tris
 
 
 def volume(s):
@@ -148,9 +178,17 @@ def decompose(R, max_hulls=8, concavity=0.04, res=40, max_points=32):
     centres = vox.lo + (idx + 0.5) * vox.h
     verts = R['P']
     vq = np.clip(np.floor((verts - vox.lo) / vox.h).astype(int), 0, vox.dims - 1)
+    # Voxel centres next to the outside lie up to half a voxel beyond the surface (5 cm on a 2 m boulder): a part's hull
+    # is of its own surface points and of the centres of voxels inside, all six neighbours solid, only.
+    s = vox.solid
+    inner = s.copy()
+    inner[1:-1, 1:-1, 1:-1] &= s[:-2, 1:-1, 1:-1] & s[2:, 1:-1, 1:-1] & s[1:-1, :-2, 1:-1] & s[1:-1, 2:, 1:-1] & s[1:-1, 1:-1, :-2] & s[1:-1, 1:-1, 2:]
+    deep = inner[tuple(idx.T)]
     def part_points(sel):
         own = np.zeros(vox.dims, bool); own[tuple(idx[sel].T)] = True
-        return np.vstack([centres[sel], verts[own[vq[:, 0], vq[:, 1], vq[:, 2]]]])
+        mine = verts[own[vq[:, 0], vq[:, 1], vq[:, 2]]]
+        if len(mine) < 8: return np.vstack([centres[sel], mine])   # a part with hardly a surface of its own
+        return np.vstack([centres[sel & deep], mine])
     rng = np.random.default_rng(0)
     def score(sel):
         pts = part_points(sel)

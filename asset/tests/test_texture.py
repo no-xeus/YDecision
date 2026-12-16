@@ -72,5 +72,37 @@ class Texture(unittest.TestCase):
         self.assertLess(np.abs(a - b).max(), 1e-9)
 
 
+    def test_png_reader_filters(self):
+        # The game's PNGs come filtered (stb_image_write): read every filter type back exactly.
+        import struct, zlib
+        from yda import compare
+        rng = np.random.default_rng(1)
+        img = rng.integers(0, 256, (9, 7, 3)).astype(np.uint8)
+        rows, prev = [], np.zeros(7 * 3, int)
+        for y in range(9):
+            line = img[y].reshape(-1).astype(int)
+            f = y % 5
+            left = np.concatenate([[0] * 3, line[:-3]])
+            ul = np.concatenate([[0] * 3, prev[:-3]])
+            if f == 0: enc = line
+            elif f == 1: enc = line - left
+            elif f == 2: enc = line - prev
+            elif f == 3: enc = line - (left + prev) // 2
+            else:
+                pa, pb, pc = np.abs(prev - ul), np.abs(left - ul), np.abs(left + prev - 2 * ul)
+                enc = line - np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, prev, ul))
+            rows.append(bytes([f]) + (enc & 255).astype(np.uint8).tobytes())
+            prev = line
+        chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+        data = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 7, 9, 8, 2, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(b''.join(rows))) + chunk(b'IEND', b''))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'f.png')
+            open(path, 'wb').write(data)
+            self.assertTrue((compare.read_png(path) == img).all())
+            texture.png(path, img)
+            self.assertTrue((compare.read_png(path) == img).all())
+
+
 if __name__ == '__main__':
     unittest.main()
