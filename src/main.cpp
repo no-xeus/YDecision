@@ -743,7 +743,7 @@ static void shots(const Options& o, World& world) {
         all.push_back({"ecology midnight comparison",night});
     }
     std::vector<Ecology> trials;
-    if (!o.studio && o.only == "weather") {
+    if (!o.studio && (o.only == "weather" || o.only == "combined")) {
         const Body& b = world.bodies.front();
         Ecology state(b.radius);
         state.weather.emplace(b);
@@ -848,6 +848,27 @@ static void shots(const Options& o, World& world) {
             }
         }
     }
+    // The benchmark assets in the weather scenes: ground, plants, water and assets drawn together, the assets' mesh
+    // shadows under each weather (A7, Documentation/AssetAuthoring.md). Needs `cmake --build build --target assets`.
+    if (o.only == "combined") {
+        const Yard yard(r.assets(), o.assets);
+        if (!yard.complete()) throw std::runtime_error("combined: " + yard.missing);
+        for (Shot& p : all) {
+            if (p.name.rfind("weather ", 0) != 0) continue;
+            p.name = "combined " + p.name.substr(8);
+            // These cameras stand up to 20 m above the ground: the grid starts where the ground comes into the picture.
+            const double high = std::max(0.0, world.nearest(p.scene.cam.pos).altitude(p.scene.cam.pos));
+            uint32_t k = 0;
+            for (const char* name : {"crate_industrial", "drum_fuel", "boulder", "wall_module"}) {
+                for (Prop q : yard.grid(world, p.scene.cam, name, 4, 2.5, 4 + 1.3 * high + 3.5 * k)) {
+                    q.id += k << 8;   // grid ids repeat from kind to kind
+                    p.scene.things.push_back(shadow_box(r.assets(), q));
+                    p.scene.props.push_back(q);
+                }
+                ++k;
+            }
+        }
+    }
     for (Shot& p : all) {
         r.exposure = p.scene.studio.isolated() ? o.power : 1;
         ++n;
@@ -866,7 +887,8 @@ static void shots(const Options& o, World& world) {
         double pass[Gpu::PASSES]{}, peak_compute = 0;
         while (settled < 24) {
             r.draw(p.scene, [](VkCommandBuffer) {});
-            settled = r.stats.missing ? 0 : settled + 1;
+            const auto& a = r.assets().stats;
+            settled = r.stats.missing || a.reading || a.waiting || a.fading ? 0 : settled + 1;
             if (settled == 8) {
                 for (auto& ms : pass) ms = 0;
                 peak_compute = 0;
@@ -904,6 +926,25 @@ static void shots(const Options& o, World& world) {
             printf("studio %s cpu_ms=%.3f wall_ms=%.3f gpu_ms=%.3f actor_calls=%zu actor_triangles=%zu sampled_bytes=%llu local_blocks=%llu\n",
                    p.name.c_str(),cpu/16,elapsed/16,timed/16,actor.calls+r.portrait().calls,actor.triangles+r.portrait().triangles,
                    (unsigned long long)gpu.sampledBytes,(unsigned long long)local);
+        }
+        if (o.only == "weather" || o.only == "combined") {
+            // Tails over 240 settled frames: wall, this thread's processor time, the card, and the assets' pass.
+            std::vector<double> wall, cpu, card, assets;
+            for (int f = 0; f < 240; ++f) {
+                timespec t0c{}, t1c{};
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t0c);
+                const auto start = Clock::now();
+                r.draw(p.scene, [](VkCommandBuffer) {});
+                wall.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t1c);
+                cpu.push_back((t1c.tv_sec - t0c.tv_sec) * 1e3 + (t1c.tv_nsec - t0c.tv_nsec) * 1e-6);
+                card.push_back(gpu.gpu_ms), assets.push_back(gpu.pass_ms[4]);
+            }
+            auto q = [](std::vector<double> v, double at) { std::sort(v.begin(), v.end()); return v[std::min(v.size() - 1, size_t(at * v.size()))]; };
+            const auto& a = r.assets().stats;
+            printf("tails %s wall=%.3f/%.3f/%.3f cpu=%.3f/%.3f/%.3f card=%.3f/%.3f/%.3f ms (p50/p99/max) assets=%.3f ms props=%zu drawn=%zu draws=%zu triangles=%zu casters=%zu shadow_triangles=%zu resident=%.1f MiB\n",
+                   p.name.c_str(), q(wall, .5), q(wall, .99), q(wall, 1), q(cpu, .5), q(cpu, .99), q(cpu, 1), q(card, .5), q(card, .99), q(card, 1),
+                   q(assets, .5), a.props, a.visible, a.draws, a.triangles, a.casters, a.shadow_triangles, a.resident / 1048576.0);
         }
         std::vector<uint8_t> rgba;
         gpu.read_back(rgba);

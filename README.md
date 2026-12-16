@@ -14,6 +14,7 @@ ship to fly, land and walk about in, air, clouds and shadows of mountains, custo
     ./build/yd --asset-stream <folder>  # hundreds of distinct assets streamed past (build them with `yd-asset family`)
     ./build/yd --asset-assembly <x.yds> <folder>   # an assembly (`cmake --build build --target assemblies`) on the ground
     ./build/yd --asset-diverse <folder> # distinct assets against instances, mesh shadows against boxes; `asset/yd-asset inspect <folder>`
+    ./build/yd --shots <folder> --only combined   # the benchmark assets in the eight weather scenes, with frame-time tails
 
 Needs clang or gcc, CMake, glslc and SDL3; the other libraries are fetched at the versions in `CMakeLists.txt`.
 `--validate` checks every Vulkan call and needs the package `Vulkan-ValidationLayers`.
