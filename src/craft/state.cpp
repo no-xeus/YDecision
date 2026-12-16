@@ -21,7 +21,8 @@ State fresh(const Definition& d, double fill) {
         State::Part p;
         p.serial = c.id + "_1";
         const ComponentType& t = d.type_of(c);
-        p.fill = t.family == "tank" ? fill : 0;
+        p.fill = t.family == "tank" || t.family == "battery" ? fill : 0;
+        p.level = t.family == "reactor" ? 1 : 0;   // a reactor delivered running
         s.components[c.id] = p;
     }
     for (const auto& c : d.compartments) {
@@ -33,6 +34,10 @@ State fresh(const Definition& d, double fill) {
     for (const auto& j : d.joints) s.joints[j.id] = j.rest;
     for (const auto& r : d.regions) s.damage[r.id] = std::vector<double>(r.layers.size(), 1.0);
     s.switches = {{"gravity", true}, {"oxygen_recycling", true}};
+    for (const auto& o : d.openings) {
+        const double v = o.normally == "open" || o.kind == "stair" || o.kind == "ladder" || o.kind == "lift" || o.kind == "vent" ? 1 : 0;
+        s.openings[o.id] = {v, v};
+    }
     return s;
 }
 
@@ -43,6 +48,7 @@ std::string save(const State& s) {
     w.key("components").begin_object();
     for (const auto& [k, p] : s.components) {
         w.key(k).begin_object().field("serial", p.serial).field("condition", p.condition).field("on", p.on).field("fill", p.fill).field("temp_k", p.temp_k);
+        if (p.level != 0) w.field("level", p.level);
         w.end_object();
     }
     w.end_object();
@@ -67,6 +73,19 @@ std::string save(const State& s) {
     for (const auto& c : s.cargo)
         w.begin_object().field("id", c.id).key("at").begin_array().value(c.at.x).value(c.at.y).value(c.at.z).end_array().field("mass_kg", c.mass_kg).end_object();
     w.end_array();
+    w.key("openings").begin_object();
+    for (const auto& [k, o] : s.openings) w.key(k).begin_object().field("pos", o.pos).field("target", o.target).end_object();
+    w.end_object();
+    w.key("breaches").begin_array();
+    for (const auto& b : s.breaches) w.begin_object().field("id", b.id).field("compartment", b.compartment).field("area_m2", b.area_m2).end_object();
+    w.end_array();
+    w.key("occupants").begin_object();
+    for (const auto& [k, n] : s.occupants) w.field(k, double(n));
+    w.end_object();
+    w.field("hull_temp_k", s.hull_temp_k);
+    w.key("ledger").begin_object();
+    for (const auto& [k, v] : s.ledger) w.field(k, v);
+    w.end_object();
     if (!s.unknown.members.empty()) { w.key("orphans"); w.raw(s.unknown); }
     w.end_object();
     return w.str();
@@ -117,10 +136,12 @@ std::optional<State> read_state(const Definition& d, const std::string& text, st
             part.condition = num(p.get("condition"), part.condition);
             part.fill = num(p.get("fill"), part.fill);
             part.temp_k = num(p.get("temp_k"), part.temp_k);
+            part.level = num(p.get("level"), 0);
             if (auto x = p.get("on")) part.on = x->b;
             const int ci = d.find("component", k);
-            if (part.fill > 0 && d.type_of(d.components[size_t(ci)]).family != "tank")
-                w.add("STATE_VALUE", "components." + k + ".fill", "'" + k + "' is not a tank", &p);
+            const std::string& fam = d.type_of(d.components[size_t(ci)]).family;
+            if (part.fill > 0 && fam != "tank" && fam != "battery")
+                w.add("STATE_VALUE", "components." + k + ".fill", "'" + k + "' is not a tank or battery", &p);
         }
     if (auto c = root.get("switches"))
         for (const auto& [k, b] : c->members) s.switches[k] = b.b;
@@ -160,6 +181,25 @@ std::optional<State> read_state(const Definition& d, const std::string& text, st
             const auto& at = x.get("at")->items;
             s.cargo.push_back({x.get("id")->s, dvec3(at[0].n, at[1].n, at[2].n), x.get("mass_kg")->n});
         }
+    if (auto c = root.get("openings"))
+        for (const auto& [k, o] : c->members) {
+            if (d.find("opening", k) < 0) { orphan("openings", k, o); continue; }
+            s.openings[k] = {num(o.get("pos"), 0), num(o.get("target"), num(o.get("pos"), 0))};
+        }
+    if (auto c = root.get("breaches"))
+        for (const auto& b : c->items) {
+            const std::string room = b.get("compartment")->s;
+            if (d.find("compartment", room) < 0) { orphan("breaches", b.get("id")->s, b); continue; }
+            s.breaches.push_back({b.get("id")->s, room, b.get("area_m2")->n});
+        }
+    if (auto c = root.get("occupants"))
+        for (const auto& [k, n] : c->members) {
+            if (d.find("compartment", k) < 0) { orphan("occupants", k, n); continue; }
+            s.occupants[k] = int(n.n);
+        }
+    s.hull_temp_k = num(root.get("hull_temp_k"), s.hull_temp_k);
+    if (auto c = root.get("ledger"))
+        for (const auto& [k, x] : c->members) s.ledger[k] = x.n;
     if (std::any_of(diag.begin() + long(before), diag.end(), [](auto& x) { return x.error; })) return std::nullopt;
     return s;
 }

@@ -231,3 +231,51 @@ component ID and handle, applies the old state slot with a new serial and change
 difference. CTest 28/28 (new: craft_routes, craft_routes_asset — the tug's routes build as a `.yda` with 4 LODs —
 and craft_format). Not covered: capacities (flow, current) are declared but not enforced until the S5 simulation; route
 geometry is not yet placed in the game.
+
+## S5 — ship systems on the fixed CPU step
+
+`src/craft/systems.*` (`craft::Systems`): CPU only, no Jolt or Vulkan; `step()` is one 1/120 s step and `advance(s)`
+takes 1 s steps while nothing fast happens (no thrust, breach, moving door, reactor start or pressure difference over
+50 Pa). Everything persistent is in `ydship-state/1`, which gains optional `level` per part, `openings` (pos,
+target), `breaches`, `occupants`, `hull_temp_k` and `ledger`; older states read with defaults; batteries hold `fill`.
+The snapshot (per part, per room, power, thrust and torque, alerts) is rebuilt every step and never written back.
+Every coefficient is in `Tuning` and is a labelled test preset; the model is simplified, not engineering.
+
+| System | Model |
+|---|---|
+| Power | Islands over power links (distributors pass only when on; a failed isolator cuts). Reactors: start over `start_s`, output × condition × thermal derate, never below `min_share` while running; surplus charges batteries (round-trip `efficiency`), the rest is dumped as heat. Demand served by priority (life support, computers, pumps/valves/actuators, thrusters, other, gravity last; `priority` capability overrides) within distributor limits; shed parts raise POWER_SHED. Reactor fuel from reachable fuel tanks, `fuel_kg_per_j` of thermal energy |
+| Propulsion | Thrust along the part's local −z, `thrust_n` × spool level × condition × derate × (1 − (1 − `sea_level_share`) × p/1 atm); flow = vacuum thrust / exhaust velocity, limited by pumps and tank contents, drawn in proportion from reachable tanks. Valves pass when on and powered, otherwise by their `fail` |
+| Heat | Every part, each room's air and the structure are thermal nodes. Coolant loops solve their temperature each step (no coolant mass): cooled parts → loop → radiators (radiation to the sky, convection in air) or heat exchangers (to room air, thermostat around `setpoint_k`). Parts are jacketed against room air; open doorways mix air; the structure radiates and convects outside. Derate from 92 % of `max_temp_k`; above it the part trips and wears |
+| Gas | O2, N2, CO2, H2O by mass per room; ideal gas. Compressible orifice flow (choked or not) through open openings (shut non-sealing ones leak 2 %) and breaches, limited to half of equalisation per step; upstream composition and temperature carried |
+| Life | 0.84 kg O2 and 1.0 kg CO2 a day, 100 W per person. Recyclers serve the rooms sharing air with theirs: remove CO2 within capacity and restore `recovery` of the oxygen breathed; the remainder is ledgered waste |
+| Isolation | With a working, powered systems computer, a sealing opening with a working, powered drive shuts between a breached and an unbreached room. Unpowered drives move by their `fail`; doors without drive move by hand on command. Opening a sealing door across more than 5 kPa is refused (EQUALIZE) unless forced |
+| Alerts | BREACH / BREACH_ISOLATED, LIFE_SUPPORT, OVERHEAT, POWER_SHED, NO_PROPELLANT. Timers from the state: air lost to vacuum decays about exponentially, t = τ ln(x / limit) for O2 partial pressure and total pressure; CO2 and O2 trends for rooms no recycler serves; time to limit for hot parts |
+| Breathability | Separate from pressure: vacuum (< 6.3 kPa), hypoxic (< 16 kPa O2), hyperoxic, CO2 (> 3 kPa), cold, hot |
+| Gravity | Generators on and powered with the `gravity` switch give their field to `covers` (or every walkable room). It does not cancel acceleration (S6) |
+
+Ledger keys (cumulative): propellant_kg, reactor_fuel_kg, electric_generated/served/dumped_j, battery_charged/discharged/loss_j,
+heat_generated/reactor/thruster/people/rejected_j, energy_vented/admitted_j, gas_energy_exchange_j, gas_vented/admitted_kg,
+o2_consumed/restored_kg, co2_produced/removed_kg, recycler_waste_kg.
+
+CLI: `yd-craft simulate SHIP [--state S] [--seconds 60] [--throttle X] [--env vacuum|sea_level] [--occupants ROOM:N]
+[--breach ROOM:AREA] [--off ID] [--condition ID:C] [--switch NAME:0|1] [--save OUT]` → rooms, power, thrust, hot parts,
+alerts with timers and the ledger.
+
+Fixture changes (test presets): the tug's hot loop has two 48 m² radiators in series (one 12 m² panel cannot reject the
+reactor's ~220 kW waste heat at its floor output); a low-temperature loop (pump, cabin and engine-room exchangers, 20 m²
+radiator) conditions the rooms; the feed pump passes 60 kg/s (the engine needs 56).
+
+Evidence (CPU, systems_test 49 checks, 5 s): a day in vacuum with two aboard in 86 k steps (1.6 s): 1.68 kg O2 breathed,
+8 g net O2 lost, CO2 39 Pa, rooms 290–293 K, no alerts; heat, gas and electrical ledgers balance to 1e-12, 1e-12 and 6e-7
+relative. Full thrust 180 kN after spooling, mass flow = thrust / 3200 m/s, 85 % at sea level, tanks drawn evenly, a shut
+feed valve starves the engine. Breach in the engine room: 1 cm² gives a 34 min timer, 500 cm² 4 s (ratio 1.006 × the
+area ratio); the engine door shuts and isolates it, the cabin keeps 94.6 kPa; without a computer it stays open with a
+finite timer; a failed fail-shut drive still closes; after sealing, the door refuses across the difference, opens when
+forced and the rooms equalise. Reactor lost: the battery carries all 52.6 kW; a weak battery sheds gravity before life
+support; no power: life-support timer 1.0 day from the CO2 trend (the doors fail shut, leaving the 40 m³ cabin); a
+replaced reactor restarts. Gravity off removes the field and 40 kW. A pump at 10 % runs the reactor 46 K hotter; pump off:
+the reactor reaches its derate band and recovers when it is back. Two runs byte-identical; save, reload and continue
+byte-identical to never saving; 30 quiet minutes in 2 k coarse steps differ from 216 k fine steps by 0.04 K at most.
+CTest 30/30. Not covered: make-up gas tanks (a sealed room cannot be repressurised, only equalised), humidity, the
+aerodynamic model and occupant acceleration (S6), joints and articulated doors as geometry (S7), damage regions and
+repair (S8), game integration.

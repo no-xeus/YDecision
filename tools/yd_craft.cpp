@@ -4,7 +4,9 @@
 #include "craft/layout.h"
 #include "craft/network.h"
 #include "craft/state.h"
+#include "craft/systems.h"
 
+#include <cmath>
 #include <cstdio>
 #include <algorithm>
 #include <cstring>
@@ -23,7 +25,10 @@ static void usage() {
         "                                        component ID | room ID | deck ID | route FROM [TO|exterior] [BODY] | isolate ID...\n"
         "yd-craft routes SHIP.json OUT.json      the routed connections as a yd-asset recipe of tubes\n"
         "yd-craft state SHIP.json [--fill F]     a fresh instance state\n"
-        "yd-craft state-check SHIP.json STATE    read a state against the definition\n",
+        "yd-craft state-check SHIP.json STATE    read a state against the definition\n"
+        "yd-craft simulate SHIP.json [options]   run the systems (S5) and report rooms, power, alerts and ledger\n"
+        "    --state STATE --seconds S (60) --throttle X --env vacuum|sea_level --occupants ROOM:N\n"
+        "    --breach ROOM:AREA_M2 --off COMPONENT --condition COMPONENT:C --switch NAME:0|1 --save OUT.json\n",
         stderr);
 }
 
@@ -335,6 +340,78 @@ int main(int argc, char** argv) {
         w.end_object();
         std::puts(w.str().c_str());
         return s ? 0 : 1;
+    }
+    if (cmd == "simulate") {
+        State st = fresh(d, 1);
+        double seconds = 60;
+        Controls ctl;
+        Environment env;
+        std::string out;
+        std::vector<std::pair<std::string, std::string>> later;   // applied once the systems exist
+        for (size_t i = 2; i + 1 < a.size(); i += 2) {
+            const std::string& k = a[i], &v = a[i + 1];
+            if (k == "--state") {
+                auto txt = json::read_file(v);
+                std::vector<Diagnostic> ds;
+                auto s = txt ? read_state(d, *txt, &ds, v) : std::nullopt;
+                if (!s) { std::fprintf(stderr, "cannot read state %s\n", v.c_str()); return 2; }
+                st = *s;
+            } else if (k == "--seconds") seconds = std::atof(v.c_str());
+            else if (k == "--throttle") ctl.throttle = std::atof(v.c_str());
+            else if (k == "--env") env = v == "sea_level" ? Environment::sea_level() : Environment::vacuum();
+            else if (k == "--save") out = v;
+            else later.push_back({k, v});
+        }
+        Systems sys(d, st);
+        for (const auto& [k, v] : later) {
+            const auto colon = v.find(':');
+            const std::string x = v.substr(0, colon), y = colon == std::string::npos ? "" : v.substr(colon + 1);
+            std::string err;
+            if (k == "--occupants") sys.set_occupants(x, std::atoi(y.c_str()));
+            else if (k == "--breach") err = sys.breach("cli_" + x, x, std::atof(y.c_str()));
+            else if (k == "--off") err = sys.set_on(x, false);
+            else if (k == "--condition") err = sys.set_condition(x, std::atof(y.c_str()));
+            else if (k == "--switch") sys.set_switch(x, y == "1");
+            else { usage(); return 2; }
+            if (!err.empty()) { std::fprintf(stderr, "%s %s: %s\n", k.c_str(), v.c_str(), err.c_str()); return 2; }
+        }
+        const int steps = sys.advance(seconds, ctl, env);
+        const Snapshot& sn = sys.snapshot();
+        json::Writer w;
+        w.begin_object().field("ship", d.id).field("time_s", sys.state().time_s).field("steps", double(steps));
+        w.key("power").begin_object().field("generated_w", sn.generated_w).field("demand_w", sn.demand_w).field("served_w", sn.served_w)
+            .field("battery_w", sn.battery_w).end_object();
+        w.key("thrust_n").begin_array().value(sn.thrust.x).value(sn.thrust.y).value(sn.thrust.z).end_array();
+        w.key("rooms").begin_array();
+        for (size_t r = 0; r < d.compartments.size(); ++r) {
+            const auto& o = sn.rooms[r];
+            if (!d.compartments[r].pressurised) continue;
+            w.begin_object().field("id", d.compartments[r].id).field("pressure_pa", std::round(o.pressure_pa)).field("pp_o2", std::round(o.pp_o2))
+                .field("pp_co2", std::round(o.pp_co2)).field("temp_k", std::round(o.temp_k * 10) / 10).field("air", name(o.air))
+                .field("gravity", o.gravity_m_s2);
+            if (o.breached) w.field("breached", true).field("isolated", o.isolated);
+            w.end_object();
+        }
+        w.end_array().key("hot").begin_array();
+        for (size_t i = 0; i < d.components.size(); ++i)
+            if (sn.parts[i].derate < 1) w.begin_object().field("id", d.components[i].id).field("temp_k", std::round(sys.state().components.at(d.components[i].id).temp_k)).field("derate", sn.parts[i].derate).end_object();
+        w.end_array().key("alerts").begin_array();
+        for (const auto& x : sn.alerts) {
+            w.begin_object().field("code", x.code).field("subject", x.subject).field("detail", x.detail);
+            if (std::isfinite(x.timer_s)) w.field("timer_s", std::round(x.timer_s));
+            w.end_object();
+        }
+        w.end_array().key("ledger").begin_object();
+        for (const auto& [k, v] : sys.state().ledger) w.field(k, v);
+        w.end_object().end_object();
+        std::puts(w.str().c_str());
+        if (!out.empty()) {
+            FILE* f = std::fopen(out.c_str(), "w");
+            if (!f) { std::fprintf(stderr, "cannot write %s\n", out.c_str()); return 2; }
+            std::fputs(save(sys.state()).c_str(), f);
+            std::fclose(f);
+        }
+        return 0;
     }
     usage();
     return 2;

@@ -11,6 +11,7 @@ struct State {
     struct Part {
         std::string serial;                     // a replaced part gets a new serial in the same slot
         double condition = 1, fill = 0, temp_k = 293.15;
+        double level = 0;                       // S5: running share (thruster spool, reactor start), 0..1
         bool on = true;
     };
     std::map<std::string, Part> components;
@@ -21,6 +22,14 @@ struct State {
     std::map<std::string, std::vector<double>> damage;   // region: integrity per layer, 0..1
     struct Cargo { std::string id; dvec3 at{0}; double mass_kg = 0; };
     std::vector<Cargo> cargo;
+    // S5 additions (optional in ydship-state/1; older states read with their defaults).
+    struct Door { double pos = 0, target = 0; };            // open share now and commanded
+    std::map<std::string, Door> openings;
+    struct Breach { std::string id, compartment; double area_m2 = 0; };
+    std::vector<Breach> breaches;
+    std::map<std::string, int> occupants;       // people per compartment
+    double hull_temp_k = 293.15;                // the structure as one thermal node
+    std::map<std::string, double> ledger;       // running totals of conserved quantities (see systems.h)
     json::Value unknown{json::Value::Object};   // orphans kept for a later definition
 
     double fill(const Definition& d, int component) const;

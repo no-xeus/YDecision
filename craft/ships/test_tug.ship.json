@@ -101,11 +101,16 @@
   {"id": "bus", "type": "test_bus", "at": [1.5, 0.6, 3.6], "compartment": "engine_room"},
   {"id": "coolant_pump", "type": "test_coolant_pump", "at": [-1.4, 0.2, 3.4], "compartment": "engine_room"},
   {"id": "radiator_port", "type": "test_radiator", "at": [-3.2, 2.7, 6.5]},
+  {"id": "radiator_starboard", "type": "test_radiator", "at": [3.2, 2.7, 6.5]},
   {"id": "tank_port", "type": "test_propellant_tank", "at": [-3, 1, 6]},
   {"id": "tank_starboard", "type": "test_propellant_tank", "at": [3, 1, 6]},
   {"id": "feed_pump", "type": "test_pump", "at": [0, 1, 5]},
   {"id": "feed_valve", "type": "test_valve", "at": [0, 1, 6]},
-  {"id": "main_engine", "type": "test_main_thruster", "at": [0, 1, 9.5]}
+  {"id": "main_engine", "type": "test_main_thruster", "at": [0, 1, 9.5]},
+  {"id": "cabin_hx", "type": "test_air_hx", "at": [0, 2.0, -3.5], "compartment": "cabin"},
+  {"id": "engine_room_hx", "type": "test_air_hx", "at": [-1.55, 2.0, 2.4], "compartment": "engine_room"},
+  {"id": "lt_pump", "type": "test_lt_pump", "at": [1.5, 2.0, 2.4], "compartment": "engine_room"},
+  {"id": "lt_radiator", "type": "test_lt_radiator", "at": [0, 3.2, -3.5]}
  ],
  "connections": [
   {
@@ -158,8 +163,14 @@
   {"id": "reactor_cool_out", "network": "coolant", "from": "reactor.cool_out", "to": "coolant_pump.in"},
   {"id": "cool_to_engine", "network": "coolant", "from": "coolant_pump.out", "to": "main_engine.cool_in"},
   {"id": "engine_to_radiator", "network": "coolant", "from": "main_engine.cool_out", "to": "radiator_port.in"},
-  {"id": "radiator_return", "network": "coolant", "from": "radiator_port.out", "to": "reactor.cool_in"},
-  {"id": "computer_engine", "network": "data", "from": "flight_computer.data", "to": "main_engine.data"}
+  {"id": "radiator_cross", "network": "coolant", "from": "radiator_port.out", "to": "radiator_starboard.in", "concealed": true},
+  {"id": "radiator_return", "network": "coolant", "from": "radiator_starboard.out", "to": "reactor.cool_in"},
+  {"id": "computer_engine", "network": "data", "from": "flight_computer.data", "to": "main_engine.data"},
+  {"id": "lt_to_cabin", "network": "coolant", "from": "lt_pump.out", "to": "cabin_hx.in", "concealed": true},
+  {"id": "lt_cabin_engine", "network": "coolant", "from": "cabin_hx.out", "to": "engine_room_hx.in", "concealed": true},
+  {"id": "lt_to_radiator", "network": "coolant", "from": "engine_room_hx.out", "to": "lt_radiator.in", "concealed": true},
+  {"id": "lt_return", "network": "coolant", "from": "lt_radiator.out", "to": "lt_pump.in", "concealed": true},
+  {"id": "bus_lt_pump", "network": "power", "from": "bus.out", "to": "lt_pump.power", "concealed": true}
  ],
  "damage_regions": [
   {

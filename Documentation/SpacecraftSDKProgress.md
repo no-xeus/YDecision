@@ -14,11 +14,13 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S2 layered hulls | done | a172c66 | test_hull 12 OK; craft hull fit; CTest 24/24; hull asset PASS 22/22 |
 | S3 spatial architecture | done | 07bfef8 | 14 S3 cases; CTest 25/25 |
 | S4 equipment and routing | done | 977a637 | 24 S4 cases; tug routes build as .yda; CTest 28/28 |
+| S5 ship systems | done | see git log | systems_test 49 checks; ledgers balance; save/reload byte-identical; CTest 30/30 |
 
-Next task: S5 — fixed-step CPU ship simulation in `src/craft/` (no Jolt, no Vulkan) over the S4 graphs: propellant
-tanks, reactor output and power priority, switches, heat and coolant loops with radiators, O2 recycle, compartment
-gas/pressure/temperature through openings, breach isolation and state-derived emergency timer; conservation ledgers;
-save/reload equivalence via ydship-state/1; distant aggregation. `starved()`/`reach()` in network.h give connectivity.
+Next task: S6 — flight and continuous travel. Extend `ship::`/`Sim` flight (src/ship.*, src/sim.*, src/travel.*) rather
+than replace it: forces from `Systems::snapshot().thrust/torque` (thrusters push along local −z; orient the legacy
+fixture's thrusters in tools/craft_legacy_fixture.py), simplified aerodynamics from `aero_surface` parts, mass/CoG from
+`mass_properties(d, &state)`, jump drive and route state persisted, arrival exactly once, occupants feel acceleration
+in the ship frame, gravity switchable. Keep the game's controls and saves; label the aerodynamic model as simplified.
 Keep fixtures compact: `python3 -B tools/craft_format.py FILE` (CTest craft_format checks).
 Hull rings after hull edits:
 `python3 -B asset/yd-asset hull asset/recipes/ships/test_tug_hull.json --rings craft/ships/test_tug.hull.json --every 0.25`.
