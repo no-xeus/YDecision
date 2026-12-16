@@ -360,3 +360,39 @@ a new battery goes in the same way and the ramp closes. Gear retracts at 0.4 m/s
 leg down. Thrust turns with the tilt joint (forward, then up). Save and reload mid-motion is identical. CTest 34/34.
 Not covered: joint geometry in the renderer and Jolt (S9), landing-gear contact forces (S9 with the game's ground), hand
 reach to controls in the running game.
+
+## S8 — damage and repairs
+
+`src/craft/damage.*` over the systems state. An `Impact` (kinetic, thermal or explosive; ship-axis point; joules) lands
+on the damage region whose box holds it (or a named one; else NO_REGION) and is absorbed layer by layer from the outside:
+each layer takes up to `thickness × J/m` of its kind (test presets: armour 4e8, structure 2.5e8, utility 2e7, insulation
+and finish 5e6 J/m). Thermal energy is resisted fourfold but scorches the finish. Energy past the structure (the pressure
+boundary) opens one bounded breach per region (`dmg_<region>`, into its room; repeat hits enlarge it, capped at a quarter
+of the region's largest face; blasts make larger holes) and wears the parts the region covers. Utility integrity below a
+quarter breaks the region's routed connections (`State::broken`): every network treats them as cut, and systems raise
+HAZARD_FUEL / COOLANT / HYDRAULIC while the line holds fluid and HAZARD_ELECTRICAL while the cable is energised.
+`damage_view` gives per-layer integrity, hole, scorch and the deepest exposed layer from the same state, so pictures and
+function agree. No mesh fracture.
+
+Repairs. By hand: `patch` closes the region's hole and sets the structure to 0.5 (NO_BREACH otherwise), `reconnect`
+mends a line (NOT_BROKEN); `replace` / `install` (S5, S7) swap parts. Nanotech: a powered, working `repair_system`
+restores damaged critical parts at `rate_per_s` (scaled by its own condition) and the structure layer, where no hole is
+open, at `structure_rate_per_s` up to `structure_cap` (0.75); armour and finish are not restored (full restoration is a
+service; open creator decision). Failed parts stay failed unless `revive`. With `feedstock_kg_per_unit` > 0 it draws
+from `repair_feedstock` tanks anywhere aboard (no routed network, simplification) and raises REPAIR_NO_FEEDSTOCK when
+empty. Parts being mended carry `repairing`, the visual cue. Rates, caps and resources are test presets.
+
+Fixture: the tug's port engine-room region (armour 20 mm, structure 12, utility 100, insulation 50, finish 10) covers the
+fuel cell, coolant pump, fuel feed, a coolant line and the pump's cable; a `nanotech` unit; reactor and coolant pumps
+critical. Catalog: `test_feedstock_bin` (0.2 kg) for policy tests.
+
+Evidence (CPU, damage_test 38 checks): 2 MJ dents the armour by a quarter, no hole; 6 MJ of heat scorches the finish
+0.3; a 14 MJ hit leaves 0.7 MJ past the structure: a 0.14 m² hole, fuel feed, coolant line and cable cut, covered parts
+to 0.825, three hazards; the engine door shuts on the hole; the reactor starves and the battery carries; the pump loses
+its cable; the bus off kills the electrical hazard. Repeat hits grow the same breach, capped at 2.72 m². Patch and
+reconnect: the reactor runs, hazards clear. Nanotech restores the pump 0.05 in 100 s with the cue, leaves the fuel cell
+(not critical), stops structure at 0.75; unpowered it does nothing; a failed part is not revived by default, is with
+`revive`; 0.2 kg of feedstock at 10 kg/unit buys exactly 0.02, then REPAIR_NO_FEEDSTOCK, and a refill resumes it.
+Save and reload after damage is byte-identical. CTest 35/35.
+Not covered: damage decals and cutaway pictures (renderer, S9/S10), impacts from the game's collisions and weapons (S9
+wiring), professional service flows.

@@ -54,6 +54,14 @@
    "service": {"access": "internal"}
   },
   {
+   "id": "test_feedstock_bin",
+   "family": "tank",
+   "mass_kg": 10,
+   "size": [0.3, 0.3, 0.3],
+   "capabilities": {"capacity_kg": 0.2, "contents": "repair_feedstock"},
+   "service": {"access": "panel", "replace_s": 300}
+  },
+  {
    "id": "test_fuel_cell",
    "family": "tank",
    "mass_kg": 80,

@@ -2,6 +2,9 @@
 // 100 mm, insulation 50 mm, finish 10 mm; covers the fuel cell, coolant pump, fuel feed, a coolant line and the pump's
 // cable). Layer energies at the test presets: armour 8 MJ, structure 3 MJ, utility 2 MJ, insulation 0.25 MJ, finish 50 kJ.
 #include "craft/damage.h"
+#include "craft/json.h"
+
+#include <functional>
 
 #include <cmath>
 #include <cstdio>
@@ -21,6 +24,22 @@ static bool alert(const Systems& s, const char* code, const char* subject = null
 }
 static void run(Systems& s, double seconds) { for (int i = 0; i < int(seconds * 120 + 0.5); ++i) s.step({}, Environment::vacuum()); }
 static const RegionView& view(const Systems& s) { static std::vector<RegionView> v; v = damage_view(s); return v[0]; }
+// Edits the fixture's JSON text and loads it.
+static Loaded mutate(const std::function<void(json::Value&)>& f) {
+    auto v = json::parse(*json::read_file(TUG));
+    f(*v);
+    json::Writer w;
+    w.raw(*v);
+    return load_text(w.str(), TUG);
+}
+static json::Value* by_id(json::Value& v, const char* list, const char* id) {
+    for (auto& x : const_cast<json::Value*>(v.get(list))->items) if (x.get("id") && x.get("id")->s == id) return &x;
+    return nullptr;
+}
+static bool room_isolated(const Systems& s) {
+    const int i = s.definition().find("compartment", "engine_room");
+    return i >= 0 && s.snapshot().rooms[size_t(i)].isolated;
+}
 static const dvec3 PORT(-1.9, 1.2, 2.0);   // inside the region's box
 
 int main() {
@@ -110,6 +129,37 @@ int main() {
         dead.set_condition("coolant_pump", 0);
         run(dead, 60);
         check(dead.state().components.at("coolant_pump").condition == 0, "a failed part is replaced, not revived (by default)");
+    }
+
+    std::printf("-- Repair policy: feedstock and revival are configurable\n");
+    {
+        // 10 kg of feedstock per unit of condition, one 0.2 kg bin: 0.02 of condition, then it starves.
+        Loaded f = mutate([](json::Value& v) {
+            json::Value* n = by_id(v, "components", "nanotech");
+            n->members.push_back({"params", *json::parse(R"({"feedstock_kg_per_unit": 10, "revive": 1})")});
+            const_cast<json::Value*>(v.get("components"))->items.push_back(*json::parse(R"({"id": "feed_bin", "type": "test_feedstock_bin", "at": [0.6, -0.9, 5.5]})"));
+        });
+        for (const auto& e : f.diagnostics) if (e.error) std::printf("      %s %s\n", e.code.c_str(), e.message.c_str());
+        check(f.ok(), "a tug with a feedstock bin and a reviving nanotech unit loads");
+        if (f.ok()) {
+            const Definition& fd = *f.def;
+            Systems a(fd, fresh(fd, 0.8));
+            a.edit_state().components.at("feed_bin").fill = 1;
+            a.set_condition("coolant_pump", 0.5);
+            run(a, 100);
+            const double got = a.state().components.at("coolant_pump").condition - 0.5;
+            check(std::abs(got - 0.02) < 1e-9 && a.state().components.at("feed_bin").fill < 1e-9, "repair stops where the feedstock runs out", got);
+            check(alert(a, "REPAIR_NO_FEEDSTOCK", "nanotech"), "and says why");
+            a.edit_state().components.at("feed_bin").fill = 1;   // a refill (by hand or service)
+            run(a, 1);
+            check(!alert(a, "REPAIR_NO_FEEDSTOCK") && a.state().components.at("coolant_pump").condition > 0.52, "refilled, it carries on");
+
+            Systems b(fd, fresh(fd, 0.8));
+            b.edit_state().components.at("feed_bin").fill = 1;
+            b.set_condition("coolant_pump", 0);
+            run(b, 10);
+            check(std::abs(b.state().components.at("coolant_pump").condition - 0.005) < 1e-9, "revive on: a failed critical part comes back", b.state().components.at("coolant_pump").condition);
+        }
     }
 
     std::printf("-- Persistence\n");

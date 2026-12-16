@@ -156,6 +156,12 @@ target_link_libraries(joints_test PRIVATE craft)
 target_compile_options(joints_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers -O2)
 target_compile_definitions(joints_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
 add_test(NAME craft_joints COMMAND joints_test)
+
+add_executable(damage_test tests/damage_test.cpp)
+target_link_libraries(damage_test PRIVATE craft)
+target_compile_options(damage_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers -O2)
+target_compile_definitions(damage_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
+add_test(NAME craft_damage COMMAND damage_test)
 add_test(NAME craft_cli_simulate COMMAND yd-craft simulate "${CMAKE_SOURCE_DIR}/craft/ships/test_tug.ship.json" --seconds 5 --occupants cabin:2 --breach engine_room:0.01)
 # The tug's hull rings are generated from its recipe: they must be current.
 find_package(Python3 COMPONENTS Interpreter QUIET)
