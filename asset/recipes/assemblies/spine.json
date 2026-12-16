@@ -1,0 +1,18 @@
+{
+  "id": "spine",
+  "kind": "assembly",
+  "description": "A spacecraft spine from reusable parts: four hull sections joined flange to flange, fuel drums as tanks on the side hardpoints of the middle two, and a crate on top of the first; the last section is turned a quarter round its axis. Every instance but the first is placed by sockets alone.",
+  "components": {"section": "../components/hull_section.json", "tank": "../drum_fuel.json", "cargo": "../crate_industrial.json"},
+  "instances": [
+    {"name": "s1", "component": "section", "at": [0, 1.8, 0]},
+    {"name": "s2", "component": "section", "attach": {"socket": "fore", "to": "s1.aft"}},
+    {"name": "s3", "component": "section", "attach": {"socket": "fore", "to": "s2.aft"}},
+    {"name": "s4", "component": "section", "attach": {"socket": "fore", "to": "s3.aft", "turn": 90}},
+    {"name": "tank_2l", "component": "tank", "attach": {"socket": "top", "to": "s2.left"}},
+    {"name": "tank_2r", "component": "tank", "attach": {"socket": "top", "to": "s2.right"}},
+    {"name": "tank_3l", "component": "tank", "attach": {"socket": "top", "to": "s3.left"}},
+    {"name": "tank_3r", "component": "tank", "attach": {"socket": "top", "to": "s3.right"}},
+    {"name": "cargo", "component": "cargo", "attach": {"socket": "fork", "to": "s1.top"}}
+  ],
+  "sockets": [{"name": "nose", "from": "s1.fore"}, {"name": "tail", "from": "s4.aft"}]
+}

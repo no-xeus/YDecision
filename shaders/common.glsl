@@ -22,7 +22,7 @@ struct Patch {
 };
 struct Thing {
     vec3 pos;            // from the camera
-    uint kind;           // 0 crate, 1 ball, 2 the person: a capsule, only for the sky it hides, 3 plain, 4 lamp, 6 flame
+    uint kind;           // 0 crate, 1 ball, 2 the person: a capsule, only for the sky it hides, 3 plain, 4 lamp, 6 flame, 7 an asset's shadow box
     vec4 rot;
     vec3 half_size;
     float reach;         // radius of a sphere around it
@@ -203,7 +203,12 @@ layout(buffer_reference, scalar) readonly buffer Frame {
     vec4 wind;           // xyz: towards, metres a second, from the camera's axes of the world; w: gusts 0..1
     vec4 pushers[8];     // feet that bend the grass: from the camera, w radius; 0 where none
     FloraBlock flora;
-    uint has_flora;
+    uint has_flora;      // 1 when plants are drawn
+    vec3 props_across;   // the assets' shadow map (src/assets.h): its axes and middle from the camera, half its width
+    float props_reach;
+    vec3 props_along;
+    uint props_on;       // 1 when it holds this frame's assets
+    vec3 props_sun, props_middle;
     vec4 weather; // cloud, rain mm/h, local C, humidity
     vec4 ocean; // radius, eye above tide, wave amplitude, local phase
     vec4 waves; // underwater depth, clock seconds, lightning, visibility weight

@@ -1,0 +1,11 @@
+{
+  "id": "test_assembly",
+  "kind": "assembly",
+  "description": "CTest: the fixture three times, one by an array, one nested; read back by the C++ reader (stream_test).",
+  "components": {"fixture": "fixture.json", "pair": {"assembly": "fixture_pair.json"}},
+  "instances": [
+    {"name": "one", "component": "fixture", "at": [0, 0, 0], "rot": [0, 30, 0]},
+    {"name": "row", "component": "fixture", "at": [2, 0, 0], "array": {"count": 2, "step": [1.5, 0, 0]}},
+    {"name": "nested", "component": "pair", "at": [0, 0, 4], "rot": [0, 90, 0], "scale": 0.5}
+  ]
+}

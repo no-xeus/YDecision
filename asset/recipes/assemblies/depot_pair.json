@@ -1,0 +1,11 @@
+{
+  "id": "depot_pair",
+  "kind": "assembly",
+  "description": "Two depots, the second joined to the end of the first through the depots' own sockets: an assembly of assemblies, flattened with name paths (north/wall_a).",
+  "components": {"depot": {"assembly": "depot.json"}},
+  "instances": [
+    {"name": "north", "component": "depot", "at": [0, 0, 0]},
+    {"name": "south", "component": "depot", "attach": {"socket": "start", "to": "north.open_end"}}
+  ],
+  "sockets": [{"name": "open_end", "from": "south.open_end"}]
+}

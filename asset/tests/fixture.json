@@ -1,0 +1,69 @@
+{
+ "id": "test_fixture",
+ "class": "prop",
+ "materials": {
+  "paint": {
+   "preset": "painted_steel_green",
+   "layers": [
+    {
+     "type": "edge_wear",
+     "to": "bare_steel"
+    },
+    {
+     "type": "grime"
+    }
+   ]
+  },
+  "steel": "bare_steel"
+ },
+ "parts": [
+  {
+   "name": "body",
+   "shape": "rounded_box",
+   "size": [
+    0.6,
+    0.4,
+    0.4
+   ],
+   "radius": 0.02,
+   "material": "paint",
+   "at": [
+    0,
+    0.2,
+    0
+   ]
+  },
+  {
+   "name": "handle",
+   "shape": "tube",
+   "bezier": [
+    [
+     -0.1,
+     0.4,
+     0
+    ],
+    [
+     -0.1,
+     0.48,
+     0
+    ],
+    [
+     0.1,
+     0.48,
+     0
+    ],
+    [
+     0.1,
+     0.4,
+     0
+    ]
+   ],
+   "radius": 0.012,
+   "material": "steel",
+   "collide": "none"
+  }
+ ],
+ "collision": {
+  "mode": "parts"
+ }
+}

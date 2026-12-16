@@ -64,10 +64,14 @@ struct FrameData {
     glm::vec4 pushers[8];
     VkDeviceAddress flora;
     uint32_t has_flora;
+    Sky::PropShadow props;
     glm::vec4 weather, ocean, waves;
     Weather::CloudMap coverage;
 };
-static_assert(offsetof(FrameData, flora) == 1176);
+static_assert(offsetof(FrameData, flora) == 1176 && offsetof(FrameData, props) == 1188 && sizeof(Sky::PropShadow) == 56);
+// Frame.weather onwards in shaders/common.glsl (scalar layout): after the assets' shadow map.
+static_assert(offsetof(FrameData, weather) == 1244 && offsetof(FrameData, coverage) == 1292 && sizeof(Weather::CloudMap) == 2197 * 4);
+static_assert(sizeof(FrameData) == 1292 + 2197 * 4);
 static_assert(offsetof(FrameData, grade) == 972 && offsetof(FrameData, surface) == 1020);
 static_assert(offsetof(FrameData, stones) == 120 && offsetof(FrameData, air) == 164 && sizeof(Sky::Relief) == 68);
 
@@ -281,6 +285,7 @@ VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposur
     for (size_t i = 0; i < pushers.size(); ++i) d.pushers[i] = pushers[i];
     d.flora = flora;
     d.has_flora = flora != 0;
+    d.props = props;
     if (site) {
         const auto offset = site->local(cam.pos);
         d.site_height = float(glm::dot(cam.pos-site->centre,glm::cross(site->right,site->forward)));

@@ -1,0 +1,54 @@
+{
+  "id": "crate_industrial",
+  "class": "prop",
+  "description": "A steel equipment crate from the repair yard: pressed side ribs, recessed end handles, hazard-striped lid band, worn to bare steel where hands and forks hit it.",
+  "provenance": {"source": "procedural", "author": "yd-asset benchmark", "licence": "project"},
+  "materials": {
+    "paint": {"preset": "painted_steel_green", "layers": [
+      {"type": "tint", "to": {"albedo": [0.06, 0.085, 0.05], "rough": 0.6, "metal": 0}, "scale": 0.3, "amount": 0.7},
+      {"type": "edge_wear", "to": "bare_steel", "width": 2.5, "scale": 0.04, "seed": 1},
+      {"type": "scratches", "to": "bare_steel", "density": 10, "length": 0.15, "seed": 5},
+      {"type": "rust", "to": "rust", "coverage": 0.04, "drips": 0.12, "scale": 0.08, "seed": 6},
+      {"type": "grime", "to": "dirt", "power": 0.7, "scale": 0.15},
+      {"type": "dust", "to": "dust", "facing": 0.3, "scale": 0.1, "amount": 0.5},
+      {"type": "height", "kind": "fbm", "scale": 0.015, "amp": 0.00006}
+    ]},
+    "hazard": {"preset": "hazard_yellow", "layers": [
+      {"type": "stripes", "to": "painted_black", "direction": [1, 0, 1], "width": 0.06},
+      {"type": "edge_wear", "to": "bare_steel", "width": 3.0, "scale": 0.03, "seed": 2},
+      {"type": "scratches", "to": "bare_steel", "density": 6, "length": 0.1, "seed": 7},
+      {"type": "grime", "to": "dirt", "power": 0.7}
+    ]},
+    "steel": {"preset": "galvanized", "layers": [
+      {"type": "rust", "to": "rust_dark", "coverage": 0.15, "scale": 0.02},
+      {"type": "grime", "to": "dirt"}
+    ]},
+    "rubber": {"preset": "rubber", "layers": [{"type": "dust", "to": "dust", "facing": 0.6, "amount": 0.6}]}
+  },
+  "parts": [
+    {"name": "body", "shape": "rounded_box", "size": [1.0, 0.46, 0.6], "radius": 0.018, "seg": 4, "div": 4, "material": "paint",
+     "at": [0, 0.29, 0],
+     "blender": {"cut": [{"shape": "rounded_box", "size": [0.08, 0.12, 0.34], "radius": 0.02, "at": [0.5, 0.02, 0], "mirror": "x"}]}},
+    {"name": "lid_band", "shape": "rounded_box", "size": [1.02, 0.05, 0.62], "radius": 0.008, "material": "hazard", "at": [0, 0.5, 0]},
+    {"name": "lid", "shape": "rounded_box", "size": [0.94, 0.03, 0.54], "radius": 0.01, "material": "paint", "at": [0, 0.535, 0]},
+    {"name": "skid", "shape": "rounded_box", "size": [0.09, 0.06, 0.62], "radius": 0.008, "material": "rubber", "at": [0.36, 0.03, 0], "mirror": "x"},
+    {"name": "guard_front", "shape": "rounded_box", "size": [0.08, 0.5, 0.05], "radius": 0.01, "material": "paint", "at": [0.48, 0.29, 0.29], "mirror": "x"},
+    {"name": "guard_back", "shape": "rounded_box", "size": [0.08, 0.5, 0.05], "radius": 0.01, "material": "paint", "at": [0.48, 0.29, -0.29], "mirror": "x"},
+    {"name": "rib", "shape": "rounded_box", "size": [0.8, 0.035, 0.02], "radius": 0.008, "material": "paint", "at": [0, 0.18, 0.305],
+     "array": {"count": 2, "step": [0, 0.2, 0]}, "mirror": "z", "collide": "none"},
+    {"name": "handle", "shape": "tube", "radius": 0.011, "seg": 12, "material": "steel", "collide": "none",
+     "bezier": [[0.47, 0.30, -0.12], [0.535, 0.30, -0.12], [0.535, 0.30, 0.12], [0.47, 0.30, 0.12]], "mirror": "x"},
+    {"name": "latch", "shape": "box", "size": [0.07, 0.09, 0.025], "material": "steel", "at": [0.28, 0.47, 0.312], "mirror": "x",
+     "blender": {"bevel": 0.004, "segments": 2}, "collide": "none"},
+    {"name": "rivets", "shape": "lathe", "profile": [[0.007, 0], [0.007, 0.0015], [0.0045, 0.0035], [0, 0.004]], "seg": 12,
+     "material": "paint", "rot": [90, 0, 0], "at": [-0.36, 0.13, 0.3], "array": {"count": 10, "step": [0.08, 0, 0]},
+     "mirror": "z", "detail": "high"},
+    {"name": "plate", "shape": "rounded_box", "size": [0.3, 0.16, 0.006], "radius": 0.002, "material": "paint",
+     "at": [0, 0.29, 0.301], "detail": "high"},
+    {"name": "bolts", "shape": "cylinder", "radius": 0.009, "height": 0.005, "seg": 6, "material": "steel",
+     "rot": [90, 0, 0], "at": [0.48, 0.1, 0.314], "array": {"count": 3, "step": [0, 0.19, 0]}, "mirror": "x", "detail": "high"}
+  ],
+  "lod": {"ratios": [1, 0.5, 0.25, 0.1]},
+  "collision": {"mode": "parts"},
+  "sockets": [{"name": "stack", "at": [0, 0.55, 0], "dir": [0, 1, 0]}, {"name": "fork", "at": [0, 0.03, 0], "dir": [0, -1, 0]}]
+}

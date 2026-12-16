@@ -1,0 +1,25 @@
+{
+  "id": "boulder",
+  "class": "prop",
+  "description": "A weathered granite boulder half sunk in the ground: ridged fractures, lichen and moss on top, dirt in the cracks. The streaming-heavy case: dense LOD 0, aggressive far LODs, a few convex hulls.",
+  "provenance": {"source": "procedural", "author": "yd-asset benchmark", "licence": "project"},
+  "materials": {
+    "rock": {"preset": "rock_granite", "variation": 0.18, "scale": 0.3, "layers": [
+      {"type": "tint", "to": {"albedo": [0.13, 0.125, 0.115], "rough": 0.85, "metal": 0}, "scale": 0.5, "amount": 0.8},
+      {"type": "tint", "to": {"albedo": [0.36, 0.37, 0.33], "rough": 0.9, "metal": 0}, "scale": 0.04, "amount": 0.2, "seed": 4},
+      {"type": "grime", "to": "dirt", "power": 0.6, "scale": 0.12, "amount": 1.0},
+      {"type": "moss", "to": "moss", "facing": 0.55, "scale": 0.2, "seed": 2},
+      {"type": "dust", "to": "dust", "facing": 0.25, "scale": 0.3, "amount": 0.3},
+      {"type": "height", "kind": "ridged", "scale": 0.06, "amp": 0.004, "octaves": 4},
+      {"type": "height", "kind": "fbm", "scale": 0.012, "amp": 0.0012, "octaves": 4, "seed": 9}
+    ]}
+  },
+  "parts": [
+    {"name": "rock", "shape": "icosphere", "radius": 0.8, "subdiv": 5, "material": "rock", "scale": [1.15, 0.7, 0.95],
+     "ops": [{"op": "displace", "kind": "ridged", "amp": 0.16, "scale": 0.9, "seed": 3, "octaves": 4},
+             {"op": "displace", "kind": "fbm", "amp": 0.05, "scale": 0.22, "seed": 8, "octaves": 4},
+             {"op": "flatten", "below": -0.42}]}
+  ],
+  "lod": {"ratios": [0.9, 0.3, 0.1, 0.03]},
+  "collision": {"mode": "decompose", "max_hulls": 6, "max_points": 32}
+}

@@ -39,7 +39,16 @@ public:
     glm::vec4 wind{0};                   // from the camera's world axes, m/s; w gusts
     std::array<glm::vec4, 8> pushers{};  // from the camera; w radius
     VkDeviceAddress flora = 0;           // plants of this frame, see flora.h; 0: none
+    struct PropShadow {                  // as Frame.props_* in shaders/common.glsl
+        glm::vec3 across{0};
+        float reach = 0;
+        glm::vec3 along{0};
+        uint32_t on = 0;
+        glm::vec3 sun{0}, middle{0};
+    } props;                             // the assets' shadow map this frame, see assets.h
+    void show_props(VkImageView map) { show(14, map, smooth_); }
     VkPipelineLayout layout;
+    std::array<VkDescriptorSetLayout, 2> set_layouts() const { return {seen_layout_, made_layout_}; }   // sets 0 and 1 of `layout`
     static constexpr VkShaderStageFlags STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
     static constexpr uint32_t PUSH = 240;
 

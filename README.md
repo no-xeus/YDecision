@@ -10,12 +10,19 @@ ship to fly, land and walk about in, air, clouds and shadows of mountains, custo
     ./build/yd --shots <folder>         # pictures of all places, no window
     ./build/yd --studio <folder> [--rig studio|overcast|indoor|night]   # old and scanned head side by side, see Documentation/Portrait.md
     ./build/yd --descent <folder>       # flies from space to the ground and measures it
+    ./build/yd --asset-bench <folder>   # the benchmark assets: against their previews, close up, by the thousand
+    ./build/yd --asset-stream <folder>  # hundreds of distinct assets streamed past (build them with `yd-asset family`)
+    ./build/yd --asset-assembly <x.yds> <folder>   # an assembly (`cmake --build build --target assemblies`) on the ground
+    ./build/yd --asset-diverse <folder> # distinct assets against instances, mesh shadows against boxes; `asset/yd-asset inspect <folder>`
+    ./build/yd --shots <folder> --only combined   # the benchmark assets in the eight weather scenes, with frame-time tails
 
 Needs clang or gcc, CMake, glslc and SDL3; the other libraries are fetched at the versions in `CMakeLists.txt`.
 `--validate` checks every Vulkan call and needs the package `Vulkan-ValidationLayers`.
 
 F changes between flying and walking. WASD move, Shift faster, Space jumps. Click holds the mouse, then throws a ball; the right
 button throws a crate. B piles up crates, C clears, 1-8 places, F1 figures, F11 full screen, Esc frees the mouse, then quits.
+F7 lays out the four benchmark assets in front of you (`cmake --build build --target assets` first; `--assets <folder>`
+reads them from elsewhere), and F8 cycles their debug views: lit, albedo, normals, LODs, materials, texture levels.
 Flying: Space / Ctrl up and down, Q E roll, wheel sets the speed, which also follows the height above the ground.
 
 M opens the map: pick planet or moon, a place, ground, air or orbit, and how to arrive; the ship comes with all that is in it. Places can be
@@ -46,6 +53,10 @@ I engines, C assist, G legs, O ramp, T view from outside, Alt look round, K brea
 - `src/travel`: places, level ground, jumping there. `src/menu`: the map.
 - `src/gpu`: device, window, memory. `src/renderer`: what is drawn, in which order. `shaders/`: how it looks.
 - `src/sky`: what the card works out beside the triangles: air, shadows of mountains, clouds, exposure. `src/stones`: loose stones.
+- `asset/`: the asset authoring tools (recipes in, `.yda` out) and `asset/runtime/`, the reader and streaming rules the game
+  uses. `src/assets` streams and draws `.yda` files, `src/proxy` gives them Jolt collision, `src/yard` lays out the benchmarks.
+  `asset/yd-asset ops` lists what a recipe can say; parts can import OBJ, glTF, FBX or .blend files, and
+  `asset/yd-asset assemble` lays components out by sockets. See Documentation/AssetAuthoring.md.
 
 ## Rules that keep it precise
 

@@ -50,7 +50,7 @@ target_link_libraries(thirdparty PUBLIC Vulkan::Headers SDL3::SDL3 glm::glm ${CM
 # Shaders become C arrays inside the program.
 find_program(GLSLC glslc REQUIRED)
 set(SPV)
-foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert water.frag sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag face.vert face.frag eye.vert eye.frag hair.vert hair.frag flora.comp flora.vert flora.frag)
+foreach(s terrain.vert terrain.frag thing.vert thing.frag asset.vert asset.frag fullscreen.vert water.frag sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag face.vert face.frag eye.vert eye.frag hair.vert hair.frag flora.comp flora.vert flora.frag)
   set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
   set(extra_shader_deps)
   if(s STREQUAL "flora.comp")
@@ -63,6 +63,8 @@ foreach(s terrain.vert terrain.frag thing.vert thing.frag fullscreen.vert water.
     list(APPEND extra_shader_deps shaders/portrait.glsl shaders/studio.glsl shaders/probe.glsl)
   elseif(s MATCHES "^(face|eye|hair)")
     list(APPEND extra_shader_deps shaders/head.glsl shaders/lit.glsl shaders/probe.glsl)
+  elseif(s MATCHES "^asset")
+    list(APPEND extra_shader_deps shaders/asset.glsl)
   endif()
   add_custom_command(OUTPUT ${out}
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${out} ${CMAKE_SOURCE_DIR}/shaders/${s}
@@ -106,16 +108,17 @@ if(YD_FIT_WARDROBE)
   endif()
 endif()
 set_source_files_properties(src/figure.cpp PROPERTIES COMPILE_DEFINITIONS BODY_MESH="${body_mesh}" OBJECT_DEPENDS "${body_mesh}")
-add_library(sim STATIC src/sim.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp src/farm.cpp)
+add_library(sim STATIC src/sim.cpp src/proxy.cpp src/travel.cpp src/moves.cpp src/figure.cpp src/look.cpp src/residents.cpp src/sites.cpp src/farm.cpp)
 target_compile_options(sim PRIVATE -Wall -Wextra)
-target_link_libraries(sim PUBLIC world PRIVATE Jolt)
+target_link_libraries(sim PUBLIC world yda PRIVATE Jolt)
 
-add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/flora.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/portrait.cpp src/renderer.cpp ${SPV})
+add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/flora.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/portrait.cpp src/assets.cpp src/yard.cpp src/renderer.cpp ${SPV})
 set_source_files_properties(src/suit.cpp PROPERTIES COMPILE_DEFINITIONS YD_PROBE="${CMAKE_SOURCE_DIR}/models/studio.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/studio.bin")
 set_source_files_properties(src/portrait.cpp PROPERTIES COMPILE_DEFINITIONS PORTRAIT_BIN="${CMAKE_SOURCE_DIR}/models/portrait.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/portrait.bin")
 target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
+target_compile_definitions(yd PRIVATE YD_ASSETS="${CMAKE_BINARY_DIR}/assets")   # where `--target assets` builds the benchmarks
 target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-target_link_libraries(yd PRIVATE sim thirdparty)
+target_link_libraries(yd PRIVATE sim thirdparty yda)
 
 enable_testing()
 foreach(t world sim ship grip figure site ecology weather fauna civilisation conflict)
@@ -124,6 +127,17 @@ foreach(t world sim ship grip figure site ecology weather fauna civilisation con
   target_link_libraries(${t}_test PRIVATE sim)
   add_test(NAME ${t} COMMAND ${t}_test)
 endforeach()
+# Asset collision against what is drawn and in the simulation; the benchmark assets if built, else the fixture.
+add_executable(proxy_test tests/proxy_test.cpp)
+target_include_directories(proxy_test PRIVATE src)
+target_link_libraries(proxy_test PRIVATE sim)
+target_compile_definitions(proxy_test PRIVATE YD_ASSETS="${CMAKE_BINARY_DIR}/assets")
+
+# The .yda reader and streamer, which the game links, and the asset authoring tools' tests (asset/, Documentation/AssetAuthoring.md).
+option(YD_ASSET_TOOLS "Test the asset authoring tools" ON)
+add_subdirectory(asset)
+add_test(NAME proxy COMMAND proxy_test)
+set_tests_properties(proxy PROPERTIES FIXTURES_REQUIRED yda_fixture)
 
 # Optional offline garment diagnostics. Blender is not required for gameplay.
 find_program(YD_BLENDER blender)

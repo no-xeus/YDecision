@@ -12,7 +12,11 @@ Start on `feature/world-ecology-design`, PR #1. Baseline engine commit `01e3540`
 - Do not claim a build, test, screenshot or performance measurement that was not actually executed. If a hardware or dependency blocker exists, record exact command/error and continue only independent safe work. Stop before changes that require an unvalidated dependency or incompatible save migration.
 - Keep a brief checkpoint in this file or the audit when ending a milestone: commit, changed files, tests/results, remaining blockers, exact next action. Commit coherent changes separately; leave engine and PR merge untouched unless authorized.
 
-## Current checkpoint · P7 feature branch
+## Current checkpoint · A7 integration on feature/asset-authoring
+
+P0–P7 (engine 9ef5896) merged into feature/asset-authoring at 1c32b98, with fixes in 529755b and b5d176f. Not merged into engine; that waits for review. Frame keeps the assets' props_* fields before weather, ocean, waves and coverage, with offsets asserted in src/sky.cpp. GPU pass 3 is water and pass 4 is assets. Results: CTest 19/19 (also in a fresh clone without benchmark assets), Vulkan parity 20,480/20,480, and 0 validation messages across weather, conflict, `--only combined`, the 130 shots, descent and the four asset benchmarks. Weather card times match engine within 0.04 ms; 16 assets add 0.01–0.13 ms; memory rose from 1,402 to 1,418 MiB. Tables and open items are in AssetAuthoring.md "Integration with the living planet (A7)". Next: review, then the engine merge. Open: play in a window, a restart with placed assets, plants through props.
+
+## Historical checkpoint · P7 feature branch
 
 Implementation `b0927d9` on `feature/world-ecology-design`. See [CodebaseAudit.md](CodebaseAudit.md) for costs, comparison runs and visual findings.
 

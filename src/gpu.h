@@ -40,6 +40,8 @@ public:
     Image make_table(VkFormat format, VkExtent3D size, uint32_t layers, VkImageUsageFlags usage, VkImageViewType view);   // for shaders to read and write
     // A picture whose levels lie one after another in `data`, squeezed in blocks of 16 bytes for 4x4 points.
     Image make_picture(VkFormat format, uint32_t size, uint32_t levels, std::span<const unsigned char> data);
+    // The same, empty and without waiting: for levels copied in later with a frame's own commands. Also a copy source.
+    Image make_levels(VkFormat format, uint32_t size, uint32_t levels);
     void drop(Image& i);
     Buffer make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool from_cpu);
     void drop(Buffer& b);
@@ -66,8 +68,9 @@ public:
     int frame = 0;                     // 0..FRAMES-1
     uint32_t generation = 0;           // grows whenever the size or the pictures change
     double gpu_ms = 0;                 // time the card spent on a recent frame
-    // Times of parts of a frame: a pass is marked when it starts and when it is done. 0 ground, 1 making plants, 2 plants, 3 water.
-    static constexpr int PASSES = 4;
+    // Times of parts of a frame: a pass is marked when it starts and when it is done. 0 ground, 1 making plants, 2 plants,
+    // 3 water, 4 assets (src/assets.h).
+    static constexpr int PASSES = 5;
     double pass_ms[PASSES] = {};
     void mark(VkCommandBuffer cmd, int pass, bool done);
     std::pair<VkDeviceSize, VkDeviceSize> budget() const;   // device memory in use, and what the driver offers; 0 unknown

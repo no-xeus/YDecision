@@ -95,7 +95,9 @@ Gpu::Gpu(SDL_Window* window, VkExtent2D want, bool vsync, bool validate) : size(
     f13.dynamicRendering = f13.synchronization2 = f13.shaderDemoteToHelperInvocation = VK_TRUE;
     VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13};
     f12.bufferDeviceAddress = f12.scalarBlockLayout = f12.descriptorBindingPartiallyBound = VK_TRUE;
+    f12.runtimeDescriptorArray = f12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;   // asset textures, src/assets.h
     VkPhysicalDeviceFeatures2 f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f12};
+    f.features.multiDrawIndirect = f.features.drawIndirectFirstInstance = VK_TRUE;          // instanced asset draws
     f.features.fillModeNonSolid = f.features.textureCompressionBC = f.features.samplerAnisotropy = VK_TRUE;
     f.features.shaderInt64 = f.features.shaderStorageImageExtendedFormats = VK_TRUE;
     f.features.drawIndirectFirstInstance = VK_TRUE;  // Flora partitions the indirect instance buffer
@@ -466,6 +468,27 @@ Image Gpu::make_picture(VkFormat fmt, uint32_t side, uint32_t levels, std::span<
     VK(vkQueueWaitIdle(queue));
     vkDestroyCommandPool(device, pool, nullptr);
     drop(from);
+    return i;
+}
+
+Image Gpu::make_levels(VkFormat fmt, uint32_t side, uint32_t levels) {
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.imageType = VK_IMAGE_TYPE_2D;
+    ci.format = fmt;
+    ci.extent = {side, side, 1};
+    ci.mipLevels = levels;
+    ci.arrayLayers = 1;
+    ci.samples = VK_SAMPLE_COUNT_1_BIT;
+    ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    VmaAllocationCreateInfo aci{};
+    aci.usage = VMA_MEMORY_USAGE_AUTO;
+    Image i;
+    VmaAllocationInfo info{};
+    VK(vmaCreateImage(memory, &ci, &aci, &i.image, &i.memory, &info));
+    i.sampled = info.size;
+    sampledBytes += info.size;
+    VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0, i.image, VK_IMAGE_VIEW_TYPE_2D, fmt, {}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1}};
+    VK(vkCreateImageView(device, &vci, nullptr, &i.view));
     return i;
 }
 

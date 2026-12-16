@@ -104,3 +104,83 @@ Grass clumps are fuller, near conifer shoots less regular and clearing and half-
 - **Vulkan and VRAM.** The RX 9070 XT passed 20,480 terrain samples including the packed damage mask decoded by the actual terrain and flora shader helper. Eight 1280×720 conflict captures took 4.68–6.04 ms on the card. Eight weather regressions took 4.72–6.65 ms, against the recorded P6 range of 4.76–6.54 ms. The pre-render-change repeat on this machine was 4.68–6.43 ms. Water took 0.072–0.326 ms. Reported device usage was 1,402 MiB in all three sets. The extra fixture buffer capacity is 40 KiB across two frames. Terrain vertices remain 40 bytes. Synchronization validation reported zero complaints. RADV printed its nonconformance warning.
 - **Visual review.** Fixed forest and rail cameras show the impact, hour 800 and hour 1,600 beside intact views. The forest opens around the wreck, the compacted approach fades, trees return around the graded core and a buried frame remains. The rail towers lose their upper sections, rebuild in stages and retain a different finish. Weather and lighting were held fixed for these comparisons. The wreck consists of box fixtures. The existing weather captures cover rain, overcast, daylight, snow, a flooded bank, coast, open water and underwater.
 - **Scope.** Repairs and succession are regional and staged. The first playable uses local displaced cohorts, a trial wreck and one destructible infrastructure group. Large-area impact art, cross-region refugee travel and manual playthrough of the full dialogue route remain outside the verified cases. The original separate dispatch/region file write risk still applies.
+
+## Asset authoring framework, 2026-12-16
+Added asset/ on its own branch (feature/asset-authoring): the yda Python package (NumPy only), the asset/blender/run.py
+adapter (reuses models/kit.py), the C++ reader asset/runtime/yda.h, four benchmark recipes and Documentation/AssetAuthoring.md.
+CMake gains `YD_ASSET_TOOLS` (on), the `yda` library and the `assets` target. No file in src/, shaders/ or models/ changed;
+models/portrait/pack.py's encoders are read, not modified. CTest 10/10: the six suites, plus asset_fixture, asset (C++ reader),
+asset_py (29 Python tests) and asset_blender. All four benchmarks pass validation with no warnings at 2048 px. Not checked:
+Vulkan (nothing draws .yda yet) and in-engine art or performance. The previews are CPU renders of the compressed data. Risks:
+build time (about 5 min per asset at 2048 px), BC7 mode 6 only, and no renderer path. See the PROPOSED rows in Decisions.md.
+
+## `.yda` in the game, 2026-12-16
+feature/asset-authoring: hardened reader (bounds, overlaps, overflow, groups, duplicates, indices, ranges, textures,
+collision; a fuzz and truncation test under ASan and UBSan), streaming rules and a reader pool (asset/runtime/yda_stream),
+src/assets with shaders/asset.*, src/proxy, src/yard, `--asset-bench`, F7/F8. Shared code touched: gpu (four timer passes,
+descriptor indexing and multi-draw features, `make_levels`), renderer (asset pass, Thing kind 7), sim (asset bodies,
+`fixed`). No change to terrain, destruction, persistence, ship, figure or saves. Authoring: collision hulls are
+tighter, and the preview's depth test is fixed. CTest 13/13. Vulkan validation clean. Art and performance results are in
+AssetAuthoring.md. Not checked: devices without descriptor indexing, other vendors, the debug views under validation
+in a window.
+
+
+## Asset streaming at scale (A6.1), 2026-12-16
+feature/asset-authoring: content digests in `.yda` metadata (tool 1.1; asset/yda/export.py, validate.py `CONTENT`), C++ BLAKE2b
+(asset/runtime/yda_hash), per-group verification on the reader thread, texture keys over all levels, shared-cost planning,
+descriptor sets taken and given back, dormant assets, arena relocation (src/assets), `--asset-stream` (src/main.cpp),
+`yd-asset family` and `yda.identity`. Shared code touched: none outside src/assets and src/main.cpp. CTest 13/13 in the
+working build. In a fresh checkout with no benchmark assets built, `proxy` fails its fixture bounds check (0.072 m); HEAD
+16a9189 fails the same way, so this predates A6.1. Vulkan: `--validate --asset-stream` gives 0 messages in both runs, after
+`TRANSFER_SRC` was added to the arenas. Performance and identity results are in AssetAuthoring.md. Not checked: a cold page
+cache, devices other than RADV on the RX 9070, and budgets below the group-0 floor beyond reporting it.
+
+## Asset imports, caching and assemblies (A6.2), 2026-12-16
+feature/asset-authoring: yda/importers.py (OBJ/MTL, glTF/GLB, and FBX, .blend and others through Blender's convert job),
+png.py, nearest.py, transfer.py (material and normal transfer, CPU high-poly bake), cache.py with build.py staged, assembly.py
+and `assemble`, asset/runtime `read_assembly`, src/yard `place_assembly`, `--asset-assembly`. Existing defects fixed along the
+way: uv.pack looped forever when padding alone filled a small texture (it now fails with a message); convex_hull recursed
+without end when over 400 points were extreme (a 642-vertex sphere); the A6.1 commit let `--asset-bench` fall through into
+play (the mode chain is restored). CTest 14/14 (asset_assembly added; asset_py has 12 more tests: PNG filters and types,
+nearest against brute force, OBJ with two MTL materials, GLB with textures, a CPU bake of an imported high-poly source,
+cache stages and equivalence, import changes, assemblies, files from before 1.1; asset_blender adds an FBX and a .blend
+import). This Blender package's Python FBX exporter does not run (`ExportFBX` has no `use_space_transform`), so the test
+writes ASCII FBX itself. Vulkan: `--validate --asset-assembly` gives 0 messages for spine and depot_pair. All four
+benchmarks rebuilt at 2048 px with tool 1.1 pass with no warnings. Not checked: real third-party files (only files made
+here), Collada and USD (not in this Blender), and assemblies with collision under play.
+
+## Asset shadows, inspection and diverse benchmarks (A6.3), 2026-12-16
+feature/asset-authoring: an asset sun shadow map (src/assets shade(), depth pipeline from asset.vert SHADE 1, renderer sets
+the map each frame), sampled through past_props in ship.glsl and lit.glsl; kind 7 boxes skip the sun test inside the map
+(light.glsl). Shared code touched: shaders/common.glsl Frame (fields at the end), sets.glsl binding 14, sky FrameData,
+renderer, light.glsl, ship.glsl, lit.glsl. These affect every lit pass, though only where asset props exist (props_on 0
+otherwise). yd-asset compare gains SSIM and edge F1; `yd-asset inspect`; `--asset-diverse`. CTest 14/14 (asset_py adds
+picture-check and measure tests). Vulkan: `--validate` gives 0 messages for --asset-bench, --asset-diverse (12 cases) and
+--asset-assembly. Art: the wall benchmark is at SSIM 0.900 (2 px) against the preview, just under the new 0.90 gate,
+from sub-pixel corrugation; the other three pass. Performance and quality are in AssetAuthoring.md. Scenes without assets: `--validate --shots`
+(121 pictures) gives 0 messages; the orbit shots are pixel-identical to HEAD 16a9189 and the 40 km shot is at SSIM 0.999.
+The wardrobe shots differ from HEAD by SSIM 0.989, less than two runs of the same build differ (0.92), so those
+shots are not deterministic. `yd-asset inspect` fails the same 17 dark pictures (space, night, inside) at HEAD as now.
+Not checked: night, low sun and the ship standing among assets, the person's own shadow on assets beside shadow-map props, and frames in a window.
+
+## Asset and planetary integration (A7), 2026-12-16
+feature/asset-authoring 1c32b98 merges engine 9ef5896 (P0–P7), keeping both sides. The conflicts were in CMake, common.glsl
+Frame, sky FrameData, gpu.h pass timers, renderer, sim fixtures, main and the three registers. One clash was real: both sides
+timed pass 3. Water keeps 3, assets now use 4, and PASSES is 5. Frame keeps the props_* fields before weather, ocean, waves
+and coverage. Scalar offsets are asserted at 1244 and 1292, and the size at 10080. No descriptor binding collided.
+529755b fixes the fresh-checkout `proxy` failure. The check had compared a length with an area share. It now measures the
+drawn surface beyond the proxy, and `proxy` requires `yda_fixture`. The same commit adds a crate resting on a 1.75 m crash
+crater floor (6.8 mm) and a wall that still stops a walker after the origin moved 5 km away and back. b5d176f adds
+`--only combined` (the benchmark assets in the eight weather scenes) and 240-frame tails.
+CPU: CTest 19/19 in the working build and in a fresh clone without benchmark assets (12.2 s).
+Vulkan: RX 9070 XT terrain parity 20,480/20,480, worst 0.118/0.014/0.337 m as at P7. `--validate` gives 0 messages for
+weather, conflict and combined (8 each), `--shots` (130), descent and all four asset benchmarks.
+Art: assets with mesh shadows among plants, on snow, coast and seabed, and under storm, overcast and underwater fog. Assets
+take no snow or wetness. The flooded-bank grid lies under the river surface.
+Performance: weather card p50 within 0.04 ms of engine. 16 assets add 0.01–0.13 ms (asset pass up to 0.06 ms).
+Memory rose from 1,402 to 1,418 MiB. Descent shows no change beyond run spread (three runs each). The asset pass,
+residency and streaming latency are unchanged. Benchmark frame times now include P0–P7 rendering (stream card p50 2.4 → 3.1 ms).
+Tables are in AssetAuthoring.md.
+Pre-existing on engine: a hard dark square in "from behind, as T shows it".
+Not checked: play in a window, a restart with placed assets (the yard is not saved), plants growing through props, and
+other devices. Not merged into engine; that waits for review.
