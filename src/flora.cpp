@@ -25,10 +25,11 @@ Flora::Flora(Gpu& gpu, VkPipelineLayout layout) : gpu_(gpu) {
 Flora::~Flora() {
     vkDestroyPipeline(gpu_.device, make_, nullptr);
     for (Buffer& b : block_) gpu_.drop(b);
+    for (Buffer& b : changes_) gpu_.drop(b);
     for (Buffer& b : plants_) gpu_.drop(b);
 }
 
-VkDeviceAddress Flora::prepare(const std::vector<Patch>& patches) {
+VkDeviceAddress Flora::prepare(const std::vector<Patch>& patches, const Ecology* ecology) {
     count_ = uint32_t(std::min<size_t>(patches.size(), MOST));
     if (!count_) return 0;
     // The card has finished with this frame's buffer: Gpu::begin waited for it.
@@ -41,7 +42,18 @@ VkDeviceAddress Flora::prepare(const std::vector<Patch>& patches) {
     }
     head->plants = plants_[gpu_.frame].address;
     head->count = count_;
-    head->spare = 0;
+    const auto edits = ecology ? ecology->edits() : std::vector<Ecology::Edit>{};
+    Buffer& buffer = changes_[gpu_.frame];
+    auto& capacity = capacity_[gpu_.frame];
+    if (edits.size() > capacity) {
+        gpu_.drop(buffer);
+        capacity = std::max(edits.size(), 2 * capacity);
+        buffer = gpu_.make_buffer(capacity * sizeof(Ecology::Edit),
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+    }
+    if (!edits.empty()) memcpy(buffer.mapped, edits.data(), edits.size() * sizeof(Ecology::Edit));
+    head->edits = uint32_t(edits.size());
+    head->changes = buffer.address;
     memcpy(reinterpret_cast<char*>(head) + sizeof(Head), patches.data(), sizeof(Patch) * count_);
     return block_[gpu_.frame].address;
 }

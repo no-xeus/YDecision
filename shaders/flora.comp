@@ -5,7 +5,9 @@
 // own vertices, changed over towards its parent as the vertex shader does, so plants stand on the drawn ground.
 #include "common.glsl"
 #include "biome.glsl"
+#include "scars.glsl"
 #include "flora_hash.h"
+#include "reserve.glsl"
 layout(local_size_x = 64) in;
 
 const int N = 64;                              // squares along a patch, as src/terrain.h
@@ -25,7 +27,7 @@ vec3 corner(FloraPatch fp, int i, int j, out uint surface, out vec3 n) {
     Vertex v = pc.vertices.v[fp.first + uint(j * (N + 1) + i)];
     float t = clamp((length(fp.offset + v.pos) - fp.morph_from) / (fp.morph_to - fp.morph_from), 0, 1);
     surface = t < 0.5 ? v.surface & 0xffffu : v.surface >> 16;
-    n = unpack(v.normal);
+    n = mix(unpack(v.normal), unpack(v.parent_normal), t);
     return v.pos + v.morph * t;
 }
 
@@ -39,18 +41,32 @@ bool seen(vec3 at, float r) {
 
 void put(uint kind, Plant p) {
     FloraBlock f = pc.frame.flora;
-    uint i = atomicAdd(f.draws[kind].y, 1u);
+    uint i = reserve_plant(FloraCounters(f), kind);
     if (i < FLORA_CAP[kind]) f.plants.p[FLORA_BASE[kind] + i] = p;
-    else atomicAdd(f.draws[kind].y, uint(-1));
+}
+
+// Exact lexicographic CPU cell order. A hash collision cannot remove a neighbour.
+float growth(FloraBlock f, uvec3 key) {
+    uint lo = 0, hi = f.edits;
+    while (lo < hi) {
+        uint mid = lo + (hi-lo)/2u;
+        FloraEdit edit = f.changes.e[mid];
+        uvec3 k = edit.cell;
+        if (all(equal(k,key))) return edit.growth;
+        if (k.x < key.x || (k.x == key.x && (k.y < key.y || (k.y == key.y && k.z < key.z))))
+            lo = mid + 1u;
+        else hi = mid;
+    }
+    return 1;
 }
 
 void main() {
     FloraBlock f = pc.frame.flora;
     if (gl_WorkGroupID.x >= f.count) return;
     FloraPatch fp = f.patches[gl_WorkGroupID.x];
-    uint face = fp.face_level & 255u, level = fp.face_level >> 8;
+    uint face = fp.face_level & 255u, level = (fp.face_level >> 8) & 255u;
     bool grass = gl_WorkGroupID.y == 1u;
-    uint cells = grass ? FLORA_GRASS_LEVEL : FLORA_TREE_LEVEL;
+    uint cells = (grass ? FLORA_GRASS_LEVEL : FLORA_TREE_LEVEL) + (fp.face_level >> 16);
     if (cells < level || cells - level > 7u) return;   // too coarse a patch, while finer ones load
     uint shift = cells - level, side = 1u << shift;
     float wide = 2 * length(pc.vertices.v[fp.first + uint(N)].pos - pc.vertices.v[fp.first].pos);   // two edges' worth
@@ -59,11 +75,19 @@ void main() {
     for (uint c = gl_LocalInvocationID.x; c < side * side; c += 64u) {
         uint cx = c % side, cy = c / side;
         uint gx = (fp.x << shift) + cx, gy = (fp.y << shift) + cy;
+        float maturity = growth(f, uvec3(2u*face + (grass ? 1u : 0u),gx,gy));
+        if (maturity <= 0) continue;
         uint h = flora_hash(face, gx, gy, grass ? 1u : 0u), h2 = flora_next(h);
         // Somewhere in the cell, then on the patch's squares.
         vec2 g = (vec2(cx, cy) + vec2(h & 0xffffu, h >> 16) / 65536.0) / float(side) * N;
         ivec2 s = min(ivec2(g), ivec2(N - 1));
         vec2 q = g - vec2(s);
+        ivec2 nearest = s + ivec2(step(vec2(.5),q));
+        Vertex sampleVertex = pc.vertices.v[fp.first + uint(nearest.y*(N+1)+nearest.x)];
+        uint mask = scarMask(sampleVertex.normal,sampleVertex.parent_normal);
+        float disturbance = float(mask&15u)/15.;
+        maturity *= 1.-smoothstep(grass ? .12 : .04, grass ? .82 : .48, disturbance);
+        if (maturity <= .03) continue;
         uint sa, sb, sc, sd;
         vec3 na, nb, nc, nd;
         vec3 a = corner(fp, s.x, s.y, sa, na), b = corner(fp, s.x + 1, s.y, sb, nb);
@@ -71,6 +95,14 @@ void main() {
         // The two triangles of a square, as src/terrain.cpp makes them: a b d, a d c.
         vec3 local = q.x >= q.y ? a + (b - a) * q.x + (d - b) * q.y : a + (cc - a) * q.y + (d - cc) * q.x;
         vec3 at = fp.offset + local;
+        if (pc.frame.ocean.x > 0 && length(fp.centre + local) < pc.frame.ocean.x + .3) continue;
+        if (pc.frame.surface != 0u) {
+            vec4 x = pc.frame.site_right, z = pc.frame.site_forward;
+            vec2 site = vec2(dot(at, x.xyz) + x.w, dot(at, z.xyz) + z.w);
+            bool rail = pc.frame.surface == 3u;
+            vec2 extent = rail ? vec2(49, 48) : vec2(14, 14);
+            if (all(lessThan(abs(site - vec2(0, rail ? 15 : 6)), extent))) continue;
+        }
         float away = length(at);
         uint surface = q.x < .5 ? (q.y < .5 ? sa : sc) : (q.y < .5 ? sb : sd);   // of the nearest corner
         vec4 soft, hard;
@@ -91,11 +123,11 @@ void main() {
             if (away > GRASS_FAR) continue;
             float cover_ = (ws.x + ws.y * .3 + wh.y * .35) * smoothstep(.55, .8, flat_);
             cover_ *= .55 + .45 * clumps(face, float(gx) / 9, float(gy) / 9);
-            if (r1 > cover_ * 1.15) continue;
+            if (r1 >= cover_ * 1.15 * fp.productivity) continue;
             Plant p;
             p.pos = at;
             float dry = clamp(1 - extra.x * 1.3 + (biome == 7u ? .45 : 0), 0, 1);   // savanna stands tall and pale
-            p.size = (0.32 + 0.45 * extra.x + (biome == 7u ? .45 : 0) - 0.2 * ws.y) * (0.75 + 0.5 * r2);
+            p.size = maturity * (0.32 + 0.45 * extra.x + (biome == 7u ? .45 : 0) - 0.2 * ws.y) * (0.75 + 0.5 * r2);
             p.up = normalize(mix(up, n, .35));
             p.seed = h2;
             float fade = smoothstep(GRASS_FAR - 14, GRASS_FAR, away);
@@ -104,26 +136,21 @@ void main() {
             put(away < GRASS_NEAR ? 0u : 1u, p);
         } else {
             if (away > TREES_FAR) continue;
-            float trees = extra.y * (.35 + .9 * clumps(face, float(gx) / 11, float(gy) / 11));
-            const float SHRUBS[14] = float[14](0, .05, 0, .12, .05, .04, .07, .16, .006, .035, .03, 0, .1, 0);
-            float shrubs = SHRUBS[min(biome, 13u)] * (.5 + clumps(face, float(gx) / 5, float(gy) / 5));
-            float steep = smoothstep(.93, .78, flat_);
-            trees *= 1 - steep;
-            shrubs *= 1 - .7 * steep;
-            uint kind;   // 0 broadleaf, 1 conifer, 2 flat-topped, 3 shrub
-            float tall;
-            if (r1 < trees) {
-                float r3 = float(flora_next(h2) & 1023u) / 1023;
-                kind = biome == 4u || biome == 10u ? (r3 < .9 ? 1u : 0u) : biome == 7u ? (r3 < .8 ? 2u : 3u) : biome == 5u ? (r3 < .78 ? 0u : 1u) : 0u;
-                tall = kind == 1u ? 11 + 15 * r2 : kind == 2u ? 4.5 + 4 * r2 : 8 + 13 * r2;
-                tall *= .7 + .4 * extra.x;
-            } else if (r1 < trees + shrubs) {
-                kind = 3u;
-                tall = .5 + 1.6 * r2 * (.5 + extra.x);
-            } else continue;
+            vec4 weight = mix(woody_community(int(ba),extra.x), woody_community(int(bb),extra.x), blend);
+            float slope = smoothstep(.78,.93,flat_);
+            weight.xyz *= slope * (.35 + .9 * clumps(face,float(gx)/11,float(gy)/11));
+            weight.w *= (.3 + .7*slope) * (.5 + clumps(face,float(gx)/5,float(gy)/5));
+            float total_woody = dot(weight,vec4(1));
+            if (r1 >= total_woody * fp.productivity) continue;
+            // Exactly one winner per woody cell, even on fertile ground.
+            float pick = float(flora_next(h2) & 65535u) / 65536 * total_woody;
+            uint kind = pick < weight.x ? 0u : pick < weight.x+weight.y ? 1u :
+                        pick < weight.x+weight.y+weight.z ? 2u : 3u;
+            float tall = kind == 1u ? 11 + 15*r2 : kind == 2u ? 4.5 + 4*r2 : 8 + 13*r2;
+            tall = kind == 3u ? .5 + 1.6*r2*(.5+extra.x) : tall*(.7+.4*extra.x);
             Plant p;
             p.pos = at - up * .15;   // the trunk goes into the ground a little
-            p.size = tall;
+            p.size = tall * maturity;
             p.up = up;
             p.seed = h2;
             float fade = smoothstep(TREES_FAR - 220, TREES_FAR, away);

@@ -53,10 +53,10 @@ Hull::~Hull() {
     for (Buffer& b : frames_) gpu_.drop(b);
 }
 
-VkDeviceAddress Hull::update(const ShipState& s, const Camera& cam) {
+VkDeviceAddress Hull::update(const ShipState& s, const Camera& cam, glm::dvec3 star) {
     ShipData d{};
     d.vertices = vertices_.address;
-    const dvec3 sun = s.mass > 0 ? glm::normalize(-s.pos) : dvec3(0, 1, 0), x = glm::normalize(glm::cross(sun, std::abs(sun.y) < 0.9 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)));
+    const dvec3 sun = s.mass > 0 ? glm::normalize(star-s.pos) : dvec3(0, 1, 0), x = glm::normalize(glm::cross(sun, std::abs(sun.y) < 0.9 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)));
     d.sun = vec3(sun);
     d.across = vec3(x);
     d.along = vec3(glm::cross(sun, x));

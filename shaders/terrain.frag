@@ -19,6 +19,8 @@ layout(location = 6) in vec4 soft;      // grass, litter, sand, cracked earth: s
 layout(location = 7) in vec4 hard;      // rock, moss, snow, silt
 layout(location = 8) in vec2 extra;     // moisture, trees
 layout(location = 9) flat in uint biome;
+layout(location = 10) in float channel;
+layout(location = 11) in vec2 scar;
 layout(location = 0) out vec4 color;
 
 // Value noise with its slope: x value -1..1, yzw slope. Repeats every `wrap` cells.
@@ -164,6 +166,23 @@ const float FINEST = 64.0 / 16384.0, TARGET = 1.0 / 512.0;
 void main() {
     Patch p = pc.patches.p[instance];
     vec3 up = normalize(from_centre);
+    if (channel >= 0) {
+        if (channel < .001) discard;
+        float dist = length(from_camera);
+        vec3 ray = from_camera/dist;
+        vec3 across = normalize(cross(up,abs(up.y)<.9?vec3(0,1,0):vec3(1,0,0)));
+        float phase = pc.frame.waves.y*sqrt(channel);
+        float ripples = sin(dot(grain,vec3(.7,.3,.25))+phase)
+                      + .5*sin(dot(grain,vec3(.3,1.2,-1.7))-2*phase);
+        vec3 normalWater = normalize(up+.055*ripples*across);
+        float reflectance = pow(1-clamp(dot(normalWater,-ray),0,1),4);
+        vec3 river = mix(vec3(.026,.092,.084),vec3(.16,.11,.058),clamp(p.hydro.w*.02,0,1));
+        river = mix(river,vec3(.37,.45,.53),.08+.85*reflectance);
+        vec3 trans;
+        vec3 air = through_air(ray,dist,5,trans);
+        color = vec4(river*(.003+.27*max(0,dot(p.sun,normalWater))*(1-.66*pc.frame.weather.x))*trans+air,1);
+        return;
+    }
     vec3 n = normalize(normal_in);
     float slope = 1 - clamp(dot(n, up), 0, 1);
     bool planet = p.kind == 0;
@@ -256,9 +275,19 @@ void main() {
         albedo *= mix(vec3(.76,.80,.89), vec3(1.12,1.095,1.05), smoothstep(-.9,.85,sediment));
         albedo = mix(albedo, vec3(0.27, 0.265, 0.26), rock * 0.6);
     }
+    if (planet && scar.x > 0) {
+        vec3 soil = mix(vec3(.032,.024,.021), vec3(.32,.213,.123), min(1.,scar.y*2));
+        albedo = mix(albedo,soil*(.85+.22*broad),min(1.,scar.x*1.35));
+    }
     n = normalize(n - bump * relief * (1 + 2 * slope) * (1 - 0.6 * pebble) - (lumps - up * dot(lumps, up) * 0.6) * 0.6);
     albedo *= clamp(1 + .15 * mottle + .125 * grit, .48, 1.65) * mix(1.04, .91, gravel) * mix(1, .77, pebble);
     approach(albedo, n, base, pixel, mottle, dust, grit);
+    if (planet) {
+        float damp = p.hydro.y;
+        float pool = smoothstep(.72,1,damp)*(1-smoothstep(.001,.02,slope))*smoothstep(-.3,.1,-mottle);
+        albedo = mix(albedo*(1-.36*damp), vec3(.07,.105,.12), pool);
+        albedo = mix(albedo, vec3(.74,.8,.86),p.hydro.z*(1-smoothstep(.09,.55,slope)));
+    }
 
     uint overlay = pc.frame.overlay;
     if (overlay == 1u && planet) albedo = BIOME_SHOWN[min(biome, 13u)] * .6;

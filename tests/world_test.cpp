@@ -1,3 +1,7 @@
+#include "travel.h"
+#include <algorithm>
+#include "rivers.h"
+#include "../shaders/flora_hash.h"
 // Checks of the world without a graphics card.
 #include "camera.h"
 #include "terrain.h"
@@ -14,6 +18,48 @@ static void check(bool ok, const char* what, double value) {
 
 int main() {
     const World world;
+    const auto& earth = world.bodies.front();
+    int count[14]{}, ocean = 0;
+    bool valid = true;
+    for (int i = 0; i < 200000; ++i) {
+        const double y = (i + .5) / 1e5 - 1, t = i * 2.39996323, r = sqrt(1-y*y);
+        const dvec3 d(r*cos(t), y, r*sin(t));
+        const Climate c = earth.climate(d);
+        ocean += c.height <= 0;
+        const double dry = planet::coarse(d * earth.radius).dry;
+        double w[14];
+        planet::weights(c, dry, w);
+        const auto b = planet::classify(c, dry);
+        ++count[int(b.a)];
+        for (double v : w) valid &= std::isfinite(v) && v >= 0 && v <= w[int(b.a)];
+        valid &= b.blend >= 0 && b.blend <= .5;
+    }
+    check(valid && std::abs(ocean / 2e5 - .59) < .02, "valid weights and ocean fraction", ocean / 2e5);
+    for (int i = 0; i < 14; ++i) check(count[i] > 0, biome_name(Biome(i)), count[i]);
+    const auto& net = *earth.rivers;
+    auto ocean_dir = net.centre(int(std::min_element(net.ground.begin(), net.ground.end())-net.ground.begin()));
+    auto dry_land = level(earth,ocean_dir,2000);
+    check(earth.height(ocean_dir)<earth.sea && earth.height(dry_land)>earth.sea, "offshore map pick finds land", earth.height(dry_land));
+    bool drains = !net.segments().empty();
+    for (size_t i = 0; i < net.down.size(); ++i) if (net.river[i]) {
+        size_t k = i;
+        for (size_t j = 0; j < net.down.size() && k < net.down.size() && !net.sea[k]; ++j)
+            k = size_t(net.down[k]);
+        drains &= k < net.down.size() && net.sea[k];
+    }
+    check(drains, "river terminals reach sea", net.segments().size());
+    const auto views = places(world);
+    int expected[] = {5,6,8,11,1,13};
+    check(views.size() >= 14, "review locations", views.size());
+    for (int i = 0; i < 6; ++i) {
+        auto d = glm::normalize(views.at(8+i).cam.pos - earth.pos);
+        check(earth.height(d) > earth.sea && int(earth.biomes(d).a) == expected[i], views[8+i].name, earth.height(d));
+    }
+    const int level = terrain::max_level(earth);
+    check(level <= int(FLORA_TREE_LEVEL) && level+7 >= int(FLORA_GRASS_LEVEL)
+          && flora_hash(3,123,456,1) == 0xa323a674u, "flora levels and shared hash", level);
+    for (int i = 0; i < 4; ++i)
+        check(FLORA_BASE[i]+FLORA_CAP[i] == (i==3 ? FLORA_PLANTS : FLORA_BASE[i+1]), "flora partition", i);
     std::mt19937_64 rng(1);
     std::normal_distribution<double> g;
     auto any = [&] { return glm::normalize(dvec3(g(rng), g(rng), g(rng))); };

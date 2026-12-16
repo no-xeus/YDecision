@@ -1,4 +1,5 @@
 #include "travel.h"
+#include "rivers.h"
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
@@ -18,7 +19,7 @@ static dvec3 peak(const Body& b, const dvec3& around, double spread) {
     return best;
 }
 // The most level ground within `spread` metres, for standing and piling things up.
-dvec3 level(const Body& b, const dvec3& around, double spread) {
+static dvec3 local_level(const Body& b, const dvec3& around, double spread) {
     const dvec3 a = glm::normalize(glm::cross(around, dvec3(0.3, 1, 0.2))), c = glm::cross(around, a);
     dvec3 best = around;
     double least = 1e30;
@@ -30,10 +31,29 @@ dvec3 level(const Body& b, const dvec3& around, double spread) {
             const double h = b.height(glm::normalize(d + (a * double(k % 3 - 1) + c * double(k / 3 - 1)) * (7 / b.radius)));
             lo = std::min(lo, h), hi = std::max(hi, h);
         }
+        if (b.kind == Kind::Planet && lo <= b.sea) continue;
         if (hi - lo < least) least = hi - lo, best = d;
     }
     return best;
 }
+dvec3 level(const Body& b, const dvec3& around, double spread) {
+    auto best = local_level(b, around, spread);
+    if (!b.rivers || b.height(best) > b.sea) return best;
+    // The entire search disc is underwater. Use the nearest drainage sample
+    // with dry ground, checking the full-resolution height before accepting it.
+    double closest = -2;
+    for (size_t i = 0; i < b.rivers->ground.size(); ++i) {
+        if (b.rivers->ground[i] <= b.sea) continue;
+        const auto d = b.rivers->centre(int(i));
+        const double alignment = glm::dot(d,around);
+        if (alignment > closest && b.height(d) > b.sea) {
+            closest = alignment;
+            best = d;
+        }
+    }
+    return local_level(b,best,spread);
+}
+
 // Looks at a peak from `away` metres off, where the sun is to one side and the ground lowest.
 static Camera before(const Body& b, const dvec3& top, double away, double above, double down) {
     const dvec3 sun = glm::normalize(-b.pos), side = glm::normalize(glm::cross(top, sun)), front = glm::cross(side, top);
@@ -53,7 +73,7 @@ std::vector<Place> places(const World& w) {
     const dvec3 day = glm::normalize(sun + side * 0.9 + north * 0.35), late = glm::normalize(sun * 0.75 + side + north * 0.2);
     std::vector<Place> out;
     Camera c;
-    c.pos = p.pos + glm::normalize(sun + side * 0.9 + north * 0.3) * 3.2e6;
+    c.pos = p.pos + glm::normalize(sun + side * 0.9 + north * 0.3) * (3.2 * p.radius);
     c.look_along(p.pos - c.pos, north);
     out.push_back({"planet from space", c, false});
     out.push_back({"planet, 40 km up", before(p, peak(p, day, 0.3), 150e3, 40e3, 0.30), false});
@@ -74,6 +94,17 @@ std::vector<Place> places(const World& w) {
         out.push_back({distance < 0 ? "rail settlement" : "transit district",
                        camera_at(p, dir, 1.7, out[3].cam.forward(), 0.13), true});
     }
+    if (p.radius != PlanetProfile::legacy_radius) return out;
+    // Fixed daylight samples on the legacy planet. Keep gameplay indices unchanged.
+    auto review = [&](const char* name, dvec3 d) {
+        out.push_back({name, camera_at(p, glm::normalize(d), 2.4, north, .17), false});
+    };
+    review("ecology forest edge", {-.32873920789164,-.751945,-.57140987930712});
+    review("ecology plain", {-.36259411002895,-.711575,-.60181935059228});
+    review("ecology dunes", {-.35748919464033,-.572845,-.73759750656466});
+    review("ecology snowline", {-.33393516872549,-.588615,.73621986176908});
+    review("ecology coast", {-.36024718262123,-.890205,-.27884946725512});
+    review("ecology river", {-.43599946759965,.253485,-.86351017308879});
     return out;
 }
 
@@ -124,7 +155,8 @@ Spot here(const World& w, const Sim& sim, const Camera& cam) {
 void call_ship(Sim& sim, const World& w, const Camera& c, double ahead) {
     const Body& b = w.nearest(c.pos);
     const dvec3 up = glm::normalize(c.pos - b.pos), front = along_ground(c.forward(), up);
-    const dvec3 dir = level(b, glm::normalize(c.pos + front * ahead - b.pos), 7);
+    // A ship call must stay local, even when the map would snap to a distant coast.
+    const dvec3 dir = local_level(b, glm::normalize(c.pos + front * ahead - b.pos), 7);
     const dvec3 at = b.pos + dir * (b.radius + b.height(dir)), away = along_ground(at - c.pos, dir);
     if (sim.has_ship()) sim.move_ship(at, away);
     else sim.put_ship(at, away);

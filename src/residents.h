@@ -16,6 +16,7 @@ public:
     const std::vector<Person>& bodies() const { return bodies_; }
     const Wardrobe* facing(const Person& player) const;
     std::string talk(const Wardrobe& who);
+    bool pumpDelivered() const { return delivery_ >= 2; }
     const char* objective() const;
     // Poses belong to the residents and stay valid until the next update.
     std::vector<const Pose*> update(const glm::dvec3& eye, double time, double dt);

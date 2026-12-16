@@ -50,10 +50,16 @@ target_link_libraries(thirdparty PUBLIC Vulkan::Headers SDL3::SDL3 glm::glm ${CM
 # Shaders become C arrays inside the program.
 find_program(GLSLC glslc REQUIRED)
 set(SPV)
-foreach(s terrain.vert terrain.frag thing.vert thing.frag asset.vert asset.frag fullscreen.vert sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag face.vert face.frag eye.vert eye.frag hair.vert hair.frag)
+foreach(s terrain.vert terrain.frag thing.vert thing.frag asset.vert asset.frag fullscreen.vert water.frag sky.frag post.frag tables.comp meter.comp relief.comp puffs.comp clouds.comp clouds.frag stone.vert stone.frag ship.vert ship.frag suit.vert suit.frag face.vert face.frag eye.vert eye.frag hair.vert hair.frag flora.comp flora.vert flora.frag)
   set(out ${CMAKE_BINARY_DIR}/spv/${s}.inc)
   set(extra_shader_deps)
-  if(s STREQUAL "suit.frag")
+  if(s STREQUAL "flora.comp")
+    list(APPEND extra_shader_deps shaders/reserve.glsl shaders/scars.glsl)
+  elseif(s STREQUAL "terrain.vert")
+    list(APPEND extra_shader_deps shaders/scars.glsl)
+  elseif(s STREQUAL "relief.comp")
+    list(APPEND extra_shader_deps shaders/height.glsl)
+  elseif(s STREQUAL "suit.frag")
     list(APPEND extra_shader_deps shaders/portrait.glsl shaders/studio.glsl shaders/probe.glsl)
   elseif(s MATCHES "^(face|eye|hair)")
     list(APPEND extra_shader_deps shaders/head.glsl shaders/lit.glsl shaders/probe.glsl)
@@ -62,7 +68,7 @@ foreach(s terrain.vert terrain.frag thing.vert thing.frag asset.vert asset.frag 
   endif()
   add_custom_command(OUTPUT ${out}
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${out} ${CMAKE_SOURCE_DIR}/shaders/${s}
-    DEPENDS shaders/${s} ${extra_shader_deps} models/federation.inc shaders/common.glsl shaders/biome.glsl shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl shaders/ship.glsl VERBATIM)
+    DEPENDS shaders/${s} ${extra_shader_deps} models/federation.inc shaders/common.glsl shaders/biome.glsl shaders/community.h shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl shaders/ship.glsl shaders/flora_hash.h VERBATIM)
   list(APPEND SPV ${out})
 endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/spv)
@@ -72,7 +78,7 @@ set_source_files_properties(src/hull.cpp PROPERTIES COMPILE_DEFINITIONS SHIP_MES
 
 find_package(Threads REQUIRED)
 # The world knows nothing about the graphics card, so it can be tested alone.
-add_library(world STATIC src/world.cpp src/planet.cpp src/rivers.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
+add_library(world STATIC src/conflict.cpp src/civilisation.cpp src/fauna.cpp src/weather.cpp src/ecology.cpp src/world.cpp src/planet.cpp src/rivers.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
 target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
@@ -106,7 +112,7 @@ add_library(sim STATIC src/sim.cpp src/proxy.cpp src/travel.cpp src/moves.cpp sr
 target_compile_options(sim PRIVATE -Wall -Wextra)
 target_link_libraries(sim PUBLIC world yda PRIVATE Jolt)
 
-add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/portrait.cpp src/assets.cpp src/yard.cpp src/renderer.cpp ${SPV})
+add_executable(yd src/main.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/flora.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/portrait.cpp src/assets.cpp src/yard.cpp src/renderer.cpp ${SPV})
 set_source_files_properties(src/suit.cpp PROPERTIES COMPILE_DEFINITIONS YD_PROBE="${CMAKE_SOURCE_DIR}/models/studio.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/studio.bin")
 set_source_files_properties(src/portrait.cpp PROPERTIES COMPILE_DEFINITIONS PORTRAIT_BIN="${CMAKE_SOURCE_DIR}/models/portrait.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/portrait.bin")
 target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
@@ -115,7 +121,7 @@ target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty yda)
 
 enable_testing()
-foreach(t world sim ship grip figure site)
+foreach(t world sim ship grip figure site ecology weather fauna civilisation conflict)
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE src)
   target_link_libraries(${t}_test PRIVATE sim)
@@ -145,3 +151,12 @@ if(YD_BLENDER AND Python3_Interpreter_FOUND AND numpy_status EQUAL 0 AND YD_FIT_
             -- "${body_mesh}" "${CMAKE_BINARY_DIR}/fit-poses.txt"
     DEPENDS fit_poses VERBATIM)
 endif()
+
+# Explicit hardware test. Keep CTest usable on CPU-only builders.
+set(parity ${CMAKE_BINARY_DIR}/spv/parity.comp.inc)
+add_custom_command(OUTPUT ${parity}
+  COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${parity} ${CMAKE_SOURCE_DIR}/shaders/parity.comp
+  DEPENDS shaders/parity.comp shaders/scars.glsl shaders/reserve.glsl shaders/height.glsl shaders/biome.glsl shaders/community.h shaders/flora_hash.h VERBATIM)
+add_executable(world_gpu_test EXCLUDE_FROM_ALL tests/world_gpu_test.cpp src/gpu.cpp ${parity})
+target_include_directories(world_gpu_test PRIVATE src ${CMAKE_BINARY_DIR}/spv)
+target_link_libraries(world_gpu_test PRIVATE world thirdparty)

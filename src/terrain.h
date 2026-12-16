@@ -41,6 +41,7 @@ static_assert(sizeof(Vertex) == 40);
 uint32_t pack_surface(const Biomes& b, double moisture);
 
 struct Mesh {
+    bool channel = false;
     Key key;
     std::vector<Vertex> verts;
     glm::dvec3 centre;     // from the body's centre; vertices count from here
@@ -58,6 +59,7 @@ struct Draw {
     uint32_t slot;
     Key key;
     glm::dvec3 centre;
+    bool channel;
 };
 
 struct View {
@@ -84,6 +86,7 @@ private:
         glm::dvec3 centre;
         double reach;
         uint64_t used;
+        bool channel;
     };
     struct Wish {
         double order;   // smaller first
@@ -93,7 +96,9 @@ private:
     void visit(Node& n, const View& view, const glm::dvec3& local, std::vector<Draw>& out);
     bool free_some();
 
-    const World& world_;
+    const World& source_;
+    World world_; // worker snapshots are taken under lock_
+    std::unordered_set<uint64_t> dirty_;
     std::unordered_map<uint64_t, Node> nodes_;
     std::vector<uint32_t> free_;
     std::vector<Wish> wishes_;

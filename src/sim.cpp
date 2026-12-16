@@ -133,12 +133,14 @@ struct Sim::Impl {
     };
     std::vector<Fixture> buildings, pedestrians, props;
     std::vector<Fixed> props_given;
+    std::vector<Thing> previous;
     dvec3 origin, drift{0};              // places and speeds in `physics` count from these
     uint64_t now = 0;            // steps since the start
     double left = 0;             // time not yet stepped
     uint32_t next_id = 1;
     std::deque<Item> items;
     std::unordered_map<uint64_t, Tile> tiles;
+    std::shared_ptr<const Scars> scars;
     int coming = 0;
 
     J::Ref<J::CharacterVirtual> body;
@@ -163,7 +165,9 @@ struct Sim::Impl {
         double strain = 0;
     } hold;
 
+    std::optional<dvec3> crash;
     struct Ship {
+        bool crashArmed = true;
         J::BodyID body;
         bool waits = false;      // far away from the person
         J::Ref<J::MutableCompoundShape> shape;
@@ -219,7 +223,7 @@ struct Sim::Impl {
         if (it == tiles.end()) {
             if (coming >= 6 && !at_once) return;   // asked again in the next step
             it = tiles.emplace(key.id(), Tile{}).first;
-            it->second.coming = std::async(std::launch::async, make_ground, std::cref(world.bodies[b]), key);
+            it->second.coming = std::async(std::launch::async, make_ground, world.bodies[b], key);
             ++coming;
         }
         Tile& t = it->second;
@@ -263,13 +267,13 @@ struct Sim::Impl {
         }
     }
 
-    void forget_ground() {
+    void forget_ground(bool reset=false) {
         auto& bi = physics.GetBodyInterface();
         for (auto it = tiles.begin(); it != tiles.end();) {
             Tile& t = it->second;
-            if (t.used + 240 < now) {
+            if (reset || t.used + 240 < now) {
                 if (t.coming.valid()) {
-                    if (t.coming.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+                    if (!reset && t.coming.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
                         ++it;
                         continue;
                     }
@@ -978,6 +982,12 @@ struct Sim::Impl {
         st.clearance = std::max(h.height, 0.0);
         const ship::Wrench legs = push_of_legs();
         for (const auto& l : h.legs) st.legs += l.touches;
+        if (st.clearance > 3 && !st.legs) h.crashArmed = true;
+        if (st.legs || h.height <= 0) {
+            if (h.crashArmed && glm::dot(st.vel,st.up) < -12. && world.nearest(at).kind==Kind::Planet)
+                crash = at;
+            h.crashArmed = false;
+        }
         st.air = ship::air_push(h.com, back * st.vel, back * h.spin, world.air(at), seated ? h.pilot.turn : dvec3(0));
         // Never more than would stop it within a few steps, whatever the speed it dives into the air with.
         const double hard = glm::length(st.air.force) / h.mass, most = glm::length(st.vel) * 0.2 / STEP;
@@ -1056,6 +1066,12 @@ struct Sim::Impl {
     void step() {
         const auto t0 = std::chrono::steady_clock::now();
         ++now;
+        if (scars != world.bodies.front().scars) {
+            forget_ground(true);
+            scars = world.bodies.front().scars;
+            for (auto& i : items)
+                if (!i.away && !i.aboard) physics.GetBodyInterface().ActivateBody(i.body);
+        }
         auto& bi = physics.GetBodyInterface();
         choose_drift();
         const bool with_ship = ship && (aboard || !body);
@@ -1215,8 +1231,10 @@ void Sim::surroundings(const std::vector<Thing>& structures, const std::vector<P
         if (id.IsInvalid()) throw std::runtime_error("site exceeds physics capacity");
         group.push_back({id, centre});
     };
-    // Each site has immutable geometry, identified by the first box's world position.
-    if (structures.size() != in.buildings.size() || (!structures.empty() && structures.front().pos != in.buildings.front().centre)) {
+    // Rebuilt fixtures can change size or rotation at the same position.
+    if (structures.size() != in.buildings.size() || !std::equal(structures.begin(),structures.end(),in.previous.begin(),
+        [](const Thing& a,const Thing& b){ return a.pos==b.pos && a.rot==b.rot && a.half==b.half; })) {
+        in.previous = structures;
         remove(in.buildings);
         for (const auto& t : structures) {
             J::Vec3 half(t.half.x, t.half.y, t.half.z);
@@ -1451,6 +1469,11 @@ void Sim::board() {
     const ShipState h = ship_now();
     enter(h.pos + h.rot * dvec3(0, 0.05, -2.3), h.rot * dvec3(0, 0, -1));
     in_->sit();
+}
+std::optional<dvec3> Sim::take_crash() {
+    auto hit = in_->crash;
+    in_->crash.reset();
+    return hit;
 }
 bool Sim::has_ship() const { return in_->ship != nullptr; }
 

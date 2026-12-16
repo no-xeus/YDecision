@@ -4,7 +4,7 @@
 #include <glm/glm.hpp>
 #include <cstdint>
 
-// What covers the ground. Ocean and River are only places where water will be: nothing is drawn as water yet.
+// What covers the ground. Ocean and River describe potential habitat independently of current water depth.
 enum class Biome : uint8_t {
     Ocean, Shore, Ice, Tundra, Boreal, Forest, Grassland, Savanna, Sand, Stony, Alpine, Snow, Riverbank, River, Count
 };

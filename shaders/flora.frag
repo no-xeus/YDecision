@@ -22,10 +22,13 @@ float h21(vec2 p) { return float(flora_hash(7u, uint(int(floor(p.x)) + 65536), u
 // Leaves in a 4 x 4 grid on a card, each a pointed oval at its own angle; needles along twigs for conifers. 1 inside.
 float leaves(vec2 uv, uint species) {
     if (species == 1u) {
-        float twig = abs(uv.y - .5 - .12 * sin(uv.x * 6));
-        float needles = abs(fract(uv.x * 22 + (uv.y > .5 + .12 * sin(uv.x * 6) ? .5 : 0)) - .5);
-        float reach = .45 * (1 - uv.x * .55);
-        return twig < .03 || (twig < reach && needles < .17 + .25 * (1 - twig / reach)) ? 1 : 0;
+        float side = uv.y - .5 - .055 * sin(uv.x * 6);
+        float twig = abs(side);
+        // Swept side shoots with varying length, ragged needle clusters.
+        float along = (uv.x - twig * (.39 + .1*sin(uv.x*9))) * 13 + step(0,side)*.47;
+        float reach = (.26 + .21*h21(vec2(along,sign(side)))) * (1 - uv.x*.68);
+        float width = (.24 + .22*h21(uv*vec2(57,85))) * (1 - .7*twig/reach);
+        return twig < .018 || (twig < reach && abs(fract(along)-.5) < width) ? 1 : 0;
     }
     float inside = 0;
     vec2 g = uv * 4;
@@ -53,9 +56,9 @@ float outline(vec2 uv, uint species, bool above) {
     float x = abs(uv.x - .5) * 2, y = uv.y;
     if (species == 1u) return (x < .04 && y < .3) || (y > .15 && x < (1.02 - y) * 1.05 - rough * .6) ? 1 : 0;
     if (species == 2u) return (x < .05 && y < .8) || (y > .74 && y < .97 && x < 1 - rough - pow(abs(y - .86) * 8, 2) * .2) ? 1 : 0;
-    float low = species == 3u ? .0 : .3, mid = species == 3u ? .45 : .66, r = species == 3u ? .5 : .36;
-    float e = length(vec2(x * .9, (y - mid) / r * .5));
-    return (x < .045 && y < mid && species != 3u) || (y > low && e < .9 - rough) ? 1 : 0;
+    float low = species == 3u ? .0 : .28, mid = species == 3u ? .45 : .66, r = species == 3u ? .5 : .36;
+    float e = length(vec2(x * .9, (y - mid) / r));
+    return (x < .045 && y < mid && species != 3u) || (y > low && e < 1 - rough) ? 1 : 0;
 }
 
 void main() {
@@ -78,7 +81,7 @@ void main() {
     float height = length(place) - pc.frame.map_radius;
     if (light > 0) light *= over_mountains(normalize(place), height, pixel);
     vec3 base = albedo;
-    if (m == 1u) base *= .8 + .35 * h21(card.xy * vec2(6, 30));   // bark
+    if (m == 1u) base *= .87 + .2 * h21(card.xy * vec2(330, 22));   // bark
     vec3 around = sky * (.55 + .45 * dot(n, up)) * ao;
     vec3 shine = sunny * light * (.35 + .65 * ao) * (thin && facing < 0 ? vec3(.9, 1.1, .6) : vec3(1));
     vec3 left, air = through_air(from_camera / far, far, far < 5000 ? 5 : 9, left);

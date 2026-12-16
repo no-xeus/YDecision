@@ -1,4 +1,5 @@
 #include "sites.h"
+#include <algorithm>
 
 using glm::dvec3;
 using glm::vec3;
@@ -151,4 +152,80 @@ std::vector<Site> build_sites(const World& world, const std::vector<Place>& plac
         }
     }
     return result;
+}
+
+void Aftermath::update(const Body& body, const Site* here, dvec3 eye) {
+    if (site == here && scars == body.scars && (!scars || glm::length(eye-focus)<64)) return;
+    focus = eye;
+    site = here;
+    scars = body.scars;
+    parts.clear();
+    if (site) parts = site->parts;
+    if (!scars) return;
+    unsigned towers = 8;
+    bool struck = false;
+    // Bound the detailed solids, preserving every scar in terrain and history.
+    std::vector<std::pair<double,size_t>> nearby;
+    for (size_t i=0;i<scars->marks.size();++i) {
+        auto& m=scars->marks[i];
+        if (m.path) continue;
+        auto up = glm::normalize(m.centre);
+        auto p = body.pos + up*(body.radius+body.height(up));
+        if (glm::length(p-eye)>800) continue;
+        if (site && site->surface == Site::Surface::Rail && glm::length(p-site->centre)<85) {
+            struck = true;
+            towers = std::min(towers,m.stage);
+        }
+        // Keep authored pedestrian loops, ramps and pad accessible.
+        if (site && site->stone_scale(p)<1) continue;
+        nearby.emplace_back(glm::length(p-eye),i);
+    }
+    std::sort(nearby.begin(),nearby.end());
+    if (nearby.size()>32) nearby.resize(32);
+    for (auto [distance,index] : nearby) {
+        auto& m=scars->marks[index];
+        auto up=glm::normalize(m.centre);
+        auto p=body.pos+up*(body.radius+body.height(up));
+        auto right = glm::normalize(glm::cross(up,std::abs(up.y)<.9?dvec3(0,1,0):dvec3(1,0,0)));
+        auto rot = glm::quatLookAt(glm::cross(up,right),up);
+        auto box = [&](dvec3 offset,vec3 half,vec3 color,double tilt) {
+            parts.push_back({Thing::Plain,uint32_t(parts.size()+1),p+rot*offset,
+                rot*glm::angleAxis(tilt,dvec3(0,0,1)),half,color,0});
+        };
+        vec3 rust(.31,.091,.035), steel(.088,.103,.112);
+        // Fractured frame, then salvage down to a buried keel.
+        box({0,.03,0},{1.6,.19,.61},rust,.06);
+        if (m.stage<6) {
+            box({-1,.38,-1.3},{.62,.45,.51},steel,-.25);
+            box({2,.31,1.3},{.78,.24,.47},rust,.18);
+        }
+        if (m.wreck && m.stage<7) {
+            box({0,.69,0},{3.3,.57,1.13},steel,.17);
+            box({1.7,1.43,0},{1.14,.42,.98},m.stage<4?vec3(.69,.38,.09):rust,.17);
+            box({-2.6,1.18,0},{.4,1.2,.26},rust,.45);
+            for (double z : {-1.,1.}) {
+                box({-.4,.51,2.1*z},{1.15,.16,1.13},rust,-.13);
+                box({1.72,1.55,1.01*z},{.89,.18,.06},steel,.17);
+            }
+        }
+    }
+    if (struck) {
+        auto up = glm::normalize(site->centre-body.pos);
+        auto origin = site->centre-up*body.altitude(site->centre);
+        auto end=parts.begin()+site->towerEnd;
+        auto cutEnd=std::remove_if(parts.begin()+site->towerBegin,end,[&](Thing& t) {
+            double y = glm::dot(t.pos-origin,up);
+            double limit = towers==8 ? 1e6 : 2.+1.6*towers;
+            if (y-t.half.y >= limit) return true;
+            if (y+t.half.y > limit) {
+                double cut = (y+t.half.y-limit)/2;
+                if (t.half.y-cut<.01) return true;
+                t.half.y -= float(cut);
+                t.pos -= up*cut;
+            }
+            t.color = towers==8 ? glm::mix(t.color,vec3(.44,.34,.23),.35f) : vec3(.16,.095,.06);
+            return false;
+        });
+        parts.erase(cutEnd,end);
+    }
 }

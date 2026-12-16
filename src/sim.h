@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <glm/gtc/quaternion.hpp>
 #include <memory>
+#include <optional>
 #include <vector>
 
 struct Thing {
@@ -134,6 +135,8 @@ public:
     void move_ship(const glm::dvec3& ground, const glm::dvec3& forward, double above = 0, const glm::dvec3& vel = glm::dvec3(0));
     void board();                                 // straight into the pilot's seat
     bool has_ship() const;
+    // Hard planetary landing observed on a fixed physics step, in world metres.
+    std::optional<glm::dvec3> take_crash();
     ShipState ship() const;                       // between the last two steps
     ShipState ship_now() const;                   // exactly, after the last step
     std::vector<Thing> flames() const;            // of its thrusters, for pictures
