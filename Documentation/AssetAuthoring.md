@@ -107,6 +107,12 @@ Python writer makes, so the two cannot drift apart.
 * **Indices**: 16-bit when the mesh allows. Triangles are sorted by material, and the ranges say where each starts.
 * **Tangent space**: bitangent = sign · cross(N, T), running along +v. Texture row = v · size. Blender bakes are taken
   in object space and converted with this same frame, so baked normal maps match the vertex tangents exactly.
+* **Reader checks** (`asset/runtime/yda.h`): `open` refuses a header or chunk table that is out of bounds, overflows,
+  overlaps, is out of file or streaming order, repeats an entry, lacks a LOD, or has a broken texture ladder (levels
+  0..n-1, halving, one format per slot, smallest level in group 0). Each payload is checked in full the first time it is
+  read: mesh indices and positions, material ranges against the metadata's material list, texture sizes, and collision
+  shapes and indices. A damaged payload is never handed out. `asset_damage` runs the malformed and truncated file tests
+  under the address and undefined-behaviour sanitizers.
 
 ## Validation codes
 
