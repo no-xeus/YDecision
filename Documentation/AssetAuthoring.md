@@ -2,8 +2,8 @@
 
 `asset/` turns a short JSON recipe into a validated, streamable `.yda` asset with LODs, PBR textures, collision,
 metadata and a preview sheet. It needs Python 3 and NumPy. Blender 5 is optional and adds booleans, true bevels and
-high-to-low bakes. Nothing in `src/` or `shaders/` changed: the game does not load `.yda` yet. `asset/runtime/yda.h` is
-the reader the engine will use, and CTest exercises it on files the Python side writes.
+high-to-low bakes. The game streams, draws and collides with `.yda` files: see [In the game](#in-the-game).
+`asset/runtime/yda.h` is the reader, and CTest exercises it on files the Python side writes and on damaged copies.
 
 ```
 asset/yd-asset ops                                     # every shape, op, layer, preset and class, with parameters
@@ -165,11 +165,62 @@ crate's bevel, boolean and bake. All four pass every check with no warnings. Tex
 Build time is 4.5–5.6 minutes each, almost all of it in texture-space material synthesis at 2048 px. The LOD chain
 takes 2–41 s, BC compression 3–6 s, and validation and preview a few seconds.
 
+## In the game
+
+* **Reading** (`asset/runtime/yda_stream.h`): a thread pool reads file ranges in priority order. `groups_needed` turns
+  distance, screen height and field of view into groups, from geometric error and texel density. `plan` gives every
+  asset group 0 before anyone gets refinement, then refines round-robin by priority within the budget.
+* **Drawing** (`src/assets`, `shaders/asset.*`): a 96 MiB vertex and a 48 MiB index arena, allocated once; textures
+  in a 768-slot bindless array, descriptor set 2 beside the shared push block. Uploads go through a 32 MiB staging ring
+  per frame, at most 24 MiB a frame, recorded into the frame's commands with no waits. A refined texture is a new image;
+  the old levels are copied across on the card, and the old image is freed `FRAMES` frames later. Assets whose group-0
+  textures are byte-identical share one set. Over budget (512 MiB by default), the finest groups of the
+  lowest-priority assets go first; wants linger 2 s, so turning round does not evict.
+  Per frame: frustum and distance culling, the LOD with 12 % hysteresis and a 0.3 s dithered crossfade, then
+  instances sorted by asset and LOD into one `vkCmdDrawIndexedIndirect` per pipeline (one-sided, or two-sided for kit
+  pieces). Positions are camera-relative floats made from doubles. Lighting is thing.frag's: sun with mountain and
+  thing shadows, ship shadow, sky and ground ambient with AO, cabin lamps, air. Each asset throws an analytic box shadow
+  (Thing kind 7), but not on itself.
+* **Collision** (`src/proxy`): boxes, hulls (radius 2 mm) and static meshes become one Jolt shape about the pivot. A body
+  weighs density times proxy volume. Hull and mesh proxies can only stay put; `Sim::fixed` places static ones.
+* **Play**: F7 lays out the yard (three walls, a boulder, four crates with one stacked, three drums) in front of you.
+  F8 cycles lit, albedo, normals, LOD, material and texture-level views. `./build/yd --asset-bench DIR` takes the
+  pictures and numbers below; `asset/yd-asset compare DIR` checks them against the CPU preview.
+
+Checks, 2026-12-16, RX 9070 (RADV), 1920x1080, 4x MSAA:
+
+* **Vulkan**: `--validate --asset-bench` gives no complaints, through the tight-budget eviction too (texture shrinking was not seen to run).
+* **Against the preview** (preview light, camera and texture level; silhouettes, then PSNR over 4 px blocks): crate 0.993 /
+  42.3 dB, drum 0.994 / 43.4, boulder 0.987 / 56.1, wall 0.995 / 34.4. Per pixel, the wall is 27 dB: its corrugation
+  is under 2 px here and the game antialiases it. The comparison found the preview's own depth test was wrong (depth
+  interpolated linearly in screen space); `yda/raster.py` is fixed.
+* **Physics** (`proxy` test): the proxy surface lies a median 0.1 / 7 / 21 / 3 mm off the drawn surface (crate, drum,
+  boulder, wall), within the validator's tolerance. Dropped crates and drums settle within 0.2 mm of their drawn bottom.
+  A person stops 15 mm short of a wall's drawn face, passes a 0.9 m gap between walls and not a 0.45 m one.
+  Building hulls that close meant changing `collision.py`: hulls now keep the points that leave least outside, and grow
+  each face by half of what is still outside it. Before, they were grown about their middle, which put the drum 9 cm
+  into the ground. Decomposed parts are built from surface points, not voxel centres, which stood 5 cm proud.
+  The boulder's single hull still bridges its relief: up to 5 cm over hollows.
+* **Streaming**: with a cold page cache, each asset can be drawn 30–32 ms after it is asked for, and has everything it
+  wants at 3 m after 36–54 ms. A 12 MiB budget holds 11.3 MiB and keeps every asset drawn, evicting the furthest's finest group.
+* **Instances** (crates, drums and boulders 3 m apart; CPU is the whole frame, card the asset pass):
+
+| Props | Drawn | Triangles | Indirect calls | CPU frame ms (assets) | Asset pass ms on the card | Resident MiB |
+|---|---|---|---|---|---|---|
+| 1 | 1 | 2.6 k | 1 | 0.19 (0.00) | 0.04 | 27 |
+| 256 | 214 | 0.25 M | 1 | 0.25 (0.01) | 0.34 | 38 |
+| 4096 | 3168 | 2.4 M | 1 | 0.42 (0.16) | 0.81 | 38 |
+| 16384 | 8741 | 6.2 M | 1 | 0.69 (0.46) | 1.74 | 26 |
+| 65536 | 12330 | 8.4 M | 1 | 0.91 (0.73) | 1.57 | 26 |
+
+  Device memory stays at 1472 MiB of 15371 throughout: the arenas are allocated once and nothing grows with the count.
+  The rest of the scene costs about 3 ms on the card.
+
 ## Limits and next steps (proposed, not decided)
 
-* **Engine**: there is no renderer or streamer integration. That would be a Hull-like pass reading `yda::Asset`
-  with bindless textures and a group-wise loader. Then compare in-engine against the preview, and measure the cost
-  per instance and per draw.
+* **Engine**: culling and sorting run on the CPU, linear in props (0.73 ms at 65536). A compute pass would remove that.
+  Arena fragmentation is bounded by first-fit with merging but never compacted. Shadows are boxes, so a drum's is
+  square at the corners. There are no shadow maps or lightmaps (uv1) for assets yet.
 * **Speed**: synthesis evaluates every noise octave per texel in NumPy, so a full 2048 px build takes minutes. Use
   `--texture-max 512` while iterating, which takes 7–35 s. Cache unchanged materials, or move noise to C++
   (`tools/`), if final builds become the bottleneck.

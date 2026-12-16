@@ -44,3 +44,14 @@ models/portrait/pack.py's encoders are read, not modified. CTest 10/10: the six 
 asset_py (29 Python tests) and asset_blender. All four benchmarks pass validation with no warnings at 2048 px. Not checked:
 Vulkan (nothing draws .yda yet) and in-engine art or performance. The previews are CPU renders of the compressed data. Risks:
 build time (about 5 min per asset at 2048 px), BC7 mode 6 only, and no renderer path. See the PROPOSED rows in Decisions.md.
+
+## `.yda` in the game, 2026-12-16
+feature/asset-authoring: hardened reader (bounds, overlaps, overflow, groups, duplicates, indices, ranges, textures,
+collision; a fuzz and truncation test under ASan and UBSan), streaming rules and a reader pool (asset/runtime/yda_stream),
+src/assets with shaders/asset.*, src/proxy, src/yard, `--asset-bench`, F7/F8. Shared code touched: gpu (four timer passes,
+descriptor indexing and multi-draw features, `make_levels`), renderer (asset pass, Thing kind 7), sim (asset bodies,
+`fixed`). No change to terrain, destruction, persistence, ship, figure or saves. Authoring: collision hulls are
+tighter, and the preview's depth test is fixed. CTest 13/13. Vulkan validation clean. Art and performance results are in
+AssetAuthoring.md. Not checked: devices without descriptor indexing, other vendors, the debug views under validation
+in a window.
+
