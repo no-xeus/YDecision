@@ -162,3 +162,25 @@ from sub-pixel corrugation; the other three pass. Performance and quality are in
 The wardrobe shots differ from HEAD by SSIM 0.989, less than two runs of the same build differ (0.92), so those
 shots are not deterministic. `yd-asset inspect` fails the same 17 dark pictures (space, night, inside) at HEAD as now.
 Not checked: night, low sun and the ship standing among assets, the person's own shadow on assets beside shadow-map props, and frames in a window.
+
+## Asset and planetary integration (A7), 2026-12-16
+feature/asset-authoring 1c32b98 merges engine 9ef5896 (P0–P7), keeping both sides. The conflicts were in CMake, common.glsl
+Frame, sky FrameData, gpu.h pass timers, renderer, sim fixtures, main and the three registers. One clash was real: both sides
+timed pass 3. Water keeps 3, assets now use 4, and PASSES is 5. Frame keeps the props_* fields before weather, ocean, waves
+and coverage. Scalar offsets are asserted at 1244 and 1292, and the size at 10080. No descriptor binding collided.
+529755b fixes the fresh-checkout `proxy` failure. The check had compared a length with an area share. It now measures the
+drawn surface beyond the proxy, and `proxy` requires `yda_fixture`. The same commit adds a crate resting on a 1.75 m crash
+crater floor (6.8 mm) and a wall that still stops a walker after the origin moved 5 km away and back. b5d176f adds
+`--only combined` (the benchmark assets in the eight weather scenes) and 240-frame tails.
+CPU: CTest 19/19 in the working build and in a fresh clone without benchmark assets (12.2 s).
+Vulkan: RX 9070 XT terrain parity 20,480/20,480, worst 0.118/0.014/0.337 m as at P7. `--validate` gives 0 messages for
+weather, conflict and combined (8 each), `--shots` (130), descent and all four asset benchmarks.
+Art: assets with mesh shadows among plants, on snow, coast and seabed, and under storm, overcast and underwater fog. Assets
+take no snow or wetness. The flooded-bank grid lies under the river surface.
+Performance: weather card p50 within 0.04 ms of engine. 16 assets add 0.01–0.13 ms (asset pass up to 0.06 ms).
+Memory rose from 1,402 to 1,418 MiB. Descent shows no change beyond run spread (three runs each). The asset pass,
+residency and streaming latency are unchanged. Benchmark frame times now include P0–P7 rendering (stream card p50 2.4 → 3.1 ms).
+Tables are in AssetAuthoring.md.
+Pre-existing on engine: a hard dark square in "from behind, as T shows it".
+Not checked: play in a window, a restart with placed assets (the yard is not saved), plants growing through props, and
+other devices. Not merged into engine; that waits for review.

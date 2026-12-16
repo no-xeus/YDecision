@@ -412,6 +412,90 @@ Results, 2026-12-16, RX 9070 (RADV), 1600x900, 4x MSAA, family assets at 256 px 
 * **Disk**: 2048 px benchmarks 16.3–16.7 MiB each, the 384 family assets at 256 px 265.6 MiB, the build cache
   626 MiB.
 
+## Integration with the living planet (A7)
+
+Added in A7, 2026-12-16: engine 9ef5896 (P0–P7: plants, weather, water, fauna, settlements, conflict) merged into
+feature/asset-authoring at 1c32b98. Not merged into engine; that waits for review.
+
+**What changed where both sides met.** The `Frame` block in shaders/common.glsl keeps the assets' shadow-map fields
+(`props_*`) after `has_flora` and then P4's weather, ocean, waves and cloud coverage. src/sky.cpp asserts every offset
+of that order (scalar layout: weather 1244, coverage 1292, size 10080). Both sides had timed a pass as 3, so water keeps
+3, assets move to 4, and `Gpu::PASSES` is 5. Descriptor bindings did not collide: engine added none to set 0, and assets
+keep binding 14. Flora and Assets are both built from the sky's pipeline layout. In play, the scene takes P7's
+aftermath parts (the site with its damage) and the yard's props. `Sim` keeps asset fixtures beside P7's rebuilt
+structures, and `follow` moves both with the origin.
+
+**The proxy failure in a fresh checkout.** Without benchmark assets, `proxy` used to fail on the fixture (0.072 m). The check
+compared a length with `ignored_area` times the diagonal, but `ignored_area` is a share of the drawn surface. The
+fixture's handle (`collide: none`) stands 71.7 mm beyond the proxy. The check now says that the proxy is never larger
+than the drawn bounds. Where it falls short, the drawn surface beyond it may be no more than the share that does not
+collide (1.21 % against 1.60 %). `proxy` now requires the `yda_fixture` fixture, so `ctest -R proxy` builds the fixture first.
+
+**New checks.** `proxy_test` drops a crate into a P7 crash crater, 1.75 m deep, and it rests 6.8 mm above the floor. A fixed
+wall still stops a walker at its drawn face after the origin moves 5 km away and back. `yd --shots DIR --only combined` lays
+four of each benchmark asset into the eight P4 weather scenes. A shot waits until no asset group is still reading,
+waiting or fading. `--only weather` and `--only combined` print 240-frame tails.
+
+**Results**, RX 9070 XT (RADV), 1280×720 for the planet scenes and each benchmark's own size for the asset ones.
+The validation runs came first and the timings after, without validation:
+
+* CTest 19/19 in the working build and in a fresh clone of b5d176f without benchmark assets. Vulkan terrain parity
+  passes 20,480/20,480 samples, with worst errors of 0.118 m (legacy planet), 0.014 m (moon) and 0.337 m (trial),
+  the same as P7.
+* `--validate` gives 0 messages for weather (8), conflict (8), combined (8), the full `--shots` set (130), descent,
+  `--asset-bench`, `--asset-assembly`, `--asset-diverse` (12) and `--asset-stream` (both runs).
+* Pictures: in sunlight, storm, snowline, coast and underwater, the assets stand among plants and on snow, sand and
+  seabed. Their mesh shadows are sharp in sun and soft under overcast, and underwater fog covers them. At the flooded
+  bank the grid lands in the river, under the water surface. In open ocean the grid is below the frame. Assets take
+  no snow, wetness or wind.
+
+Weather scenes, card p50 / p99 ms. The engine column is 9ef5896 alone. The merged column has no assets. The last column has 16 assets:
+
+| Scene | Engine | Merged | Merged + assets | Asset pass | Shadow triangles |
+|---|---|---|---|---|---|
+| storm | 2.80 / 4.08 | 2.80 / 4.10 | 2.89 / 4.10 | 0.030 | 10 k |
+| calm overcast | 2.77 / 2.83 | 2.79 / 3.03 | 2.86 / 2.92 | 0.029 | 10 k |
+| sunlight | 2.64 / 2.69 | 2.65 / 2.70 | 2.74 / 2.81 | 0.027 | 10 k |
+| snowline | 2.80 / 2.84 | 2.80 / 2.84 | 2.83 / 2.88 | 0.057 | 16 k |
+| flooded bank | 3.02 / 3.20 | 3.06 / 3.20 | 3.08 / 3.23 | 0.027 | 10 k |
+| coast | 3.42 / 3.48 | 3.44 / 3.50 | 3.56 / 3.64 | 0.027 | 10 k |
+| open ocean | 2.53 / 2.56 | 2.54 / 2.63 | 2.55 / 2.64 | 0 | 0 |
+| underwater | 2.46 / 2.51 | 2.46 / 2.71 | 2.59 / 2.63 | 0.036 | 13 k |
+
+Processor time per frame, p50 / p99, was 0.06–0.42 / 0.19–0.52 ms for engine and 0.06–0.43 / 0.20–0.57 ms merged.
+With the assets it was 0.08–0.45 / 0.21–0.55 ms. Device memory rose from 1,402 MiB (engine) to 1,418 MiB (merged),
+which is the asset system's fixed allocations, among them the 2048 px shadow map. The asset scenes report about
+1,452 MiB both before and after the merge.
+
+Descent, with three runs each for engine and merged: the processor median moves between 0.27 and 0.40 ms from run to
+run on both builds, and the card was 6.55–6.66 / 8.36–8.54 ms (p50 / p99) on engine against 6.59–6.69 / 8.41–8.53 ms
+merged. No regression shows beyond run-to-run spread. The A6 branch alone was 5.50 / 7.89 ms; the difference is P0–P7's plants and water.
+
+Asset benchmarks, A6.3 build against the merged build: the asset pass is unchanged (diverse p50 0.05–0.44 ms against
+0.07–0.45). Residency, stream latency (p95 3.3 → 3.5–3.7 ms), unready share (0.0001), digest mismatches (0) and refusals
+(0) are unchanged too. Frame times now include P0–P7. In the stream run the card p50 went from 2.4 to 3.1 ms. The
+diverse cases range from 1.1 ms faster (64 props) to 0.6 ms slower (384 distinct), because the plants and ground around
+the views changed. The 8 conflict scenes took 3.43–5.21 ms on the card against 3.64–6.02 ms on engine, both single runs.
+
+**Pre-existing, not caused by the merge:** in "from behind, as T shows it" a hard dark square lies on the ground at the
+lower right. Engine 9ef5896 alone draws it the same way.
+
+**Not checked:** interactive play in a window (F7 yard beside the ecology trials panel), saving and restarting with
+assets placed (the yard is not saved; ecology and destruction saves are covered by CTest ecology, weather, civilisation and
+conflict), assets on ground that changes while they lie on it, plants growing through assets (plants keep clear only of
+sites), devices other than RADV on the RX 9070 XT.
+
+**Handoff.** Branch feature/asset-authoring: 1c32b98 (merge), 529755b (proxy), b5d176f (combined capture), then
+this record. Reproduce:
+
+    cmake --build build -j12 && ctest --test-dir build --output-on-failure
+    cmake --build build --target world_gpu_test && build/world_gpu_test
+    build/yd --validate --shots DIR --only combined --size 1280x720    # also --only weather, --only conflict
+    build/yd --validate --asset-stream DIR    # and --asset-bench, --asset-diverse, --asset-assembly
+
+The next step is review, then the merge into engine. The open questions are in "Not checked" above. Proposed, not decided:
+plant clearance around props, and weather on asset materials (wetness, snow).
+
 ## Limits and next steps (proposed, not decided)
 
 * **Engine**: culling and sorting run on the CPU, linear in props (0.73 ms at 65536). A compute pass would remove that.
