@@ -1,4 +1,5 @@
 #include "flight.h"
+#include "joints.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,13 +27,14 @@ Forces forces(const Systems& s, const State::Motion& m, const Medium& air, const
     f.mass = mass_properties(d, &s.state());
     const dvec3 com = f.mass.com;
     const glm::dmat3 R = glm::mat3_cast(m.rot), Rt = glm::transpose(R);
+    const auto poses = joint_poses(d, s.state());
     dvec3 F_local{0}, tau{0};
     // Thrust along each engine's axis through its middle; gimballed engines may aim through the centre of mass.
     for (size_t i = 0; i < d.components.size(); ++i) {
         if (sn.parts.size() <= i || sn.parts[i].force == dvec3(0)) continue;
         const Component& k = d.components[i];
         const ComponentType& ty = d.type_of(k);
-        const dvec3 mid = k.at + glm::mat3_cast(k.rot) * dvec3(0, 0.5 * ty.size.y, 0);
+        const dvec3 mid = part_pose(d, poses, int(i)).apply(k.at + glm::mat3_cast(k.rot) * dvec3(0, 0.5 * ty.size.y, 0));
         dvec3 F = sn.parts[i].force;
         const double gimbal = k.cap(ty, "gimbal_deg", 0) * DEG;
         if (c.gimbal_trim && gimbal > 0) {
@@ -61,12 +63,13 @@ Forces forces(const Systems& s, const State::Motion& m, const Medium& air, const
             const Component& k = d.components[i];
             const ComponentType& ty = d.type_of(k);
             if (ty.family != "aero_surface" || s.state().components.at(k.id).condition <= 0) continue;
-            const dvec3 r = k.at - com;
+            const Pose pose = part_pose(d, poses, int(i));   // flaps and swinging surfaces turn with their joint
+            const dvec3 r = pose.apply(k.at) - com;
             const dvec3 u = u_com - glm::cross(m.omega, r);       // air past this surface
             const double speed = glm::length(u);
             if (speed < 1e-6) continue;
             const dvec3 uh = u / speed;
-            dvec3 n = glm::mat3_cast(k.rot) * dvec3(k.cap(ty, "normal.x"), k.cap(ty, "normal.y"), k.cap(ty, "normal.z"));
+            dvec3 n = glm::mat3_cast(pose.rot * k.rot) * dvec3(k.cap(ty, "normal.x"), k.cap(ty, "normal.y"), k.cap(ty, "normal.z"));
             if (glm::length(n) < 1e-9) continue;
             n = glm::normalize(n);
             double delta = 0;

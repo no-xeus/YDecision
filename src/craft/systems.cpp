@@ -1,4 +1,5 @@
 #include "systems.h"
+#include "joints.h"
 
 #include <algorithm>
 #include <cmath>
@@ -135,6 +136,39 @@ std::string Systems::command(const std::string& id, bool open, bool force) {
     return "";
 }
 
+std::string Systems::command_joint(const std::string& id, double v) {
+    const int j = d_.find("joint", id);
+    if (j < 0) return "NO_JOINT";
+    s_.joint_targets[id] = std::clamp(v, d_.joints[size_t(j)].lo, d_.joints[size_t(j)].hi);
+    return "";
+}
+void Systems::set_obstacle(const std::string& id, const dvec3& lo, const dvec3& hi) {
+    clear_obstacle(id);
+    obstacles_.push_back({id, {lo, hi}});
+}
+void Systems::clear_obstacle(const std::string& id) {
+    obstacles_.erase(std::remove_if(obstacles_.begin(), obstacles_.end(), [&](auto& o) { return o.first == id; }), obstacles_.end());
+}
+std::string Systems::remove(const std::string& id) {
+    const int c = d_.find("component", id);
+    if (c < 0) return "NO_COMPONENT";
+    const Removal r = removal(d_, s_, c);
+    if (!r.ok) return r.code + (r.blocked_by.empty() ? "" : ":" + r.blocked_by);
+    State::Part& p = *part_[size_t(c)];
+    p.serial.clear(), p.condition = 0, p.on = false, p.level = 0;
+    return "";
+}
+std::string Systems::install(const std::string& id, const std::string& serial) {
+    const int c = d_.find("component", id);
+    if (c < 0) return "NO_COMPONENT";
+    if (!part_[size_t(c)]->serial.empty()) return "NOT_REMOVED";
+    const Removal r = removal(d_, s_, c);   // the same way in
+    if (!r.ok) return r.code + (r.blocked_by.empty() ? "" : ":" + r.blocked_by);
+    replace(id, serial);
+    part_[size_t(c)]->on = true;
+    return "";
+}
+
 bool Systems::quiet(const Controls& c) const {
     if (!s_.breaches.empty() || c.throttle > 0) return false;
     for (const auto& [k, v] : c.thruster) if (v > 0) return false;
@@ -144,6 +178,7 @@ bool Systems::quiet(const Controls& c) const {
         if (f == "reactor" && part_[i]->on && part_[i]->level > 0 && part_[i]->level < 1) return false;
     }
     for (const auto& [k, o] : s_.openings) if (o.pos != o.target) return false;
+    for (const auto& [k, v] : s_.joint_targets) if (s_.joints.count(k) && s_.joints.at(k) != v) return false;
     return snap_.max_dp_pa < 50;
 }
 
@@ -369,6 +404,7 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
     // ---- Propellant to thrusters.
     const auto pr = islands("propellant", [&](size_t i) { return passes_fluid(i, powered); },
                             [&](const Connection& c) { return c.isolator < 0 || passes_fluid(size_t(c.isolator), powered); });
+    const auto poses = joint_poses(d_, s_);
     std::vector<size_t> thrusters;
     for (size_t i = 0; i < N; ++i) if (fam(i) == "thruster") thrusters.push_back(i);
     const double pfrac = std::min(1.0, env.pressure_pa / ATM);
@@ -406,10 +442,11 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         mdot[i] *= scale;
         const double F = mdot[i] * cap(i, "exhaust_velocity_m_s", 1) * (1 - (1 - cap(i, "sea_level_share", 1)) * pfrac);
         const Component& c = d_.components[i];
+        const Pose pose = part_pose(d_, poses, int(i));   // a vectored thruster turns with its joint
         P[i].output = F;
-        P[i].force = glm::mat3_cast(c.rot) * dvec3(0, 0, -1) * F;
+        P[i].force = glm::mat3_cast(pose.rot * c.rot) * dvec3(0, 0, -1) * F;
         snap_.thrust += P[i].force;
-        snap_.torque += glm::cross(c.at + glm::mat3_cast(c.rot) * dvec3(0, 0.5 * T[i]->size.y, 0), P[i].force);   // along its axis
+        snap_.torque += glm::cross(pose.apply(c.at + glm::mat3_cast(c.rot) * dvec3(0, 0.5 * T[i]->size.y, 0)), P[i].force);   // along its axis
         snap_.propellant_kg_s += mdot[i];
         if (T[i]->heat_w > 0) {
             const double h = T[i]->heat_w * (cap(i, "thrust_n") > 0 ? mdot[i] * cap(i, "exhaust_velocity_m_s", 1) / cap(i, "thrust_n") : 0);
@@ -715,19 +752,62 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
     for (size_t i = 0; i < N; ++i) computer |= fam(i) == "computer" && P[i].working;
     std::vector<char> breached(M, 0);
     for (const auto& b : s_.breaches) if (b.area_m2 > 0) breached[size_t(d_.find("compartment", b.compartment))] = 1;
-    for (const auto& o : d_.openings) {
+    std::vector<Obstacle> obstacles;
+    for (const auto& [id, b] : obstacles_) obstacles.push_back({id, {b.first, b.second}});
+    std::vector<char> bound(d_.joints.size(), 0);
+    // A move of joint j to v: blocked by what it would hit, or by a load beyond the actuator while raising it.
+    auto blocked = [&](int j, double from, double to, const Drive& dr) -> std::string {
+        if (std::string hit = obstruction(d_, s_, j, to, obstacles); !hit.empty()) return "hits " + hit;
+        if (dr.capacity > 0) {
+            // Raising (gaining potential energy) needs the strength; lowering is gravity's work, braked by the actuator.
+            if (load(d_, s_, j, to, env.load_g) > dr.capacity && potential(d_, s_, j, to, env.load_g) > potential(d_, s_, j, from, env.load_g))
+                return "load beyond the actuator";
+        }
+        return "";
+    };
+    for (size_t k = 0; k < d_.openings.size(); ++k) {
+        const Opening& o = d_.openings[k];
         auto& st = s_.openings[o.id];
         const int x = side(o.between[0]), y = side(o.between[1]);
-        const bool drive_ok = o.drive >= 0 && P[size_t(o.drive)].working && powered[size_t(o.drive)];
-        if (computer && o.seals && drive_ok && x != EXTERIOR && y != EXTERIOR && breached[size_t(x)] != breached[size_t(y)]) st.target = 0;
-        double rate = 0;
-        if (o.drive >= 0) {
-            if (drive_ok) rate = cap(size_t(o.drive), "speed", 0.5) * part_[size_t(o.drive)]->condition / std::max(o.width, 0.1);
-            else if (o.fail == "shut") { st.pos = std::max(0.0, st.pos - dt / t_.fail_close_s); continue; }
-            else if (o.fail == "open") { st.pos = std::min(1.0, st.pos + dt / t_.fail_close_s); continue; }
+        const int j = o.joint;
+        Drive dr;
+        if (j >= 0) bound[size_t(j)] = 1, dr = drive(d_, s_, snap_, j, true);
+        const bool powered_drive = j >= 0 ? dr.ok && dr.why != "MANUAL" : o.drive >= 0 && P[size_t(o.drive)].working && powered[size_t(o.drive)];
+        if (computer && o.seals && powered_drive && x != EXTERIOR && y != EXTERIOR && breached[size_t(x)] != breached[size_t(y)]) st.target = 0;
+        const bool has_drive = j >= 0 ? dr.why != "MANUAL" : o.drive >= 0;
+        double rate = 0, want = st.target;
+        if (has_drive && !powered_drive) {
+            if (o.fail == "shut") want = 0, rate = 1 / t_.fail_close_s;
+            else if (o.fail == "open") want = 1, rate = 1 / t_.fail_close_s;
+            else if (st.pos != st.target)
+                snap_.alerts.push_back({"JOINT_STUCK", o.id, 0, j >= 0 ? dr.why : std::string("NO_ACTUATOR_POWER")});
+        } else if (j >= 0) {
+            const Joint& jt = d_.joints[size_t(j)];
+            rate = dr.rate / std::max(1e-9, std::abs(joint_value(jt, 1) - jt.rest));
+        } else if (o.drive >= 0) {
+            rate = cap(size_t(o.drive), "speed", 0.5) * part_[size_t(o.drive)]->condition / std::max(o.width, 0.1);   // a sliding leaf, m/s
         } else rate = 1 / t_.manual_s;
-        if (st.pos < st.target) st.pos = std::min(st.target, st.pos + rate * dt);
-        else if (st.pos > st.target) st.pos = std::max(st.target, st.pos - rate * dt);
+        if (rate <= 0 || st.pos == want) continue;
+        const double next = st.pos < want ? std::min(want, st.pos + rate * dt) : std::max(want, st.pos - rate * dt);
+        std::string why;
+        if (next < st.pos) if (std::string w = in_doorway(d_, s_, int(k), obstacles); !w.empty()) why = w + " in the doorway";
+        if (why.empty() && j >= 0) why = blocked(j, joint_value(d_.joints[size_t(j)], st.pos), joint_value(d_.joints[size_t(j)], next), dr);
+        if (!why.empty()) { snap_.alerts.push_back({"JOINT_BLOCKED", o.id, 0, why}); continue; }
+        st.pos = next;
+        if (j >= 0) s_.joints[d_.joints[size_t(j)].id] = joint_value(d_.joints[size_t(j)], st.pos);
+    }
+    // Joints of their own: move toward their commanded position.
+    for (size_t j = 0; j < d_.joints.size(); ++j) {
+        const Joint& jt = d_.joints[j];
+        auto tg = s_.joint_targets.find(jt.id);
+        if (bound[j] || tg == s_.joint_targets.end()) continue;
+        double& v = s_.joints[jt.id];
+        if (v == tg->second) continue;
+        const Drive dr = drive(d_, s_, snap_, int(j), true);
+        if (!dr.ok) { snap_.alerts.push_back({"JOINT_STUCK", jt.id, 0, dr.why}); continue; }
+        const double next = v < tg->second ? std::min(tg->second, v + dr.rate * dt) : std::max(tg->second, v - dr.rate * dt);
+        if (std::string why = blocked(int(j), v, next, dr); !why.empty()) { snap_.alerts.push_back({"JOINT_BLOCKED", jt.id, 0, why}); continue; }
+        v = next;
     }
 
     // ---- Rooms, breathability, gravity, alerts with state-derived timers.

@@ -16,13 +16,14 @@ Read first after a reset; keep under a page. Contract and reference: [Spacecraft
 | S4 equipment and routing | done | 977a637 | 24 S4 cases; tug routes build as .yda; CTest 28/28 |
 | S5 ship systems | done | 08fc65d | systems_test 49 checks; ledgers balance; save/reload byte-identical; CTest 30/30 |
 | S6 flight and travel (craft library) | done | 2ddbceb | flight_test 37 checks; CTest 32/32; game wiring is S6b |
+| S7 articulation | done | see git log | joints_test 33 checks; CTest 34/34 |
 
-Next task: S6b — wire craft::Systems/forces/travel into the game for SDK ships without touching the legacy craft:
-read Spacecraft/CODEX.md (main tree, if present), src/sim.* (`Impl::Ship`, `step_ship`, room gravity 9.81 constant),
-src/travel.* (Spot teleport), src/instruments.h. Plan: a Jolt body per SDK ship fed by `forces()`; the interior room's
-gravity from `felt()` (acceleration felt aboard, switchable field); routes instead of Spot teleport for SDK ships, ARRIVED
-once into the existing loop; sleep = `advance()` with coarse steps; instruments read `route_view` and the snapshot;
-ship state saved beside the existing saves. Then S7 (articulation).
+Next task: S8 — damage and repairs in src/craft (damage.*): impacts on `damage_regions` (layers armour→finish, State::damage
+integrity per layer), penetration creating breaches (Systems::breach) and failing covered components/connections (burst
+pipes, electrical hazards as alerts), bounded representations; manual replacement exists (remove/install/replace);
+nanotech gradual repair of critical parts with configurable rate/resources and visual cue values; persistence and repeat
+events. S6b (game wiring) is deferred to land with S9's runtime: src/sim.* room gravity from craft::felt, routes instead of
+Spot teleport for SDK ships, sleep = advance(), instruments from route_view.
 Keep fixtures compact: `python3 -B tools/craft_format.py FILE` (CTest craft_format checks).
 Hull rings after hull edits:
 `python3 -B asset/yd-asset hull asset/recipes/ships/test_tug_hull.json --rings craft/ships/test_tug.hull.json --every 0.25`.

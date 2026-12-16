@@ -1,0 +1,58 @@
+#pragma once
+// Articulation (S7): one joint state for pictures and physics. Joints (hinge, slider, piston) carry the parts whose
+// `joint` names them, through parent chains; geometry is authored at each joint's `rest` value. Openings bound to a joint
+// map their open share onto it (0 at rest, 1 at the limit farther from rest). Actuators move joints when their supply
+// works (electric: powered; hydraulic: a working, powered hydraulic pump on its hydraulic network; manual: by hand),
+// within their force or torque, and stop where a moving part or a doorway would hit something.
+#include "layout.h"
+#include "state.h"
+
+namespace craft {
+
+struct Snapshot;
+
+struct Pose {                                   // child point p (ship axes, as authored) -> origin + rot * p
+    dvec3 origin{0};
+    dquat rot{1, 0, 0, 0};
+    dvec3 apply(const dvec3& p) const { return origin + rot * p; }
+};
+std::vector<Pose> joint_poses(const Definition& d, const State& s);         // by joint index
+Pose part_pose(const Definition& d, const std::vector<Pose>& poses, int component);   // identity when not jointed
+Aabb posed_box(const Definition& d, const std::vector<Pose>& poses, int component);
+bool moves_with(const Definition& d, int component, int joint);            // on this joint or a child joint
+
+double joint_value(const Joint& j, double open_share);                      // opening share -> joint position
+double open_share(const Joint& j, double value);
+
+struct Drive {
+    bool ok = false;
+    double rate = 0;                            // joint units (deg or m) per second
+    double capacity = 0;                        // N m for hinges, N otherwise; 0 unlimited (manual: hand strength)
+    std::string why;                            // NO_ACTUATOR_POWER, NO_HYDRAULICS, ACTUATOR_FAILED, MANUAL
+};
+// What can move joint `j` now. `manual_ok`: someone is there to work it by hand.
+Drive drive(const Definition& d, const State& s, const Snapshot& sn, int j, bool manual_ok = true);
+// Torque or force the actuator must hold against gravity `g` (m/s2, ship axes) at value v: moving mass times lever.
+double load(const Definition& d, const State& s, int j, double v, const dvec3& g);
+// Potential energy of the parts joint j moves, at v (J, relative): a move that gains it needs the actuator's strength.
+double potential(const Definition& d, const State& s, int j, double v, const dvec3& g);
+
+struct Obstacle { std::string id; Aabb box; };
+// What a move of joint j to v would hit (moving parts against fixed parts, cargo and obstacles), or "".
+std::string obstruction(const Definition& d, const State& s, int j, double v, const std::vector<Obstacle>& extra);
+// What stands in a doorway (blocks it from shutting), or "".
+std::string in_doorway(const Definition& d, const State& s, int opening, const std::vector<Obstacle>& extra);
+
+struct Removal {
+    bool ok = false;
+    std::vector<std::string> openings;          // the way out
+    std::string blocked_by, code;               // code: REMOVAL_PATH (no way fits), REMOVAL_SHUT (an opening is shut)
+};
+Removal removal(const Definition& d, const State& s, int component);
+
+// JOINT_SWEEP (warn: a moving part hits a fixed one somewhere in its range), JOINT_SUPPLY (hydraulic actuator without
+// a hydraulic pump, electric without power port), JOINT_ACTUATOR (actuator is not an actuator), GEAR_LOAD (warn: gear
+// cannot carry the full mass), JOINT_REST (rest outside limits).
+void check_joints(const Definition& d, std::vector<Diagnostic>& out);
+
+}  // namespace craft

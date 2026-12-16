@@ -1,6 +1,7 @@
 #include "def.h"
 #include "layout.h"
 #include "network.h"
+#include "joints.h"
 #include "state.h"
 
 #include <algorithm>
@@ -576,6 +577,7 @@ Loaded load_text(const std::string& text, const std::string& path) {
     }
     if (!l.errors()) check_layout(l.d, r.diagnostics);
     if (!l.errors()) check_networks(l.d, r.diagnostics);
+    if (!l.errors()) check_joints(l.d, r.diagnostics);
     if (!l.errors()) r.def = std::move(l.d);
     return r;
 }
@@ -652,6 +654,7 @@ MassProperties mass_properties(const Definition& d, const State* s) {
     for (const auto& x : d.structure) ps.push_back({x.mass_kg, x.box.mid(), x.box.size(), x.hollow});
     for (size_t i = 0; i < d.components.size(); ++i) {
         const Component& c = d.components[i];
+        if (s) { auto it = s->components.find(c.id); if (it != s->components.end() && it->second.serial.empty()) continue; }   // removed
         if (c.type < 0) continue;
         const ComponentType& t = d.type_of(c);
         double m = t.mass_kg;

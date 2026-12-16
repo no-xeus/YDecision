@@ -43,6 +43,7 @@ struct Environment {                            // outside the hull, at the ship
     double pressure_pa = 0, temp_k = 3;         // vacuum by default (temp is the radiative sink)
     double o2_share = 0.2314;                   // by mass, of the outside air when pressure_pa > 0
     double air_temp_k = 288;                    // convective sink when pressure_pa > 0
+    dvec3 load_g{0, -9.80665, 0};               // what moving parts weigh, ship axes (flight.h felt()); for actuator loads
     static Environment vacuum() { return {}; }
     static Environment sea_level() { return {101325, 288, 0.2314, 288}; }
 };
@@ -103,6 +104,13 @@ public:
     std::string set_condition(const std::string& component, double condition);
     std::string replace(const std::string& component, const std::string& serial);   // new part in the same slot
     void set_occupants(const std::string& compartment, int n);
+    // S7. Joints not bound to an opening (gear, vectored thrusters, cranes) move to a commanded position.
+    std::string command_joint(const std::string& joint, double value);   // NO_JOINT
+    void set_obstacle(const std::string& id, const dvec3& min, const dvec3& max);   // a person or thing in the way
+    void clear_obstacle(const std::string& id);
+    // Out through the ship's openings (they must be open) and back in. REMOVAL_PATH, REMOVAL_SHUT, NOT_REMOVED.
+    std::string remove(const std::string& component);
+    std::string install(const std::string& component, const std::string& serial);
 
     const State& state() const { return s_; }
     State& state_for_flight() { return s_; }      // motion and route only (flight.h); systems keep the rest
@@ -122,6 +130,7 @@ private:
     std::vector<State::Gas*> gas_;              // by compartment index, nullptr when unpressurised
     std::vector<double> volume_;
     double structure_c_ = 0, hull_area_ = 0, last_outside_ = 0;
+    std::vector<std::pair<std::string, std::pair<dvec3, dvec3>>> obstacles_;   // runtime input, like the environment
 };
 
 }  // namespace craft

@@ -324,3 +324,39 @@ announced once with or without a save and reload mid-transit, byte-identical sta
 start 150 s = distance / speed; 248 kW more demand only while spooling; gate transit 30 s, without a working drive;
 cruise ETA from closing speed and one arrival. CTest 32/32.
 Not yet: the game. S6b wires this into `Sim`/`travel` for SDK ships and keeps the legacy craft on `ship::`.
+
+## S7 — articulation
+
+`src/craft/joints.*`, used by systems (doors, ramps, joints of their own, vectored thrust), flight (posed thrusters and
+surfaces) and validation. One joint state (`State::joints`) for pictures and physics: `joint_poses` composes parent
+chains (hinges turn about `axis` through `at`, sliders and pistons move along it; geometry is authored at `rest`),
+`posed_box` gives a part's box as posed; the renderer reads the same state (S9). An opening with a joint maps its open
+share onto it: 0 at rest, 1 at the limit farther from rest. Joints of their own (gear, tilting engines, cranes) take
+`Systems::command_joint`; targets persist in `joint_targets`.
+
+`drive()`: electric actuators need power, hydraulic ones a working, powered hydraulic pump on their hydraulic network,
+manual ones (or none) someone by hand (test presets 45 °/s, 0.4 m/s, 150 N m, 250 N). Speed (°/s for hinges, m/s
+otherwise; S5 had treated it as m/s for every door) and torque or force scale with condition. A move stops
+(JOINT_BLOCKED) when a moving part would hit a fixed part, cargo (0.6 m crates, test preset) or an obstacle
+(`set_obstacle`, e.g. a person), when something stands in a doorway being shut, or when it would raise the moving mass
+(gain potential energy) beyond the actuator's strength under `Environment::load_g`; lowering is gravity's work. A
+commanded joint without a working drive raises JOINT_STUCK with the reason (NO_ACTUATOR_POWER, NO_HYDRAULICS,
+ACTUATOR_FAILED). `remove()` / `install()` take a part out and back through the ship: a way out its section fits
+(REMOVAL_PATH) with every opening on it open (REMOVAL_SHUT:<opening>); removed parts drop out of mass and service.
+
+Definition checks: JOINT_ACTUATOR, JOINT_SUPPLY (hydraulic actuator reaching no pump), JOINT_SWEEP (warning: moving parts
+pass through a fixed part in nine samples of the range), GEAR_LOAD (warning: gear below the full weight at 1 g).
+
+Fixture `test_lander.ship.json`: hold and cockpit; 3 × 2.5 m hydraulic ramp carrying a 600 kg leaf on a 95° hinge; sliding
+electric cockpit door; three electric gear legs on 1.1 m sliders; a 60 kN thruster on a 90° electric tilt hinge;
+removable battery. On first validation the sweep check caught the nose leg retracting into the helm; the leg moved.
+
+Evidence (CPU, joints_test 33 checks): the ramp swings at 20 °/s to 95°, the leaf lies behind the hold with its edge on
+the ground; hinge load 7.29 kN m open (600 kg × 1.25 m), small shut; pump off: stuck with NO_HYDRAULICS; a 20 % actuator
+lowers it but cannot raise it at 1 g, and closes it weightless; a crate stops it at 40°; a person in the doorway keeps
+the door open until they leave; a 10 % open ramp vents the hold in vacuum, shut it holds. Battery: refused with the ramp
+shut, out through the open ramp (ship 400 kg lighter), then the hydraulic pump has no power and the ramp cannot close;
+a new battery goes in the same way and the ramp closes. Gear retracts at 0.4 m/s by 1.1 m; a failed actuator leaves its
+leg down. Thrust turns with the tilt joint (forward, then up). Save and reload mid-motion is identical. CTest 34/34.
+Not covered: joint geometry in the renderer and Jolt (S9), landing-gear contact forces (S9 with the game's ground), hand
+reach to controls in the running game.

@@ -19,6 +19,7 @@ struct State {
     struct Gas { double o2_kg = 0, n2_kg = 0, co2_kg = 0, water_kg = 0, temp_k = 293.15; };
     std::map<std::string, Gas> compartments;
     std::map<std::string, double> joints;       // position within limits
+    std::map<std::string, double> joint_targets;   // S7: commanded positions of joints not bound to an opening
     std::map<std::string, std::vector<double>> damage;   // region: integrity per layer, 0..1
     struct Cargo { std::string id; dvec3 at{0}; double mass_kg = 0; };
     std::vector<Cargo> cargo;

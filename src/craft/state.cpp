@@ -62,6 +62,11 @@ std::string save(const State& s) {
     w.key("joints").begin_object();
     for (const auto& [k, v] : s.joints) w.field(k, v);
     w.end_object();
+    if (!s.joint_targets.empty()) {
+        w.key("joint_targets").begin_object();
+        for (const auto& [k, v] : s.joint_targets) w.field(k, v);
+        w.end_object();
+    }
     w.key("damage").begin_object();
     for (const auto& [k, v] : s.damage) {
         w.key(k).begin_array();
@@ -179,6 +184,12 @@ std::optional<State> read_state(const Definition& d, const std::string& text, st
             const Joint& j = d.joints[size_t(ji)];
             if (x.n < j.lo || x.n > j.hi) { w.add("STATE_VALUE", "joints." + k, "outside the joint's limits", &x); continue; }
             s.joints[k] = x.n;
+        }
+    if (auto c = root.get("joint_targets"))
+        for (const auto& [k, x] : c->members) {
+            const int ji = d.find("joint", k);
+            if (ji < 0) { orphan("joint_targets", k, x); continue; }
+            s.joint_targets[k] = std::clamp(x.n, d.joints[size_t(ji)].lo, d.joints[size_t(ji)].hi);
         }
     if (auto c = root.get("damage"))
         for (const auto& [k, a] : c->members) {

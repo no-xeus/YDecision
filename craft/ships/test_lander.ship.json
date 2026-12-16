@@ -1,0 +1,167 @@
+{
+ "format": "ydship/1",
+ "id": "test_lander",
+ "name": "Articulation fixture (SDK S7)",
+ "preset": "test",
+ "provenance": "Spacecraft SDK S7 fixture: hydraulic ramp, electric gear and door, tilting thruster, removable battery. Not a design; no faction or manufacturer.",
+ "role": "articulation_test",
+ "environment": "both",
+ "size_class": "small",
+ "dimensions": {"length": 14, "width": 7.4, "height": 5},
+ "crew": {"min": 1, "max": 2},
+ "catalogs": ["../catalog/test_parts.json"],
+ "types": [
+  {"id": "ld_ramp_leaf", "family": "structure", "name": "ramp leaf", "mass_kg": 600, "size": [3.0, 2.5, 0.12]},
+  {
+   "id": "ld_ramp_actuator",
+   "family": "actuator",
+   "mass_kg": 60,
+   "size": [0.3, 0.3, 0.8],
+   "capabilities": {"drive": "hydraulic", "torque_nm": 30000, "speed": 20},
+   "ports": [{"id": "hyd", "network": "hydraulic", "dir": "in"}],
+   "service": {"access": "panel", "replace_s": 2400}
+  },
+  {
+   "id": "ld_hyd_pump",
+   "family": "hydraulic_pump",
+   "mass_kg": 70,
+   "size": [0.6, 0.6, 0.6],
+   "capabilities": {"pressure_pa": 20000000.0, "flow_m3_s": 0.001},
+   "power_w": 5000,
+   "ports": [{"id": "out", "network": "hydraulic", "dir": "out"}, {"id": "power", "network": "power", "dir": "in"}],
+   "service": {"access": "panel", "replace_s": 1800}
+  },
+  {
+   "id": "ld_gear_leg",
+   "family": "landing_gear",
+   "mass_kg": 120,
+   "size": [0.3, 1.2, 0.3],
+   "capabilities": {"load_n": 120000.0, "travel_m": 0.4, "spring_n_m": 300000.0, "damping_n_s_m": 20000.0}
+  },
+  {
+   "id": "ld_gear_actuator",
+   "family": "actuator",
+   "mass_kg": 25,
+   "size": [0.2, 0.2, 0.2],
+   "capabilities": {"drive": "electric", "force_n": 20000, "speed": 0.4},
+   "power_w": 800,
+   "ports": [{"id": "power", "network": "power", "dir": "in"}]
+  },
+  {
+   "id": "ld_tilt_actuator",
+   "family": "actuator",
+   "mass_kg": 30,
+   "size": [0.25, 0.25, 0.25],
+   "capabilities": {"drive": "electric", "torque_nm": 5000, "speed": 30},
+   "power_w": 1200,
+   "ports": [{"id": "power", "network": "power", "dir": "in"}]
+  },
+  {
+   "id": "ld_vtol_engine",
+   "family": "thruster",
+   "mass_kg": 250,
+   "size": [0.7, 0.7, 1.2],
+   "capabilities": {"thrust_n": 60000, "exhaust_velocity_m_s": 3000, "sea_level_share": 0.9, "spool_s": 1},
+   "ports": [{"id": "propellant", "network": "propellant", "dir": "in"}]
+  },
+  {
+   "id": "ld_tank",
+   "family": "tank",
+   "mass_kg": 60,
+   "size": [0.8, 0.8, 1.6],
+   "capabilities": {"capacity_kg": 800, "contents": "propellant"},
+   "ports": [{"id": "out", "network": "propellant", "dir": "out"}]
+  }
+ ],
+ "structure": [{"id": "hull", "box": {"min": [-2.3, -0.3, -6.5], "max": [2.3, 2.9, 4]}, "mass_kg": 5000, "hollow": 0.1}],
+ "decks": [{"id": "main", "floor_y": 0, "height": 2.6}],
+ "compartments": [
+  {"id": "cockpit", "kind": "cockpit", "deck": "main", "volumes": [{"min": [-1.2, 0, -6], "max": [1.2, 2.4, -3.5]}]},
+  {"id": "hold", "kind": "cargo", "deck": "main", "volumes": [{"min": [-2, 0, -3.5], "max": [2, 2.6, 4]}]}
+ ],
+ "openings": [
+  {
+   "id": "cockpit_door",
+   "kind": "door",
+   "between": ["cockpit", "hold"],
+   "at": [0, 1.0, -3.5],
+   "size": {"width": 0.9, "height": 2.0},
+   "seals": true,
+   "normally": "open",
+   "fail": "as_is",
+   "drive": "door_drive"
+  },
+  {
+   "id": "ramp",
+   "kind": "ramp",
+   "between": ["hold", "exterior"],
+   "at": [0, 1.25, 4],
+   "size": {"width": 3.0, "height": 2.5},
+   "seals": true,
+   "normally": "shut",
+   "fail": "as_is",
+   "joint": "ramp_hinge",
+   "drive": "ramp_actuator"
+  }
+ ],
+ "joints": [
+  {"id": "ramp_hinge", "kind": "hinge", "at": [0, 0, 4], "axis": [1, 0, 0], "limits": [0, 95], "rest": 0, "actuator": "ramp_actuator"},
+  {"id": "vtol_tilt", "kind": "hinge", "at": [3.2, 1.35, 0], "axis": [1, 0, 0], "limits": [0, 90], "rest": 0, "actuator": "tilt_actuator"},
+  {
+   "id": "gear_nose_slide",
+   "kind": "slider",
+   "at": [0, -1.2, -6.3],
+   "axis": [0, 1, 0],
+   "limits": [0, 1.1],
+   "rest": 0,
+   "actuator": "gear_nose_actuator"
+  },
+  {
+   "id": "gear_port_slide",
+   "kind": "slider",
+   "at": [-2.6, -1.2, 2.5],
+   "axis": [0, 1, 0],
+   "limits": [0, 1.1],
+   "rest": 0,
+   "actuator": "gear_port_actuator"
+  },
+  {
+   "id": "gear_starboard_slide",
+   "kind": "slider",
+   "at": [2.6, -1.2, 2.5],
+   "axis": [0, 1, 0],
+   "limits": [0, 1.1],
+   "rest": 0,
+   "actuator": "gear_starboard_actuator"
+  }
+ ],
+ "components": [
+  {"id": "helm", "type": "test_helm", "at": [0, 0, -5], "compartment": "cockpit"},
+  {"id": "battery", "type": "test_battery", "at": [1.5, 0, -2.5], "compartment": "hold"},
+  {"id": "bus", "type": "test_bus", "at": [1.6, 0.6, -1.2], "compartment": "hold"},
+  {"id": "hyd_pump", "type": "ld_hyd_pump", "at": [-1.5, 0, 2.8], "compartment": "hold"},
+  {"id": "door_drive", "type": "test_door_drive", "at": [0.8, 2.2, -3.2], "compartment": "hold"},
+  {"id": "ramp_actuator", "type": "ld_ramp_actuator", "at": [-1.7, 2.2, 3.4], "compartment": "hold"},
+  {"id": "ramp_leaf", "type": "ld_ramp_leaf", "at": [0, 0, 4.07], "joint": "ramp_hinge"},
+  {"id": "vtol_engine", "type": "ld_vtol_engine", "at": [3.2, 1.0, 0], "joint": "vtol_tilt"},
+  {"id": "tilt_actuator", "type": "ld_tilt_actuator", "at": [3.2, 1.8, -1.2]},
+  {"id": "tank", "type": "ld_tank", "at": [-3.2, 1.0, 0]},
+  {"id": "gear_nose", "type": "ld_gear_leg", "at": [0, -1.2, -6.3], "joint": "gear_nose_slide"},
+  {"id": "gear_nose_actuator", "type": "ld_gear_actuator", "at": [0, -0.25, -5.9]},
+  {"id": "gear_port", "type": "ld_gear_leg", "at": [-2.6, -1.2, 2.5], "joint": "gear_port_slide"},
+  {"id": "gear_port_actuator", "type": "ld_gear_actuator", "at": [-2.6, -0.25, 2.9]},
+  {"id": "gear_starboard", "type": "ld_gear_leg", "at": [2.6, -1.2, 2.5], "joint": "gear_starboard_slide"},
+  {"id": "gear_starboard_actuator", "type": "ld_gear_actuator", "at": [2.6, -0.25, 2.9]}
+ ],
+ "connections": [
+  {"id": "battery_bus", "network": "power", "from": "battery.io", "to": "bus.in"},
+  {"id": "bus_pump", "network": "power", "from": "bus.out", "to": "hyd_pump.power"},
+  {"id": "bus_door", "network": "power", "from": "bus.out", "to": "door_drive.power"},
+  {"id": "bus_tilt", "network": "power", "from": "bus.out", "to": "tilt_actuator.power"},
+  {"id": "pump_ramp", "network": "hydraulic", "from": "hyd_pump.out", "to": "ramp_actuator.hyd"},
+  {"id": "tank_vtol", "network": "propellant", "from": "tank.out", "to": "vtol_engine.propellant"},
+  {"id": "bus_gear_nose", "network": "power", "from": "bus.out", "to": "gear_nose_actuator.power"},
+  {"id": "bus_gear_port", "network": "power", "from": "bus.out", "to": "gear_port_actuator.power"},
+  {"id": "bus_gear_starboard", "network": "power", "from": "bus.out", "to": "gear_starboard_actuator.power"}
+ ]
+}
