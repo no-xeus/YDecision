@@ -1,0 +1,56 @@
+{
+ "schema": "ydcomp/1",
+ "id": "msf33_circuit_breaker",
+ "title": "Push-pull circuit breaker button",
+ "category": "breaker",
+ "tags": [
+  "breaker",
+  "circuit",
+  "push",
+  "pull",
+  "electrical"
+ ],
+ "description": "Breaker button and its plunger, which runs back into the breaker body behind the panel.",
+ "asset": {
+  "recipe": "tools/msf33/panel.py",
+  "build": "python3 -B tools/build_msf33.py",
+  "yda": "build/assets/craft/msf33_study/msf33_piece_breaker.yda",
+  "piece": "breaker"
+ },
+ "frame": "origin on the pivot at the panel face; +x along the plate u axis, +y along v, +z out of the panel (plate normal)",
+ "interfaces": [
+  {
+   "kind": "slider",
+   "name": "pop",
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "positions": [
+    "OUT",
+    "IN"
+   ],
+   "notes": "authored popped out; IN pushes it in"
+  }
+ ],
+ "materials": [
+  "black",
+  "metal"
+ ],
+ "provenance": {
+  "source": "MSF-33 reference study cockpit (tools/msf33/panel.py piece_recipes)",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [
+  "MSF-33 study cockpit (msf33_study dressing)"
+ ],
+ "variants": [],
+ "size_m": [
+  0.0084,
+  0.008,
+  0.033
+ ]
+}

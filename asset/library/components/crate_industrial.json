@@ -1,0 +1,53 @@
+{
+ "schema": "ydcomp/1",
+ "id": "crate_industrial",
+ "title": "Industrial equipment crate",
+ "category": "container",
+ "tags": [
+  "crate",
+  "box",
+  "steel",
+  "cargo",
+  "stackable"
+ ],
+ "description": "A steel equipment crate from the repair yard: pressed side ribs, recessed end handles, hazard-striped lid band, worn to bare steel where hands and forks hit it.",
+ "asset": {
+  "recipe": "asset/recipes/crate_industrial.json",
+  "yda": "build/assets/library/crate_industrial.yda",
+  "build": "asset/yd-asset build asset/recipes/crate_industrial.json -o build/assets/library"
+ },
+ "frame": "recipe pivot (origin); +y up, -z front",
+ "interfaces": [
+  {
+   "kind": "socket",
+   "name": "stack"
+  },
+  {
+   "kind": "socket",
+   "name": "fork"
+  },
+  {
+   "kind": "grip",
+   "name": "end handles"
+  }
+ ],
+ "materials": [
+  "paint",
+  "hazard",
+  "steel",
+  "rubber"
+ ],
+ "provenance": {
+  "source": "asset/recipes/crate_industrial.json",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [],
+ "variants": [],
+ "size_m": [
+  1.0591,
+  0.55,
+  0.6395
+ ]
+}

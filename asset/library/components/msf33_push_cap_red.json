@@ -1,0 +1,51 @@
+{
+ "schema": "ydcomp/1",
+ "id": "msf33_push_cap_red",
+ "title": "Push button cap, red (master warning)",
+ "category": "button",
+ "tags": [
+  "button",
+  "push",
+  "red",
+  "warning"
+ ],
+ "description": "Master warning push button.",
+ "asset": {
+  "recipe": "tools/msf33/panel.py",
+  "build": "python3 -B tools/build_msf33.py",
+  "yda": "build/assets/craft/msf33_study/msf33_piece_cap_red.yda",
+  "piece": "cap_red"
+ },
+ "frame": "origin on the pivot at the panel face; +x along the plate u axis, +y along v, +z out of the panel (plate normal)",
+ "interfaces": [
+  {
+   "kind": "press",
+   "name": "press",
+   "axis": [
+    0,
+    0,
+    -1
+   ]
+  }
+ ],
+ "materials": [
+  "red"
+ ],
+ "provenance": {
+  "source": "MSF-33 reference study cockpit (tools/msf33/panel.py piece_recipes)",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [
+  "MSF-33 study cockpit (msf33_study dressing)"
+ ],
+ "variants": [
+  "msf33_push_cap"
+ ],
+ "size_m": [
+  0.018,
+  0.014,
+  0.012
+ ]
+}

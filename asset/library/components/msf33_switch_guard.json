@@ -1,0 +1,51 @@
+{
+ "schema": "ydcomp/1",
+ "id": "msf33_switch_guard",
+ "title": "Hinged switch guard",
+ "category": "guard",
+ "tags": [
+  "guard",
+  "cover",
+  "switch",
+  "safety",
+  "flip"
+ ],
+ "description": "A flip-up guard for a safety-critical toggle.",
+ "asset": {
+  "recipe": "tools/msf33/panel.py",
+  "build": "python3 -B tools/build_msf33.py",
+  "yda": "build/assets/craft/msf33_study/msf33_piece_guard.yda",
+  "piece": "guard"
+ },
+ "frame": "origin on the guard hinge line; axes as the panel",
+ "interfaces": [
+  {
+   "kind": "hinge",
+   "name": "open",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "notes": "opens before the guarded lever can move"
+  }
+ ],
+ "materials": [
+  "red"
+ ],
+ "provenance": {
+  "source": "MSF-33 reference study cockpit (tools/msf33/panel.py piece_recipes)",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [
+  "MSF-33 study cockpit (msf33_study dressing)"
+ ],
+ "variants": [],
+ "size_m": [
+  0.024,
+  0.036,
+  0.028
+ ]
+}

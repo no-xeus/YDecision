@@ -1,0 +1,59 @@
+{
+ "schema": "ydcomp/1",
+ "id": "hull_section",
+ "title": "Pressure hull section, 3 m ring",
+ "category": "structure",
+ "tags": [
+  "hull",
+  "ring",
+  "frame",
+  "spacecraft",
+  "pressure"
+ ],
+ "description": "A pressure-hull section for spacecraft assemblies: a 3 m ring of 1.6 m radius with bolted end flanges and a frame inside, open at both ends to join the next. Sockets fore and aft along -z/+z, and hardpoints on top and both sides.",
+ "asset": {
+  "recipe": "asset/recipes/components/hull_section.json",
+  "yda": "build/assets/library/hull_section.yda",
+  "build": "asset/yd-asset build asset/recipes/components/hull_section.json -o build/assets/library"
+ },
+ "frame": "recipe pivot (origin); +y up, -z front",
+ "interfaces": [
+  {
+   "kind": "mount",
+   "name": "fore"
+  },
+  {
+   "kind": "mount",
+   "name": "aft"
+  },
+  {
+   "kind": "mount",
+   "name": "top"
+  },
+  {
+   "kind": "mount",
+   "name": "left"
+  },
+  {
+   "kind": "mount",
+   "name": "right"
+  }
+ ],
+ "materials": [
+  "hull",
+  "frame"
+ ],
+ "provenance": {
+  "source": "asset/recipes/components/hull_section.json",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [],
+ "variants": [],
+ "size_m": [
+  3.36,
+  3.36,
+  3.0
+ ]
+}

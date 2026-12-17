@@ -1,0 +1,52 @@
+{
+ "schema": "ydcomp/1",
+ "id": "msf33_rotary_knob_small",
+ "title": "Rotary knob, small",
+ "category": "knob",
+ "tags": [
+  "knob",
+  "rotary",
+  "small",
+  "mfd",
+  "display"
+ ],
+ "description": "The smaller knob under the multifunction displays (page, power).",
+ "asset": {
+  "recipe": "tools/msf33/panel.py",
+  "build": "python3 -B tools/build_msf33.py",
+  "yda": "build/assets/craft/msf33_study/msf33_piece_small_knob.yda",
+  "piece": "small_knob"
+ },
+ "frame": "origin on the pivot at the panel face; +x along the plate u axis, +y along v, +z out of the panel (plate normal)",
+ "interfaces": [
+  {
+   "kind": "rotary",
+   "name": "select",
+   "axis": [
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "materials": [
+  "black"
+ ],
+ "provenance": {
+  "source": "MSF-33 reference study cockpit (tools/msf33/panel.py piece_recipes)",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [
+  "MSF-33 study cockpit (msf33_study dressing)"
+ ],
+ "variants": [
+  "msf33_rotary_knob"
+ ],
+ "size_m": [
+  0.018,
+  0.0181,
+  0.017
+ ]
+}

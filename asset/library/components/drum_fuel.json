@@ -1,0 +1,42 @@
+{
+ "schema": "ydcomp/1",
+ "id": "drum_fuel",
+ "title": "200-litre fuel drum",
+ "category": "container",
+ "tags": [
+  "drum",
+  "barrel",
+  "fuel",
+  "steel"
+ ],
+ "description": "A 200-litre steel fuel drum, years in the rain: dented, chipped to bare steel on the hoops and rims, rust weeping from the lid seams.",
+ "asset": {
+  "recipe": "asset/recipes/drum_fuel.json",
+  "yda": "build/assets/library/drum_fuel.yda",
+  "build": "asset/yd-asset build asset/recipes/drum_fuel.json -o build/assets/library"
+ },
+ "frame": "recipe pivot (origin); +y up, -z front",
+ "interfaces": [
+  {
+   "kind": "socket",
+   "name": "top"
+  }
+ ],
+ "materials": [
+  "paint",
+  "steel"
+ ],
+ "provenance": {
+  "source": "asset/recipes/drum_fuel.json",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [],
+ "variants": [],
+ "size_m": [
+  0.593,
+  0.882,
+  0.593
+ ]
+}

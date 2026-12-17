@@ -1,0 +1,52 @@
+{
+ "schema": "ydcomp/1",
+ "id": "msf33_gauge_needle_60",
+ "title": "Gauge needle, 60 mm dial",
+ "category": "gauge",
+ "tags": [
+  "needle",
+  "gauge",
+  "dial",
+  "pointer",
+  "instrument"
+ ],
+ "description": "Needle on its spindle for a round dial.",
+ "asset": {
+  "recipe": "tools/msf33/panel.py",
+  "build": "python3 -B tools/build_msf33.py",
+  "yda": "build/assets/craft/msf33_study/msf33_piece_needle_60.yda",
+  "piece": "needle_60"
+ },
+ "frame": "origin on the spindle at the dial face; +z out of the dial",
+ "interfaces": [
+  {
+   "kind": "rotary",
+   "name": "indicate",
+   "axis": [
+    0,
+    0,
+    -1
+   ],
+   "notes": "clockwise is about -n; sizes 44-105 mm exist as needle_<mm>"
+  }
+ ],
+ "materials": [
+  "ivory",
+  "metal"
+ ],
+ "provenance": {
+  "source": "MSF-33 reference study cockpit (tools/msf33/panel.py piece_recipes)",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [
+  "MSF-33 study cockpit (msf33_study dressing)"
+ ],
+ "variants": [],
+ "size_m": [
+  0.0028,
+  0.0208,
+  0.0266
+ ]
+}

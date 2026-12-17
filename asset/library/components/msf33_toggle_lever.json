@@ -1,0 +1,60 @@
+{
+ "schema": "ydcomp/1",
+ "id": "msf33_toggle_lever",
+ "title": "Toggle switch lever (bat handle)",
+ "category": "switch",
+ "tags": [
+  "toggle",
+  "switch",
+  "bat",
+  "lever",
+  "cockpit",
+  "panel"
+ ],
+ "description": "The moving lever of a two-position toggle; the bushing and nut stay in the panel.",
+ "asset": {
+  "recipe": "tools/msf33/panel.py",
+  "build": "python3 -B tools/build_msf33.py",
+  "yda": "build/assets/craft/msf33_study/msf33_piece_lever.yda",
+  "piece": "lever"
+ },
+ "frame": "origin on the pivot at the panel face; +x along the plate u axis, +y along v, +z out of the panel (plate normal)",
+ "interfaces": [
+  {
+   "kind": "hinge",
+   "name": "throw",
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "travel_deg": [
+    -36,
+    0
+   ],
+   "positions": [
+    "OFF",
+    "ON"
+   ],
+   "notes": "driven by a hinge joint about the plate u axis (panel.install)"
+  }
+ ],
+ "materials": [
+  "metal"
+ ],
+ "provenance": {
+  "source": "MSF-33 reference study cockpit (tools/msf33/panel.py piece_recipes)",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [
+  "MSF-33 study cockpit (msf33_study dressing)"
+ ],
+ "variants": [],
+ "size_m": [
+  0.0044,
+  0.0138,
+  0.022
+ ]
+}

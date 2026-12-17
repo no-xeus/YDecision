@@ -1,0 +1,48 @@
+{
+ "schema": "ydcomp/1",
+ "id": "wall_module",
+ "title": "Workshop wall module, 4 m",
+ "category": "module",
+ "tags": [
+  "wall",
+  "corrugated",
+  "concrete",
+  "modular",
+  "building"
+ ],
+ "description": "A 4 m workshop wall module: cast concrete base, corrugated galvanised sheet on painted steel posts, capped. Built on one trim sheet so a whole yard of them shares 2048 px of texture; snaps on a 0.5 m grid.",
+ "asset": {
+  "recipe": "asset/recipes/wall_module.json",
+  "yda": "build/assets/library/wall_module.yda",
+  "build": "asset/yd-asset build asset/recipes/wall_module.json -o build/assets/library"
+ },
+ "frame": "recipe pivot (origin); +y up, -z front",
+ "interfaces": [
+  {
+   "kind": "mount",
+   "name": "left"
+  },
+  {
+   "kind": "mount",
+   "name": "right"
+  }
+ ],
+ "materials": [
+  "concrete",
+  "sheet",
+  "steel"
+ ],
+ "provenance": {
+  "source": "asset/recipes/wall_module.json",
+  "author": "project",
+  "licence": "project"
+ },
+ "status": "technically_validated",
+ "used_by": [],
+ "variants": [],
+ "size_m": [
+  4.0,
+  3.03,
+  0.32
+ ]
+}
