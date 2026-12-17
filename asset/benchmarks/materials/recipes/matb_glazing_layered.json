@@ -1,0 +1,77 @@
+{
+ "id": "matb_glazing_layered",
+ "class": "hero",
+ "description": "Benchmark B swatch: Glazing (canopy acrylic), dusty and scratched",
+ "provenance": {
+  "source": "tools/production_authoring/material_board.py",
+  "author": "project",
+  "licence": "project"
+ },
+ "materials": {
+  "m": {
+   "albedo": [
+    0.02,
+    0.022,
+    0.024
+   ],
+   "rough": 0.04,
+   "metal": 0,
+   "layers": [
+    {
+     "type": "dust",
+     "facing": 0.3,
+     "scale": 0.1,
+     "seed": 13,
+     "to": "dust"
+    },
+    {
+     "type": "scratches",
+     "density": 14,
+     "length": 0.07,
+     "width": 0.0003,
+     "seed": 14,
+     "to": {
+      "albedo": [
+       0.3,
+       0.3,
+       0.3
+      ],
+      "rough": 0.3,
+      "metal": 0
+     }
+    }
+   ]
+  }
+ },
+ "parts": [
+  {
+   "name": "panel",
+   "shape": "rounded_box",
+   "size": [
+    0.3,
+    0.3,
+    0.03
+   ],
+   "radius": 0.008,
+   "seg": 4,
+   "at": [
+    0,
+    0.17,
+    0
+   ],
+   "rot": [
+    -8,
+    0,
+    0
+   ]
+  }
+ ],
+ "pivot": "base",
+ "collision": {
+  "mode": "box"
+ },
+ "surface": {
+  "kind": "glazing",
+  "opacity": 0.12
+ }
+}

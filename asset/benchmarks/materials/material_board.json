@@ -1,0 +1,189 @@
+{
+ "id": "material_board",
+ "kind": "assembly",
+ "description": "Benchmark B: six materials (columns) as procedural, imported and layered (rows, front to back).",
+ "components": {
+  "matb_coating_procedural": "recipes/matb_coating_procedural.json",
+  "matb_coating_imported": "recipes/matb_coating_imported.json",
+  "matb_coating_layered": "recipes/matb_coating_layered.json",
+  "matb_metal_procedural": "recipes/matb_metal_procedural.json",
+  "matb_metal_imported": "recipes/matb_metal_imported.json",
+  "matb_metal_layered": "recipes/matb_metal_layered.json",
+  "matb_rubber_procedural": "recipes/matb_rubber_procedural.json",
+  "matb_rubber_imported": "recipes/matb_rubber_imported.json",
+  "matb_rubber_layered": "recipes/matb_rubber_layered.json",
+  "matb_fabric_procedural": "recipes/matb_fabric_procedural.json",
+  "matb_fabric_imported": "recipes/matb_fabric_imported.json",
+  "matb_fabric_layered": "recipes/matb_fabric_layered.json",
+  "matb_insulation_procedural": "recipes/matb_insulation_procedural.json",
+  "matb_insulation_imported": "recipes/matb_insulation_imported.json",
+  "matb_insulation_layered": "recipes/matb_insulation_layered.json",
+  "matb_glazing_procedural": "recipes/matb_glazing_procedural.json",
+  "matb_glazing_imported": "recipes/matb_glazing_imported.json",
+  "matb_glazing_layered": "recipes/matb_glazing_layered.json"
+ },
+ "instances": [
+  {
+   "name": "matb_coating_procedural",
+   "component": "matb_coating_procedural",
+   "at": [
+    -1.05,
+    0,
+    0.0
+   ]
+  },
+  {
+   "name": "matb_coating_imported",
+   "component": "matb_coating_imported",
+   "at": [
+    -1.05,
+    0,
+    0.45
+   ]
+  },
+  {
+   "name": "matb_coating_layered",
+   "component": "matb_coating_layered",
+   "at": [
+    -1.05,
+    0,
+    0.9
+   ]
+  },
+  {
+   "name": "matb_metal_procedural",
+   "component": "matb_metal_procedural",
+   "at": [
+    -0.63,
+    0,
+    0.0
+   ]
+  },
+  {
+   "name": "matb_metal_imported",
+   "component": "matb_metal_imported",
+   "at": [
+    -0.63,
+    0,
+    0.45
+   ]
+  },
+  {
+   "name": "matb_metal_layered",
+   "component": "matb_metal_layered",
+   "at": [
+    -0.63,
+    0,
+    0.9
+   ]
+  },
+  {
+   "name": "matb_rubber_procedural",
+   "component": "matb_rubber_procedural",
+   "at": [
+    -0.21,
+    0,
+    0.0
+   ]
+  },
+  {
+   "name": "matb_rubber_imported",
+   "component": "matb_rubber_imported",
+   "at": [
+    -0.21,
+    0,
+    0.45
+   ]
+  },
+  {
+   "name": "matb_rubber_layered",
+   "component": "matb_rubber_layered",
+   "at": [
+    -0.21,
+    0,
+    0.9
+   ]
+  },
+  {
+   "name": "matb_fabric_procedural",
+   "component": "matb_fabric_procedural",
+   "at": [
+    0.21,
+    0,
+    0.0
+   ]
+  },
+  {
+   "name": "matb_fabric_imported",
+   "component": "matb_fabric_imported",
+   "at": [
+    0.21,
+    0,
+    0.45
+   ]
+  },
+  {
+   "name": "matb_fabric_layered",
+   "component": "matb_fabric_layered",
+   "at": [
+    0.21,
+    0,
+    0.9
+   ]
+  },
+  {
+   "name": "matb_insulation_procedural",
+   "component": "matb_insulation_procedural",
+   "at": [
+    0.63,
+    0,
+    0.0
+   ]
+  },
+  {
+   "name": "matb_insulation_imported",
+   "component": "matb_insulation_imported",
+   "at": [
+    0.63,
+    0,
+    0.45
+   ]
+  },
+  {
+   "name": "matb_insulation_layered",
+   "component": "matb_insulation_layered",
+   "at": [
+    0.63,
+    0,
+    0.9
+   ]
+  },
+  {
+   "name": "matb_glazing_procedural",
+   "component": "matb_glazing_procedural",
+   "at": [
+    1.05,
+    0,
+    0.0
+   ]
+  },
+  {
+   "name": "matb_glazing_imported",
+   "component": "matb_glazing_imported",
+   "at": [
+    1.05,
+    0,
+    0.45
+   ]
+  },
+  {
+   "name": "matb_glazing_layered",
+   "component": "matb_glazing_layered",
+   "at": [
+    1.05,
+    0,
+    0.9
+   ]
+  }
+ ]
+}

@@ -103,6 +103,7 @@ def _render(meshes, view, mid, span, W, persp_dist=None):
         d = (w * z[ti]).sum(1)
         nearer = d < depth[mask]
         if not nearer.any(): continue
+        at = lambda A: np.einsum('nk,nkc->nc', w, A[ti])     # interpolate a vertex attribute at the covered pixels
         if m.get('glazed'):
             # Front-most glazing only (the CPU sheet does not sort layers), composited as the game does: reflection plus
             # a little tint, stopping `opacity` of what is behind face on and more at grazing angles. No depth write.
@@ -126,7 +127,6 @@ def _render(meshes, view, mid, span, W, persp_dist=None):
             depth[ys, xs] = np.where(hit[ys, xs], depth[ys, xs], d[sel])   # silhouette: where only glass is
             hit = glass_hit
             continue
-        at = lambda A: np.einsum('nk,nkc->nc', w, A[ti])
         N = at(m['N']); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
         facing = np.sign((N @ f)[:, None]); N = np.where(facing > 0, -N, N)      # back faces lit as front
         if m['maps'] is None:

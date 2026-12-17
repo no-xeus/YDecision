@@ -32,7 +32,12 @@ def _pyramid(tex):
     levels = [tex]
     while min(levels[-1]['albedo'].shape[:2]) > 8:
         t = levels[-1]
-        levels.append({k: (v[0::2, 0::2] + v[1::2, 0::2] + v[0::2, 1::2] + v[1::2, 1::2]) / 4 for k, v in t.items() if k != 'made'})
+        nxt = {}
+        for k, v in t.items():
+            if k == 'made': continue
+            v = v[:v.shape[0] // 2 * 2, :v.shape[1] // 2 * 2]      # odd sizes (Poly Haven sets can be 1024 x 1026) lose one row or column
+            nxt[k] = (v[0::2, 0::2] + v[1::2, 0::2] + v[0::2, 1::2] + v[1::2, 1::2]) / 4
+        levels.append(nxt)
     return levels
 
 

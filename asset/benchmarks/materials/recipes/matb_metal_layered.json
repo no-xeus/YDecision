@@ -1,0 +1,97 @@
+{
+ "id": "matb_metal_layered",
+ "class": "hero",
+ "description": "Benchmark B swatch: Exposed metal (brushed steel fittings), layered",
+ "provenance": {
+  "source": "tools/production_authoring/material_board.py",
+  "author": "project",
+  "licence": "project"
+ },
+ "materials": {
+  "m": {
+   "source": "acg_metal009",
+   "albedo_scale": 1.85,
+   "layers": [
+    {
+     "type": "grime",
+     "scale": 0.2,
+     "seed": 6
+    },
+    {
+     "type": "scratches",
+     "density": 8,
+     "length": 0.05,
+     "width": 0.0003,
+     "seed": 7,
+     "to": {
+      "albedo": [
+       0.7,
+       0.7,
+       0.71
+      ],
+      "rough": 0.2,
+      "metal": 1
+     }
+    }
+   ]
+  }
+ },
+ "parts": [
+  {
+   "name": "panel",
+   "shape": "rounded_box",
+   "size": [
+    0.3,
+    0.3,
+    0.03
+   ],
+   "radius": 0.008,
+   "seg": 4,
+   "at": [
+    0,
+    0.17,
+    0
+   ],
+   "rot": [
+    -8,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "roll",
+   "shape": "cylinder",
+   "radius": 0.045,
+   "height": 0.24,
+   "seg": 40,
+   "at": [
+    0,
+    0.045,
+    -0.09
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ]
+  },
+  {
+   "name": "foot",
+   "shape": "box",
+   "size": [
+    0.3,
+    0.02,
+    0.12
+   ],
+   "at": [
+    0,
+    0.01,
+    0.0
+   ]
+  }
+ ],
+ "pivot": "base",
+ "collision": {
+  "mode": "box"
+ }
+}

@@ -1,0 +1,86 @@
+{
+ "id": "matb_rubber_layered",
+ "class": "hero",
+ "description": "Benchmark B swatch: Rubber (seals, grips, mats), layered",
+ "provenance": {
+  "source": "tools/production_authoring/material_board.py",
+  "author": "project",
+  "licence": "project"
+ },
+ "materials": {
+  "m": {
+   "source": "acg_rubber004",
+   "layers": [
+    {
+     "type": "dust",
+     "facing": 0.5,
+     "scale": 0.15,
+     "seed": 8
+    },
+    {
+     "type": "grime",
+     "scale": 0.2,
+     "seed": 9
+    }
+   ]
+  }
+ },
+ "parts": [
+  {
+   "name": "panel",
+   "shape": "rounded_box",
+   "size": [
+    0.3,
+    0.3,
+    0.03
+   ],
+   "radius": 0.008,
+   "seg": 4,
+   "at": [
+    0,
+    0.17,
+    0
+   ],
+   "rot": [
+    -8,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "roll",
+   "shape": "cylinder",
+   "radius": 0.045,
+   "height": 0.24,
+   "seg": 40,
+   "at": [
+    0,
+    0.045,
+    -0.09
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ]
+  },
+  {
+   "name": "foot",
+   "shape": "box",
+   "size": [
+    0.3,
+    0.02,
+    0.12
+   ],
+   "at": [
+    0,
+    0.01,
+    0.0
+   ]
+  }
+ ],
+ "pivot": "base",
+ "collision": {
+  "mode": "box"
+ }
+}

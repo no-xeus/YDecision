@@ -1,0 +1,104 @@
+{
+ "id": "matb_coating_layered",
+ "class": "hero",
+ "description": "Benchmark B swatch: Aerospace coating (dark matte exterior paint), layered",
+ "provenance": {
+  "source": "tools/production_authoring/material_board.py",
+  "author": "project",
+  "licence": "project"
+ },
+ "materials": {
+  "m": {
+   "source": "acg_metal027",
+   "metal": 0.0,
+   "albedo_scale": 0.8,
+   "layers": [
+    {
+     "type": "edge_wear",
+     "width": 2.2,
+     "to": "bare_steel",
+     "seed": 3
+    },
+    {
+     "type": "grime",
+     "scale": 0.25,
+     "seed": 4
+    },
+    {
+     "type": "scratches",
+     "density": 10,
+     "length": 0.06,
+     "width": 0.0004,
+     "seed": 5,
+     "to": {
+      "albedo": [
+       0.09,
+       0.09,
+       0.095
+      ],
+      "rough": 0.35,
+      "metal": 0
+     }
+    }
+   ]
+  }
+ },
+ "parts": [
+  {
+   "name": "panel",
+   "shape": "rounded_box",
+   "size": [
+    0.3,
+    0.3,
+    0.03
+   ],
+   "radius": 0.008,
+   "seg": 4,
+   "at": [
+    0,
+    0.17,
+    0
+   ],
+   "rot": [
+    -8,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "roll",
+   "shape": "cylinder",
+   "radius": 0.045,
+   "height": 0.24,
+   "seg": 40,
+   "at": [
+    0,
+    0.045,
+    -0.09
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ]
+  },
+  {
+   "name": "foot",
+   "shape": "box",
+   "size": [
+    0.3,
+    0.02,
+    0.12
+   ],
+   "at": [
+    0,
+    0.01,
+    0.0
+   ]
+  }
+ ],
+ "pivot": "base",
+ "collision": {
+  "mode": "box"
+ }
+}

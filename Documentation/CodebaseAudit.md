@@ -247,3 +247,16 @@ No save format changed: follower and inceptor values are ordinary joint values.
 * The screen atlas holds 8 displays a frame.
 * Pages are repainted on the CPU at 20 Hz in play.
 * No audio plays the panel's events. See [MSF33Study.md](MSF33Study.md) for reproduction and results.
+
+## Production Authoring SDK (PA0–PA6, Benchmark B), 2026-12-18
+
+* New: `asset/blender/ydb` (surface, topo, analysis, studio, figure, workspace), `asset/blender/author.py`,
+  `asset/yda/workspace.py`, `asset/yda/reference.py`, `asset/yda/author_cli.py`, `asset/yda/library/` (store, net, providers,
+  materials, texset, catalog), `asset/library/materials/` and `components/` manifests, `tools/production_authoring/material_board.py`,
+  `asset/benchmarks/materials/`, `.mcp.json`.
+* Changed: `yda/build.py` (source materials in atlas and trim textures; cache keys), `yda/cache.py` (material stage code),
+  `yda/__main__.py` (authoring commands), `yda/views.py` (glazing-first crash fixed).
+* Tests: `test_library`, `test_workspace` (Blender parts skip without Blender), `test_reference`, `test_catalog`, in CTest `asset_py`. CTest 50/50.
+* Risks: the CPU sheet ignores normal maps (not evidence for materials); Vulkan assembly capture has a fixed far camera;
+  the measured body's reach (≈0.60 m to a grip) is shorter than the MSF-33 study's estimate (0.70–0.87 m); the MSF-33
+  toggle lever piece is 10 triangles. Benchmarks A, C, D open. See ProductionAuthoringHandoff.md.

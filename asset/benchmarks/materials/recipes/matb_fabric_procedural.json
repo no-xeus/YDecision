@@ -1,0 +1,105 @@
+{
+ "id": "matb_fabric_procedural",
+ "class": "hero",
+ "description": "Benchmark B swatch: Woven fabric (seat upholstery, webbing), procedural",
+ "provenance": {
+  "source": "tools/production_authoring/material_board.py",
+  "author": "project",
+  "licence": "project"
+ },
+ "materials": {
+  "m": {
+   "albedo": [
+    0.05,
+    0.06,
+    0.075
+   ],
+   "rough": 0.92,
+   "metal": 0,
+   "variation": 0.08,
+   "scale": 0.05,
+   "layers": [
+    {
+     "type": "height",
+     "kind": "grooves",
+     "direction": [
+      1,
+      0,
+      0
+     ],
+     "scale": 0.002,
+     "amp": 0.00012
+    },
+    {
+     "type": "height",
+     "kind": "grooves",
+     "direction": [
+      0,
+      1,
+      0
+     ],
+     "scale": 0.002,
+     "amp": 0.00012
+    }
+   ]
+  }
+ },
+ "parts": [
+  {
+   "name": "panel",
+   "shape": "rounded_box",
+   "size": [
+    0.3,
+    0.3,
+    0.03
+   ],
+   "radius": 0.008,
+   "seg": 4,
+   "at": [
+    0,
+    0.17,
+    0
+   ],
+   "rot": [
+    -8,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "roll",
+   "shape": "cylinder",
+   "radius": 0.045,
+   "height": 0.24,
+   "seg": 40,
+   "at": [
+    0,
+    0.045,
+    -0.09
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ]
+  },
+  {
+   "name": "foot",
+   "shape": "box",
+   "size": [
+    0.3,
+    0.02,
+    0.12
+   ],
+   "at": [
+    0,
+    0.01,
+    0.0
+   ]
+  }
+ ],
+ "pivot": "base",
+ "collision": {
+  "mode": "box"
+ }
+}
