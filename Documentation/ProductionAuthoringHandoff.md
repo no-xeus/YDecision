@@ -79,10 +79,44 @@ near-planar panels in Vulkan (creator to judge against the faceted design); no p
 frame is plain bars without the study's seals and latches; 36.9 k + 17.4 k triangles for forebody and radome after
 densifying.
 
-**C · cockpit section with the seated figure, D · cross-domain asset: not started.**
-Known input for C: the measured body reaches about 0.60 m to a grip from the shoulder; MSF33Study.md P3 estimated
-0.70–0.87 m. Expect controls the study placed as reachable to be out of reach; measure before moving anything, and do
-not replace working cockpit systems to fix geometry.
+**C · MSF-33 cockpit section with the seated body: measured; creator decision needed.** Workspace
+`asset/workspaces/msf33_cockpit`: the study's compiled cockpit loaded read only as context (`ydb.native`), the shared body
+(models/body.mesh, the engine's seated pose), reach bars per control, and the SDK toggle lever.
+Reproduce: `python3 -B tools/production_authoring/msf33_cockpit_reach.py` (numpy only, writes `references/reach.json`),
+`asset/yd-asset workspace build msf33_cockpit`, `... workspace capture msf33_cockpit --focus 0,0.3,-4.3@2.2`,
+`python3 -B tools/production_authoring/msf33_cockpit_variant.py --engine`.
+
+Targets are the study's own: 68 hand targets (59 `controls[].at` from the ship definition, the stick grip at rest and at
+its ±12° ends, throttle idle and full, gear handle knob, canopy lever grip) and both pedal treads. Hands reach to a grip
+0.07 m past the wrist on a straight arm from a fixed shoulder (harnessed; leaning with the reel free is not modelled).
+
+| | At the design eye | Resting on the seat |
+|---|---|---|
+| Eye | (0, 0.93, −3.98) | (0, 0.921, −4.269) |
+| Body inside the seat back | 0.275 m | 0 |
+| Head room under the closed canopy | 0.253 m | 0.255 m |
+| Hand targets reached | 13 of 68 | 18 of 68 |
+| Stick rest / full forward / full aft | −0.169 / −0.248 / −0.112 m | +0.028 / −0.029 / +0.052 m |
+| Throttle idle / full | +0.049 / +0.005 | +0.083 / +0.092 |
+| Gear handle, canopy lever | −0.235, −0.089 | −0.006, −0.174 |
+| Pedals (hip to ball of foot) | −0.076 | +0.197 |
+
+Findings: the design eye cannot be reached by this body sitting in this seat; the study estimated the shoulder 0.125 m
+lower (y 0.57 against the body's 0.695) and allowed 0.70–0.87 m to a grip against the body's 0.60 m, so its layout
+check passed controls a person cannot reach; the main panel and forward console stay beyond a straight arm either way;
+the engine's seated torso is more upright than the 16° back (touches it at one point). The body's upper arm (0.262 m
+joint to joint at 1.80 m stature) looks short against typical proportions; that is the shared body's identity and was
+not changed. Nothing in the study, the engine seat eye or the pose was changed: see the PROPOSED row in Decisions.md.
+
+Toggle lever: `toggle_lever` (bat handle, 224/112/56 triangles, PASS) on the study lever's axis, length and pivot,
+staged by `msf33_cockpit_variant.py` as `msf33_piece_lever` in `build/workspaces/msf33_cockpit/variant/assets` (links
+to `build/assets` except two files). 25 placed levers check out on `sw_<control>` joints (toggle and guarded controls,
+pivot at the joint). Vulkan `--craft-inspect` on the variant: 0 validation messages, joint states identical to the P4
+evidence in all 35 shared scenes, cockpit scenes +420 to +1,008 triangles and up to one draw, GPU times within single
+sample noise (2.23–4.65 ms against 2.28–4.76). At the seated inspection distance it changes 341 pixels of the frame.
+The engine's near plane cuts a 5 cm close-up; use `workspace capture --piece` for parts this small.
+
+**D · cross-domain asset: not started.**
 
 ## Fixed along the way (existing code)
 
@@ -99,10 +133,10 @@ not replace working cockpit systems to fix geometry.
    nose, chines, radome, canopy frame and glazing (separate glazing piece) with `ydb.surface.loft`; compare landmarks and
    IoU; capture clay, zebra, silhouettes; build to `.yda` beside, never over, `build/assets/craft/msf33_study/`; compare in
    `./build/yd --craft-inspect`.
-4. **Benchmark C**: cockpit section workspace; seat at the design eye; `workspace figure --seated 0,0.93,-3.98 --reach`
-   with the stick, throttle, gear handle and switch positions from the MSF-33 definition; place catalogue components
-   (`component search`); bind `yd_control` names to the existing control ids. Replace the 10-triangle toggle lever piece
-   with modelled geometry under the same id and joint.
+4. **Benchmark C** (measured as above). Waiting on the creator's choice of seat, eye or pose (Decisions.md PROPOSED);
+   after it, rerun `msf33_cockpit_reach.py`, recheck sightline and HUD from the chosen eye in both camera views, and
+   model the remaining cockpit pieces in the workspace (catalogue components via `component search`), each staged in
+   the variant tree and compared with `--craft-inspect` as the lever was.
 5. **Benchmark D**: an industrial doorway (`kind machinery`) using `hatch`, `panel_gap`, `seal` and catalogue fasteners.
 6. Point `--by creator` reviews at the creator only; production approval is theirs.
 

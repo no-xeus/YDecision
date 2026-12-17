@@ -248,7 +248,7 @@ No save format changed: follower and inceptor values are ordinary joint values.
 * Pages are repainted on the CPU at 20 Hz in play.
 * No audio plays the panel's events. See [MSF33Study.md](MSF33Study.md) for reproduction and results.
 
-## Production Authoring SDK (PA0–PA6, Benchmark B), 2026-12-18
+## Production Authoring SDK (PA0–PA6, Benchmarks A–C), 2026-12-18
 
 * New: `asset/blender/ydb` (surface, topo, analysis, studio, figure, workspace), `asset/blender/author.py`,
   `asset/yda/workspace.py`, `asset/yda/reference.py`, `asset/yda/author_cli.py`, `asset/yda/library/` (store, net, providers,
@@ -257,6 +257,14 @@ No save format changed: follower and inceptor values are ordinary joint values.
 * Changed: `yda/build.py` (source materials in atlas and trim textures; cache keys), `yda/cache.py` (material stage code),
   `yda/__main__.py` (authoring commands), `yda/views.py` (glazing-first crash fixed).
 * Tests: `test_library`, `test_workspace` (Blender parts skip without Blender), `test_reference`, `test_catalog`, in CTest `asset_py`. CTest 50/50.
-* Risks: the CPU sheet ignores normal maps (not evidence for materials); Vulkan assembly capture has a fixed far camera;
-  the measured body's reach (≈0.60 m to a grip) is shorter than the MSF-33 study's estimate (0.70–0.87 m); the MSF-33
-  toggle lever piece is 10 triangles. Benchmarks A, C, D open. See ProductionAuthoringHandoff.md.
+* Benchmarks A and C (2026-12-18): `ydb/native.py` (compiled `.yda` loaded read only as context), `ydb.figure.onto_seat`,
+  `reach_foot`, `clearance`, `yd-asset workspace engine` (Vulkan pictures of a workspace's pieces),
+  `tools/production_authoring/{msf33_nose,compare_forebody,msf33_cockpit_reach,msf33_cockpit_variant}.py`,
+  workspaces `msf33_nose` and `msf33_cockpit`; tests `test_figure_seat`. `ydb/workspace.py`: scripts share one namespace.
+  `yda/reference.py`: annotate keeps a calibration unless an anchor moved. Python 93 tests OK; CTest 50/50.
+* Risks: the CPU sheet ignores normal maps (not evidence for materials). **MSF-33 seated geometry is inconsistent**: the
+  shared body posed at the design eye (0, 0.93, −3.98) is 0.275 m inside the seat back; rested on the seat its eye is at
+  z −4.27. Reach (straight arm, harnessed) is 13 of 68 hand targets at the design eye, 18 of 68 on the seat; the study's
+  shoulder estimate is 0.125 m below the body's and its reach limits (0.60–0.87 m) exceed the body's 0.60 m to a grip.
+  The SDK lever variant is staged only (build/workspaces/msf33_cockpit/variant); the study package is unchanged. Benchmark
+  D open. See ProductionAuthoringHandoff.md.

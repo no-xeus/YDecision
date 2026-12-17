@@ -39,7 +39,8 @@ Related: [BlenderIntegration.md](BlenderIntegration.md), [MaterialLibrary.md](Ma
 | `asset/blender/ydb/topo.py` | Face selection by polygon, box, group; inset, extrude, bevel, bridge, subdivide, crease; panel gaps, recessed panels, hatches (a closed door with a real gap), shells, ribs, seals, hinges, fastener sockets. Each operation is recorded on the object (`yd_ops`) |
 | `asset/blender/ydb/analysis.py` | Sections, curvature, shading breaks, intersections, thickness, boundaries (open, non-manifold, inconsistent winding, signed volume), dimensions; zebra, normal and curvature materials |
 | `asset/blender/ydb/studio.py` | The standard inspection studio: neutral world, three area lights, metric grid; orthographic and perspective views with recorded cameras; clay, wireframe, silhouette, albedo, roughness, metallic, normal, AO, zebra, curvature and material modes; contact sheets, exploded views, material boards |
-| `asset/blender/ydb/figure.py` | The shared player body (`models/body.mesh`, read only) posed seated or standing as `src/figure.cpp` does; eye, joints, reach |
+| `asset/blender/ydb/figure.py` | The shared player body (`models/body.mesh`, read only) posed seated or standing as `src/figure.cpp` does; eye, joints, hand reach, foot reach (`reach_foot`), resting on a seat (`onto_seat`, translation only), head room (`clearance`); numpy only |
+| `asset/blender/ydb/native.py` | Compiled `.yda` assets (or a built ship's assets at their placements) loaded read only into the scene as context |
 | `asset/blender/ydb/workspace.py` | Workspace open and rebuild, script runner, live ops and journal, export |
 | `asset/blender/author.py` | Headless job runner (export, figure, capture, analyse, save) with a JSON report |
 | `asset/yda/workspace.py` | Workspace create, build, review, inspect (no Blender needed except to build) |
@@ -59,7 +60,7 @@ yd-asset workspace inspect ID
 yd-asset workspace build ID [--piece P] [--texture-max N]
 yd-asset workspace capture ID [--views front,left,top,three_quarter] [--modes clay,silhouette,...] [--focus X,Y,Z@SPAN] [--figure seated:X,Y,Z]
 yd-asset workspace analyse ID OBJ... [--sections y:S1,S2] [--thickness] [--curvature] [--shading] [--intersections]
-yd-asset workspace figure ID --seated X,Y,Z [--reach '{"stick": [x, y, z]}']
+yd-asset workspace figure ID --seated X,Y,Z [--reach '{"stick": [x, y, z]}'] [--reach-foot '{"pedal": [x, y, z]}']
 yd-asset workspace engine ID --shot NAME:EX,EY,EZ:AX,AY,AZ [--lift M]     (Vulkan pictures of the built pieces)
 yd-asset workspace review ID PIECE [--gate A-G] [--state STATE] [--by agent|creator] [--notes ...] [--evidence FILE]
 yd-asset material search QUERY [--provider polyhaven|ambientcg]      (nothing is downloaded)
@@ -89,5 +90,5 @@ Units are metres and degrees. Ship axes are x right, y up, z back (−z forward)
 | PA6 | Component catalogue | Done: 13 entries, search, stale detection |
 | PA7 | Inspection and gates A–G | States, gates and authority done; studio captures done; gate evidence not automated |
 | PA8 | Spacecraft, planetary, character integration | Bindings exported; figure in Blender; not yet used by a ship |
-| PA9 | Benchmarks A–D | A built and compared; B ran in Vulkan; C, D not started |
+| PA9 | Benchmarks A–D | A built and compared; B ran in Vulkan; C measured (creator decision on seat and eye), lever staged; D not started |
 | PA10 | Documentation and regression | This document set; tests in CTest `asset_py` |

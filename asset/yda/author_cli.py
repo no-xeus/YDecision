@@ -39,6 +39,7 @@ def register(sub):
     fg = ws.add_parser('figure', help='the shared player body, posed seated or standing: measurements and reach')
     fg.add_argument('id'); fg.add_argument('--seated', help='eye X,Y,Z ship metres'); fg.add_argument('--standing', help='feet X,Y,Z')
     fg.add_argument('--reach', help='JSON {name: [x, y, z]} of ship points, or @file.json')
+    fg.add_argument('--reach-foot', help='JSON {name: [x, y, z]} of pedal points, or @file.json')
     en = ws.add_parser('engine', help='Vulkan pictures of the built pieces (yd --asset-assembly with aimed shots)')
     en.add_argument('id'); en.add_argument('--shot', action='append', default=[], help='NAME:EX,EY,EZ:AX,AY,AZ in the workspace frame')
     en.add_argument('--lift', type=float, default=0.0, help='metres to raise the pieces above the ground'); en.add_argument('--size')
@@ -178,8 +179,9 @@ def _workspace(a):
             pose, xyz = spec.split(':')
             st = dict(do='figure', pose=pose, material='yd_figure_skin')
             st['eye' if pose == 'seated' else 'feet'] = _xyz(xyz)
-            if a.op == 'figure' and a.reach:
-                st['reach'] = json.load(open(a.reach[1:])) if a.reach.startswith('@') else json.loads(a.reach)
+            for key in ('reach', 'reach_foot'):
+                v = getattr(a, key, None) if a.op == 'figure' else None
+                if v: st[key] = json.load(open(v[1:])) if v.startswith('@') else json.loads(v)
             steps.append(st)
         if a.op == 'capture':
             st = dict(do='capture', out=out, views=a.views.split(','), modes=a.modes.split(','), size=a.size, prefix=a.prefix)
@@ -202,7 +204,9 @@ def _workspace(a):
             f = res['figure']
             diag = [('REACH', 'warn', '%s: wrist %.3f m from the %s shoulder, limit %.3f' % (k, v['wrist_distance'], v['side'], f['measure']['reach_limit']))
                     for k, v in (f.get('reach') or {}).items() if not v['reachable']]
-            return _out(a, 'workspace figure', dict(measure=f['measure'], reach=f.get('reach')), diag,
+            diag += [('REACH_FOOT', 'warn', '%s: %.3f m from the %s hip, leg limit %.3f' % (k, v['distance'], v['side'], v['limit']))
+                     for k, v in (f.get('reach_foot') or {}).items() if not v['reachable']]
+            return _out(a, 'workspace figure', dict(measure=f['measure'], reach=f.get('reach'), reach_foot=f.get('reach_foot')), diag,
                         summary='eye %s, head top %.3f m, reach limit %.3f m; %d of %d points out of reach' % (f['measure']['eye'], f['measure']['head_top'], f['measure']['reach_limit'], len(diag), len(f.get('reach') or {})))
         return _out(a, 'workspace analyse', res['analyse']['analysis'])
     if a.op == 'engine':

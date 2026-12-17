@@ -33,6 +33,7 @@ try:
             if st.get('material'): ob.data.materials.append(bpy.data.materials.get(st['material']) or ydb.workspace._names(ws)['material'](st['material']))
             r['measure'] = ydb.figure.measure(posed)
             if st.get('reach'): r['reach'] = dict(zip(st['reach'].keys(), ydb.figure.reach(posed, list(st['reach'].values()))))
+            if st.get('reach_foot'): r['reach_foot'] = dict(zip(st['reach_foot'].keys(), ydb.figure.reach_foot(posed, list(st['reach_foot'].values()))))
             ydb_posed = posed
         elif st['do'] == 'capture':
             obs = None

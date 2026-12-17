@@ -162,6 +162,60 @@ def reach(posed, targets, grip=0.07):
     return out
 
 
+def onto_seat(posed, back_origin, recline_deg, back_face, pan_top, pan_z, half_width=0.21, back_height=0.60):
+    """The posed body moved (translation only; the pose is the engine's) until it rests on a seat: its back just touching
+    the back cushion's face (a plane through `back_origin`, reclined `recline_deg` aft, `back_face` metres in front of it)
+    and its buttocks just on the pan top (`pan_top` y over z range `pan_z`). Ship space. -> (posed, shift)"""
+    t = np.radians(recline_deg)
+    O = np.asarray(back_origin, float); up = np.array([0, np.cos(t), np.sin(t)]); n = np.array([0, np.sin(t), -np.cos(t)])
+    P = posed['P']; d = np.zeros(3)
+    for _ in range(6):
+        Q = P + d; h = (Q - O) @ up
+        m = (h > 0) & (h < back_height) & (np.abs(Q[:, 0]) < half_width)
+        d = d + n * (back_face - ((Q[m] - O) @ n).min())
+        Q = P + d; sel = (Q[:, 2] > pan_z[0]) & (Q[:, 2] < pan_z[1]) & (np.abs(Q[:, 0]) < half_width + 0.01)
+        d = d + np.array([0, pan_top - Q[sel, 1].min(), 0])
+    return dict(posed, P=P + d, J=posed['J'] + d), d
+
+
+def clearance(posed, triangles, above=0.0, cell=0.01):
+    """Vertical room over the body: the lowest of `triangles` (n,3,3 ship) above each body vertex higher than `above`,
+    on an xz grid of `cell`. -> (smallest gap in metres, the vertex) or (None, None) when nothing is overhead"""
+    T = np.asarray(triangles, float)
+    lo = {}
+    for tri in T:
+        a, b, c = tri
+        k = max(2, int(np.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - a)) / (cell * 0.5))))
+        for i in range(k + 1):
+            for j in range(k + 1 - i):
+                q = a + (b - a) * (i / k) + (c - a) * (j / k)
+                key = (int(np.floor(q[0] / cell)), int(np.floor(q[2] / cell)))
+                if q[1] < lo.get(key, np.inf): lo[key] = q[1]
+    best, at = None, None
+    for v in posed['P'][posed['P'][:, 1] > above]:
+        y = lo.get((int(np.floor(v[0] / cell)), int(np.floor(v[2] / cell))))
+        if y is not None and y > v[1] - 0.05 and (best is None or y - v[1] < best): best, at = y - v[1], v
+    return best, at
+
+
+def reach_foot(posed, targets):
+    """Each target (a pedal face, ship metres) against the nearer leg: hip (thigh joint) to ball of foot, with the leg's
+    own lengths (thigh, calf, foot to ball) at 0.995 straight. -> [{side, hip, distance, limit, reachable, margin}]"""
+    J = posed['J']
+    out = []
+    for t in np.asarray(targets, float).reshape(-1, 3):
+        best = None
+        for side, (h, k, a, b) in (('left', (14, 15, 16, 17)), ('right', (18, 19, 20, 21))):
+            limit = 0.995 * float(np.linalg.norm(J[k] - J[h]) + np.linalg.norm(J[a] - J[k]) + np.linalg.norm(J[b] - J[a]))
+            d = float(np.linalg.norm(t - J[h]))
+            if best is None or d - limit < best['distance'] - best['limit']:
+                best = dict(side=side, hip=J[h].round(4).tolist(), distance=round(d, 4), limit=round(limit, 4))
+        best['reachable'] = best['distance'] <= best['limit']
+        best['margin'] = round(best['limit'] - best['distance'], 4)
+        out.append(best)
+    return out
+
+
 def add_to_scene(posed, name='yd_figure', collection=None):
     import bpy
     from .axes import to_blender

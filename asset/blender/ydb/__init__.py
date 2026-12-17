@@ -7,6 +7,7 @@ The same modules run headless (asset/blender/author.py, `yd-asset workspace buil
     ydb.workspace.op(ws, 'raise_crown', "...python...")             # run, journal and keep an interactive step as a script
 
   axes        ship (x right, y up, z back) <-> Blender (x right, y forward, z up)
+  native      compiled .yda assets loaded read only as context (a ship round a new part)
   surface     sections with per-key sharpness, guide curves, lofts, sweeps and Coons patches
   topo        selections by region, inset, extrude, bevel, bridge, crease, local replacement; manufacturing helpers
               (panel gaps, recessed panels, hatches, shell thickness, seals, hinges, fastener sockets)
@@ -23,9 +24,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 sys.dont_write_bytecode = True
 
-from . import axes, surface, topo, analysis, studio, figure, workspace   # noqa: E402,F401
+from . import axes, surface, topo, analysis, studio, figure, workspace, native   # noqa: E402,F401
 
 
 def reload():
     """After editing ydb in a live Blender: pick the changes up without restarting."""
-    for m in (axes, surface, topo, analysis, studio, figure, workspace): importlib.reload(m)
+    for m in (axes, surface, topo, analysis, studio, figure, workspace, native): importlib.reload(m)

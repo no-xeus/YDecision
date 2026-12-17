@@ -1,0 +1,2501 @@
+{
+ "schema": "ydreach/1",
+ "body": {
+  "source": "models/body.mesh, seated pose of src/figure.cpp (ydb.figure)",
+  "arm_upper": 0.2621,
+  "arm_lower": 0.2667,
+  "reach_limit": 0.5261,
+  "grip_beyond_wrist": 0.07
+ },
+ "study_estimate": {
+  "eye": [
+   0.0,
+   0.93,
+   -3.98
+  ],
+  "shoulder": [
+   0.2,
+   0.57,
+   -3.86
+  ],
+  "limits": "0.60-0.87 m shoulder to grip (MSF33Study.md, estimate)"
+ },
+ "seat": {
+  "back_origin": [
+   0.0,
+   0.14,
+   -3.98
+  ],
+  "recline": 16.0,
+  "back_face": 0.0775,
+  "pan_top": 0.08249999999999999,
+  "pan_z": [
+   -4.4,
+   -3.9800000000000004
+  ]
+ },
+ "placements": {
+  "design_eye": {
+   "eye": [
+    0.0,
+    0.93,
+    -3.98
+   ],
+   "shift": null,
+   "into_seat_back": 0.2753,
+   "head_room": 0.2534,
+   "shoulders": {
+    "upperarm_l": [
+     -0.2021,
+     0.695,
+     -3.8654
+    ],
+    "upperarm_r": [
+     0.2021,
+     0.695,
+     -3.8654
+    ]
+   },
+   "hips": {
+    "thigh_l": [
+     -0.1127,
+     0.2211,
+     -3.8874
+    ],
+    "thigh_r": [
+     0.1127,
+     0.2211,
+     -3.8874
+    ]
+   },
+   "hands": {
+    "start_port": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8706,
+     "wrist_distance": 0.8006,
+     "reachable": false,
+     "margin": -0.2745,
+     "at": [
+      -0.66,
+      0.216,
+      -4.43
+     ]
+    },
+    "start_starboard": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8442,
+     "wrist_distance": 0.7742,
+     "reachable": false,
+     "margin": -0.2481,
+     "at": [
+      -0.6075,
+      0.216,
+      -4.43
+     ]
+    },
+    "ignition": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8202,
+     "wrist_distance": 0.7502,
+     "reachable": false,
+     "margin": -0.2241,
+     "at": [
+      -0.555,
+      0.216,
+      -4.43
+     ]
+    },
+    "apu": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7991,
+     "wrist_distance": 0.7291,
+     "reachable": false,
+     "margin": -0.203,
+     "at": [
+      -0.5025,
+      0.216,
+      -4.43
+     ]
+    },
+    "pump_port": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7914,
+     "wrist_distance": 0.7214,
+     "reachable": false,
+     "margin": -0.1953,
+     "at": [
+      -0.66,
+      0.216,
+      -4.298
+     ]
+    },
+    "pump_starboard": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.753,
+     "wrist_distance": 0.683,
+     "reachable": false,
+     "margin": -0.1569,
+     "at": [
+      -0.59,
+      0.216,
+      -4.298
+     ]
+    },
+    "crossfeed": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7195,
+     "wrist_distance": 0.6495,
+     "reachable": false,
+     "margin": -0.1234,
+     "at": [
+      -0.52,
+      0.216,
+      -4.298
+     ]
+    },
+    "tank_select": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6914,
+     "wrist_distance": 0.6214,
+     "reachable": false,
+     "margin": -0.0953,
+     "at": [
+      -0.45,
+      0.216,
+      -4.298
+     ]
+    },
+    "hydraulics": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6637,
+     "wrist_distance": 0.5937,
+     "reachable": false,
+     "margin": -0.0676,
+     "at": [
+      -0.66,
+      0.216,
+      -3.902
+     ]
+    },
+    "control_augment": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6175,
+     "wrist_distance": 0.5475,
+     "reachable": false,
+     "margin": -0.0214,
+     "at": [
+      -0.59,
+      0.216,
+      -3.902
+     ]
+    },
+    "flaps": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5761,
+     "wrist_distance": 0.5061,
+     "reachable": true,
+     "margin": 0.02,
+     "at": [
+      -0.52,
+      0.216,
+      -3.902
+     ]
+    },
+    "rcs_arm": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6695,
+     "wrist_distance": 0.5995,
+     "reachable": false,
+     "margin": -0.0734,
+     "at": [
+      -0.66,
+      0.216,
+      -3.77
+     ]
+    },
+    "rcs_mode": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6026,
+     "wrist_distance": 0.5326,
+     "reachable": false,
+     "margin": -0.0065,
+     "at": [
+      -0.555,
+      0.216,
+      -3.77
+     ]
+    },
+    "panel_lights": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7006,
+     "wrist_distance": 0.6306,
+     "reachable": false,
+     "margin": -0.1045,
+     "at": [
+      -0.66,
+      0.216,
+      -3.638
+     ]
+    },
+    "flood_lights": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.657,
+     "wrist_distance": 0.587,
+     "reachable": false,
+     "margin": -0.0609,
+     "at": [
+      -0.59,
+      0.216,
+      -3.638
+     ]
+    },
+    "nav_lights": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6182,
+     "wrist_distance": 0.5482,
+     "reachable": false,
+     "margin": -0.0221,
+     "at": [
+      -0.52,
+      0.216,
+      -3.638
+     ]
+    },
+    "beacon": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5853,
+     "wrist_distance": 0.5153,
+     "reachable": true,
+     "margin": 0.0108,
+     "at": [
+      -0.45,
+      0.216,
+      -3.638
+     ]
+    },
+    "volume": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7538,
+     "wrist_distance": 0.6838,
+     "reachable": false,
+     "margin": -0.1577,
+     "at": [
+      -0.66,
+      0.216,
+      -3.506
+     ]
+    },
+    "channel": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6951,
+     "wrist_distance": 0.6251,
+     "reachable": false,
+     "margin": -0.099,
+     "at": [
+      -0.555,
+      0.216,
+      -3.506
+     ]
+    },
+    "ident": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6481,
+     "wrist_distance": 0.5781,
+     "reachable": false,
+     "margin": -0.052,
+     "at": [
+      -0.45,
+      0.216,
+      -3.506
+     ]
+    },
+    "battery": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7808,
+     "wrist_distance": 0.7108,
+     "reachable": false,
+     "margin": -0.1847,
+     "at": [
+      0.45,
+      0.216,
+      -4.43
+     ]
+    },
+    "generator_port": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8058,
+     "wrist_distance": 0.7358,
+     "reachable": false,
+     "margin": -0.2097,
+     "at": [
+      0.52,
+      0.216,
+      -4.43
+     ]
+    },
+    "generator_starboard": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8359,
+     "wrist_distance": 0.7659,
+     "reachable": false,
+     "margin": -0.2398,
+     "at": [
+      0.59,
+      0.216,
+      -4.43
+     ]
+    },
+    "avionics_bus": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6914,
+     "wrist_distance": 0.6214,
+     "reachable": false,
+     "margin": -0.0953,
+     "at": [
+      0.45,
+      0.216,
+      -4.298
+     ]
+    },
+    "essential_bus": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7356,
+     "wrist_distance": 0.6656,
+     "reachable": false,
+     "margin": -0.1395,
+     "at": [
+      0.555,
+      0.216,
+      -4.298
+     ]
+    },
+    "meter_select": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7914,
+     "wrist_distance": 0.7214,
+     "reachable": false,
+     "margin": -0.1953,
+     "at": [
+      0.66,
+      0.216,
+      -4.298
+     ]
+    },
+    "flight_computer": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6175,
+     "wrist_distance": 0.5475,
+     "reachable": false,
+     "margin": -0.0214,
+     "at": [
+      0.45,
+      0.216,
+      -4.166
+     ]
+    },
+    "nav_computer": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6488,
+     "wrist_distance": 0.5788,
+     "reachable": false,
+     "margin": -0.0527,
+     "at": [
+      0.52,
+      0.216,
+      -4.166
+     ]
+    },
+    "align": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6858,
+     "wrist_distance": 0.6158,
+     "reachable": false,
+     "margin": -0.0897,
+     "at": [
+      0.59,
+      0.216,
+      -4.166
+     ]
+    },
+    "coolant_pump": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5651,
+     "wrist_distance": 0.4951,
+     "reachable": true,
+     "margin": 0.031,
+     "at": [
+      0.45,
+      0.216,
+      -4.034
+     ]
+    },
+    "radiator": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5991,
+     "wrist_distance": 0.5291,
+     "reachable": false,
+     "margin": -0.003,
+     "at": [
+      0.52,
+      0.216,
+      -4.034
+     ]
+    },
+    "coolant_mode": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.639,
+     "wrist_distance": 0.569,
+     "reachable": false,
+     "margin": -0.0429,
+     "at": [
+      0.59,
+      0.216,
+      -4.034
+     ]
+    },
+    "cabin_air": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5406,
+     "wrist_distance": 0.4706,
+     "reachable": true,
+     "margin": 0.0555,
+     "at": [
+      0.45,
+      0.216,
+      -3.902
+     ]
+    },
+    "cabin_temp": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5761,
+     "wrist_distance": 0.5061,
+     "reachable": true,
+     "margin": 0.02,
+     "at": [
+      0.52,
+      0.216,
+      -3.902
+     ]
+    },
+    "oxygen": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6175,
+     "wrist_distance": 0.5475,
+     "reachable": false,
+     "margin": -0.0214,
+     "at": [
+      0.59,
+      0.216,
+      -3.902
+     ]
+    },
+    "breakers_a_0_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5463,
+     "wrist_distance": 0.4763,
+     "reachable": true,
+     "margin": 0.0498,
+     "at": [
+      0.455,
+      0.216,
+      -3.794
+     ]
+    },
+    "breakers_a_0_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5522,
+     "wrist_distance": 0.4822,
+     "reachable": true,
+     "margin": 0.0439,
+     "at": [
+      0.455,
+      0.216,
+      -3.758
+     ]
+    },
+    "breakers_a_1_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5799,
+     "wrist_distance": 0.5099,
+     "reachable": true,
+     "margin": 0.0162,
+     "at": [
+      0.521,
+      0.216,
+      -3.794
+     ]
+    },
+    "breakers_a_1_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5854,
+     "wrist_distance": 0.5154,
+     "reachable": true,
+     "margin": 0.0107,
+     "at": [
+      0.521,
+      0.216,
+      -3.758
+     ]
+    },
+    "breakers_a_2_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6186,
+     "wrist_distance": 0.5486,
+     "reachable": false,
+     "margin": -0.0225,
+     "at": [
+      0.587,
+      0.216,
+      -3.794
+     ]
+    },
+    "breakers_a_2_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6238,
+     "wrist_distance": 0.5538,
+     "reachable": false,
+     "margin": -0.0277,
+     "at": [
+      0.587,
+      0.216,
+      -3.758
+     ]
+    },
+    "breakers_a_3_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6617,
+     "wrist_distance": 0.5917,
+     "reachable": false,
+     "margin": -0.0656,
+     "at": [
+      0.653,
+      0.216,
+      -3.794
+     ]
+    },
+    "breakers_a_3_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6665,
+     "wrist_distance": 0.5965,
+     "reachable": false,
+     "margin": -0.0704,
+     "at": [
+      0.653,
+      0.216,
+      -3.758
+     ]
+    },
+    "breakers_b_0_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5786,
+     "wrist_distance": 0.5086,
+     "reachable": true,
+     "margin": 0.0175,
+     "at": [
+      0.455,
+      0.216,
+      -3.662
+     ]
+    },
+    "breakers_b_0_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5922,
+     "wrist_distance": 0.5222,
+     "reachable": true,
+     "margin": 0.0039,
+     "at": [
+      0.455,
+      0.216,
+      -3.626
+     ]
+    },
+    "breakers_b_1_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6103,
+     "wrist_distance": 0.5403,
+     "reachable": false,
+     "margin": -0.0142,
+     "at": [
+      0.521,
+      0.216,
+      -3.662
+     ]
+    },
+    "breakers_b_1_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6232,
+     "wrist_distance": 0.5532,
+     "reachable": false,
+     "margin": -0.0271,
+     "at": [
+      0.521,
+      0.216,
+      -3.626
+     ]
+    },
+    "breakers_b_2_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6473,
+     "wrist_distance": 0.5773,
+     "reachable": false,
+     "margin": -0.0512,
+     "at": [
+      0.587,
+      0.216,
+      -3.662
+     ]
+    },
+    "breakers_b_2_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6595,
+     "wrist_distance": 0.5895,
+     "reachable": false,
+     "margin": -0.0634,
+     "at": [
+      0.587,
+      0.216,
+      -3.626
+     ]
+    },
+    "breakers_b_3_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6886,
+     "wrist_distance": 0.6186,
+     "reachable": false,
+     "margin": -0.0925,
+     "at": [
+      0.653,
+      0.216,
+      -3.662
+     ]
+    },
+    "breakers_b_3_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7,
+     "wrist_distance": 0.63,
+     "reachable": false,
+     "margin": -0.1039,
+     "at": [
+      0.653,
+      0.216,
+      -3.626
+     ]
+    },
+    "assisted_start": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6481,
+     "wrist_distance": 0.5781,
+     "reachable": false,
+     "margin": -0.052,
+     "at": [
+      0.45,
+      0.216,
+      -3.506
+     ]
+    },
+    "master_off": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6951,
+     "wrist_distance": 0.6251,
+     "reachable": false,
+     "margin": -0.099,
+     "at": [
+      0.555,
+      0.216,
+      -3.506
+     ]
+    },
+    "master_warning": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8437,
+     "wrist_distance": 0.7737,
+     "reachable": false,
+     "margin": -0.2476,
+     "at": [
+      -0.142,
+      0.5501,
+      -4.6944
+     ]
+    },
+    "master_caution": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8437,
+     "wrist_distance": 0.7737,
+     "reachable": false,
+     "margin": -0.2476,
+     "at": [
+      0.142,
+      0.5501,
+      -4.6944
+     ]
+    },
+    "mfd_port_page": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8605,
+     "wrist_distance": 0.7905,
+     "reachable": false,
+     "margin": -0.2644,
+     "at": [
+      -0.33,
+      0.3568,
+      -4.6462
+     ]
+    },
+    "mfd_port_power": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.851,
+     "wrist_distance": 0.781,
+     "reachable": false,
+     "margin": -0.2549,
+     "at": [
+      -0.21,
+      0.3568,
+      -4.6462
+     ]
+    },
+    "mfd_starboard_page": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.851,
+     "wrist_distance": 0.781,
+     "reachable": false,
+     "margin": -0.2549,
+     "at": [
+      0.21,
+      0.3568,
+      -4.6462
+     ]
+    },
+    "mfd_starboard_power": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8605,
+     "wrist_distance": 0.7905,
+     "reachable": false,
+     "margin": -0.2644,
+     "at": [
+      0.33,
+      0.3568,
+      -4.6462
+     ]
+    },
+    "stick": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.765,
+     "wrist_distance": 0.695,
+     "reachable": false,
+     "margin": -0.1689,
+     "at": [
+      0.0,
+      0.245,
+      -4.45
+     ]
+    },
+    "stick_full_aft": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7079,
+     "wrist_distance": 0.6379,
+     "reachable": false,
+     "margin": -0.1118,
+     "at": [
+      0.0,
+      0.2209,
+      -4.3506
+     ]
+    },
+    "stick_full_forward": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8442,
+     "wrist_distance": 0.7742,
+     "reachable": false,
+     "margin": -0.2481,
+     "at": [
+      0.0,
+      0.2479,
+      -4.5523
+     ]
+    },
+    "stick_full_left": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7511,
+     "wrist_distance": 0.6811,
+     "reachable": false,
+     "margin": -0.155,
+     "at": [
+      -0.1008,
+      0.2344,
+      -4.45
+     ]
+    },
+    "stick_full_right": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.7511,
+     "wrist_distance": 0.6811,
+     "reachable": false,
+     "margin": -0.155,
+     "at": [
+      0.1008,
+      0.2344,
+      -4.45
+     ]
+    },
+    "throttle_idle": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5469,
+     "wrist_distance": 0.4769,
+     "reachable": true,
+     "margin": 0.0492,
+     "at": [
+      -0.55,
+      0.321,
+      -4.0607
+     ]
+    },
+    "throttle_full": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.5913,
+     "wrist_distance": 0.5213,
+     "reachable": true,
+     "margin": 0.0048,
+     "at": [
+      -0.55,
+      0.321,
+      -4.1633
+     ]
+    },
+    "gear_handle": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.8312,
+     "wrist_distance": 0.7612,
+     "reachable": false,
+     "margin": -0.2351,
+     "at": [
+      -0.365,
+      0.2761,
+      -4.5646
+     ]
+    },
+    "canopy_lever": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.695,
+      -3.8654
+     ],
+     "distance": 0.6848,
+     "wrist_distance": 0.6148,
+     "reachable": false,
+     "margin": -0.0887,
+     "at": [
+      0.713,
+      0.247,
+      -3.78
+     ]
+    }
+   },
+   "feet": {
+    "pedal_port": {
+     "side": "left",
+     "hip": [
+      -0.1127,
+      0.2211,
+      -3.8874
+     ],
+     "distance": 1.1199,
+     "limit": 1.044,
+     "reachable": false,
+     "margin": -0.0759,
+     "at": [
+      -0.17,
+      -0.134,
+      -4.948
+     ]
+    },
+    "pedal_starboard": {
+     "side": "right",
+     "hip": [
+      0.1127,
+      0.2211,
+      -3.8874
+     ],
+     "distance": 1.1199,
+     "limit": 1.044,
+     "reachable": false,
+     "margin": -0.0759,
+     "at": [
+      0.17,
+      -0.134,
+      -4.948
+     ]
+    }
+   },
+   "reachable": "13 of 68"
+  },
+  "on_seat": {
+   "eye": [
+    0.0,
+    0.9209,
+    -4.269
+   ],
+   "shift": [
+    0.0,
+    -0.0091,
+    -0.289
+   ],
+   "into_seat_back": 0.0,
+   "head_room": 0.2545,
+   "shoulders": {
+    "upperarm_l": [
+     -0.2021,
+     0.6859,
+     -4.1544
+    ],
+    "upperarm_r": [
+     0.2021,
+     0.6859,
+     -4.1544
+    ]
+   },
+   "hips": {
+    "thigh_l": [
+     -0.1127,
+     0.212,
+     -4.1765
+    ],
+    "thigh_r": [
+     0.1127,
+     0.212,
+     -4.1765
+    ]
+   },
+   "hands": {
+    "start_port": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7116,
+     "wrist_distance": 0.6416,
+     "reachable": false,
+     "margin": -0.1155,
+     "at": [
+      -0.66,
+      0.216,
+      -4.43
+     ]
+    },
+    "start_starboard": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.679,
+     "wrist_distance": 0.609,
+     "reachable": false,
+     "margin": -0.0829,
+     "at": [
+      -0.6075,
+      0.216,
+      -4.43
+     ]
+    },
+    "ignition": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.649,
+     "wrist_distance": 0.579,
+     "reachable": false,
+     "margin": -0.0529,
+     "at": [
+      -0.555,
+      0.216,
+      -4.43
+     ]
+    },
+    "apu": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6221,
+     "wrist_distance": 0.5521,
+     "reachable": false,
+     "margin": -0.026,
+     "at": [
+      -0.5025,
+      0.216,
+      -4.43
+     ]
+    },
+    "pump_port": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6716,
+     "wrist_distance": 0.6016,
+     "reachable": false,
+     "margin": -0.0755,
+     "at": [
+      -0.66,
+      0.216,
+      -4.298
+     ]
+    },
+    "pump_starboard": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.626,
+     "wrist_distance": 0.556,
+     "reachable": false,
+     "margin": -0.0299,
+     "at": [
+      -0.59,
+      0.216,
+      -4.298
+     ]
+    },
+    "crossfeed": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5852,
+     "wrist_distance": 0.5152,
+     "reachable": true,
+     "margin": 0.0109,
+     "at": [
+      -0.52,
+      0.216,
+      -4.298
+     ]
+    },
+    "tank_select": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5503,
+     "wrist_distance": 0.4803,
+     "reachable": true,
+     "margin": 0.0458,
+     "at": [
+      -0.45,
+      0.216,
+      -4.298
+     ]
+    },
+    "hydraulics": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.703,
+     "wrist_distance": 0.633,
+     "reachable": false,
+     "margin": -0.1069,
+     "at": [
+      -0.66,
+      0.216,
+      -3.902
+     ]
+    },
+    "control_augment": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6595,
+     "wrist_distance": 0.5895,
+     "reachable": false,
+     "margin": -0.0634,
+     "at": [
+      -0.59,
+      0.216,
+      -3.902
+     ]
+    },
+    "flaps": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6209,
+     "wrist_distance": 0.5509,
+     "reachable": false,
+     "margin": -0.0248,
+     "at": [
+      -0.52,
+      0.216,
+      -3.902
+     ]
+    },
+    "rcs_arm": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7604,
+     "wrist_distance": 0.6904,
+     "reachable": false,
+     "margin": -0.1643,
+     "at": [
+      -0.66,
+      0.216,
+      -3.77
+     ]
+    },
+    "rcs_mode": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7022,
+     "wrist_distance": 0.6322,
+     "reachable": false,
+     "margin": -0.1061,
+     "at": [
+      -0.555,
+      0.216,
+      -3.77
+     ]
+    },
+    "panel_lights": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.8349,
+     "wrist_distance": 0.7649,
+     "reachable": false,
+     "margin": -0.2388,
+     "at": [
+      -0.66,
+      0.216,
+      -3.638
+     ]
+    },
+    "flood_lights": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7987,
+     "wrist_distance": 0.7287,
+     "reachable": false,
+     "margin": -0.2026,
+     "at": [
+      -0.59,
+      0.216,
+      -3.638
+     ]
+    },
+    "nav_lights": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7671,
+     "wrist_distance": 0.6971,
+     "reachable": false,
+     "margin": -0.171,
+     "at": [
+      -0.52,
+      0.216,
+      -3.638
+     ]
+    },
+    "beacon": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7409,
+     "wrist_distance": 0.6709,
+     "reachable": false,
+     "margin": -0.1448,
+     "at": [
+      -0.45,
+      0.216,
+      -3.638
+     ]
+    },
+    "volume": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.9224,
+     "wrist_distance": 0.8524,
+     "reachable": false,
+     "margin": -0.3263,
+     "at": [
+      -0.66,
+      0.216,
+      -3.506
+     ]
+    },
+    "channel": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.8751,
+     "wrist_distance": 0.8051,
+     "reachable": false,
+     "margin": -0.279,
+     "at": [
+      -0.555,
+      0.216,
+      -3.506
+     ]
+    },
+    "ident": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.8382,
+     "wrist_distance": 0.7682,
+     "reachable": false,
+     "margin": -0.2421,
+     "at": [
+      -0.45,
+      0.216,
+      -3.506
+     ]
+    },
+    "battery": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5985,
+     "wrist_distance": 0.5285,
+     "reachable": false,
+     "margin": -0.0024,
+     "at": [
+      0.45,
+      0.216,
+      -4.43
+     ]
+    },
+    "generator_port": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6307,
+     "wrist_distance": 0.5607,
+     "reachable": false,
+     "margin": -0.0346,
+     "at": [
+      0.52,
+      0.216,
+      -4.43
+     ]
+    },
+    "generator_starboard": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6687,
+     "wrist_distance": 0.5987,
+     "reachable": false,
+     "margin": -0.0726,
+     "at": [
+      0.59,
+      0.216,
+      -4.43
+     ]
+    },
+    "avionics_bus": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5503,
+     "wrist_distance": 0.4803,
+     "reachable": true,
+     "margin": 0.0458,
+     "at": [
+      0.45,
+      0.216,
+      -4.298
+     ]
+    },
+    "essential_bus": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6049,
+     "wrist_distance": 0.5349,
+     "reachable": false,
+     "margin": -0.0088,
+     "at": [
+      0.555,
+      0.216,
+      -4.298
+     ]
+    },
+    "meter_select": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6716,
+     "wrist_distance": 0.6016,
+     "reachable": false,
+     "margin": -0.0755,
+     "at": [
+      0.66,
+      0.216,
+      -4.298
+     ]
+    },
+    "flight_computer": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5314,
+     "wrist_distance": 0.4614,
+     "reachable": true,
+     "margin": 0.0647,
+     "at": [
+      0.45,
+      0.216,
+      -4.166
+     ]
+    },
+    "nav_computer": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5674,
+     "wrist_distance": 0.4974,
+     "reachable": true,
+     "margin": 0.0287,
+     "at": [
+      0.52,
+      0.216,
+      -4.166
+     ]
+    },
+    "align": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6094,
+     "wrist_distance": 0.5394,
+     "reachable": false,
+     "margin": -0.0133,
+     "at": [
+      0.59,
+      0.216,
+      -4.166
+     ]
+    },
+    "coolant_pump": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5447,
+     "wrist_distance": 0.4747,
+     "reachable": true,
+     "margin": 0.0514,
+     "at": [
+      0.45,
+      0.216,
+      -4.034
+     ]
+    },
+    "radiator": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5799,
+     "wrist_distance": 0.5099,
+     "reachable": true,
+     "margin": 0.0162,
+     "at": [
+      0.52,
+      0.216,
+      -4.034
+     ]
+    },
+    "coolant_mode": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6211,
+     "wrist_distance": 0.5511,
+     "reachable": false,
+     "margin": -0.025,
+     "at": [
+      0.59,
+      0.216,
+      -4.034
+     ]
+    },
+    "cabin_air": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5882,
+     "wrist_distance": 0.5182,
+     "reachable": true,
+     "margin": 0.0079,
+     "at": [
+      0.45,
+      0.216,
+      -3.902
+     ]
+    },
+    "cabin_temp": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6209,
+     "wrist_distance": 0.5509,
+     "reachable": false,
+     "margin": -0.0248,
+     "at": [
+      0.52,
+      0.216,
+      -3.902
+     ]
+    },
+    "oxygen": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6595,
+     "wrist_distance": 0.5895,
+     "reachable": false,
+     "margin": -0.0634,
+     "at": [
+      0.59,
+      0.216,
+      -3.902
+     ]
+    },
+    "breakers_a_0_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6439,
+     "wrist_distance": 0.5739,
+     "reachable": false,
+     "margin": -0.0478,
+     "at": [
+      0.455,
+      0.216,
+      -3.794
+     ]
+    },
+    "breakers_a_0_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6647,
+     "wrist_distance": 0.5947,
+     "reachable": false,
+     "margin": -0.0686,
+     "at": [
+      0.455,
+      0.216,
+      -3.758
+     ]
+    },
+    "breakers_a_1_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6726,
+     "wrist_distance": 0.6026,
+     "reachable": false,
+     "margin": -0.0765,
+     "at": [
+      0.521,
+      0.216,
+      -3.794
+     ]
+    },
+    "breakers_a_1_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6925,
+     "wrist_distance": 0.6225,
+     "reachable": false,
+     "margin": -0.0964,
+     "at": [
+      0.521,
+      0.216,
+      -3.758
+     ]
+    },
+    "breakers_a_2_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7063,
+     "wrist_distance": 0.6363,
+     "reachable": false,
+     "margin": -0.1102,
+     "at": [
+      0.587,
+      0.216,
+      -3.794
+     ]
+    },
+    "breakers_a_2_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7253,
+     "wrist_distance": 0.6553,
+     "reachable": false,
+     "margin": -0.1292,
+     "at": [
+      0.587,
+      0.216,
+      -3.758
+     ]
+    },
+    "breakers_a_3_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7443,
+     "wrist_distance": 0.6743,
+     "reachable": false,
+     "margin": -0.1482,
+     "at": [
+      0.653,
+      0.216,
+      -3.794
+     ]
+    },
+    "breakers_a_3_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7624,
+     "wrist_distance": 0.6924,
+     "reachable": false,
+     "margin": -0.1663,
+     "at": [
+      0.653,
+      0.216,
+      -3.758
+     ]
+    },
+    "breakers_b_0_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7261,
+     "wrist_distance": 0.6561,
+     "reachable": false,
+     "margin": -0.13,
+     "at": [
+      0.455,
+      0.216,
+      -3.662
+     ]
+    },
+    "breakers_b_0_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.751,
+     "wrist_distance": 0.681,
+     "reachable": false,
+     "margin": -0.1549,
+     "at": [
+      0.455,
+      0.216,
+      -3.626
+     ]
+    },
+    "breakers_b_1_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7516,
+     "wrist_distance": 0.6816,
+     "reachable": false,
+     "margin": -0.1555,
+     "at": [
+      0.521,
+      0.216,
+      -3.662
+     ]
+    },
+    "breakers_b_1_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7757,
+     "wrist_distance": 0.7057,
+     "reachable": false,
+     "margin": -0.1796,
+     "at": [
+      0.521,
+      0.216,
+      -3.626
+     ]
+    },
+    "breakers_b_2_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7819,
+     "wrist_distance": 0.7119,
+     "reachable": false,
+     "margin": -0.1858,
+     "at": [
+      0.587,
+      0.216,
+      -3.662
+     ]
+    },
+    "breakers_b_2_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.8051,
+     "wrist_distance": 0.7351,
+     "reachable": false,
+     "margin": -0.209,
+     "at": [
+      0.587,
+      0.216,
+      -3.626
+     ]
+    },
+    "breakers_b_3_0": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.8164,
+     "wrist_distance": 0.7464,
+     "reachable": false,
+     "margin": -0.2203,
+     "at": [
+      0.653,
+      0.216,
+      -3.662
+     ]
+    },
+    "breakers_b_3_1": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.8386,
+     "wrist_distance": 0.7686,
+     "reachable": false,
+     "margin": -0.2425,
+     "at": [
+      0.653,
+      0.216,
+      -3.626
+     ]
+    },
+    "assisted_start": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.8382,
+     "wrist_distance": 0.7682,
+     "reachable": false,
+     "margin": -0.2421,
+     "at": [
+      0.45,
+      0.216,
+      -3.506
+     ]
+    },
+    "master_off": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.8751,
+     "wrist_distance": 0.8051,
+     "reachable": false,
+     "margin": -0.279,
+     "at": [
+      0.555,
+      0.216,
+      -3.506
+     ]
+    },
+    "master_warning": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.56,
+     "wrist_distance": 0.49,
+     "reachable": true,
+     "margin": 0.0361,
+     "at": [
+      -0.142,
+      0.5501,
+      -4.6944
+     ]
+    },
+    "master_caution": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.56,
+     "wrist_distance": 0.49,
+     "reachable": true,
+     "margin": 0.0361,
+     "at": [
+      0.142,
+      0.5501,
+      -4.6944
+     ]
+    },
+    "mfd_port_page": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6054,
+     "wrist_distance": 0.5354,
+     "reachable": false,
+     "margin": -0.0093,
+     "at": [
+      -0.33,
+      0.3568,
+      -4.6462
+     ]
+    },
+    "mfd_port_power": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5918,
+     "wrist_distance": 0.5218,
+     "reachable": true,
+     "margin": 0.0043,
+     "at": [
+      -0.21,
+      0.3568,
+      -4.6462
+     ]
+    },
+    "mfd_starboard_page": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5918,
+     "wrist_distance": 0.5218,
+     "reachable": true,
+     "margin": 0.0043,
+     "at": [
+      0.21,
+      0.3568,
+      -4.6462
+     ]
+    },
+    "mfd_starboard_power": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6054,
+     "wrist_distance": 0.5354,
+     "reachable": false,
+     "margin": -0.0093,
+     "at": [
+      0.33,
+      0.3568,
+      -4.6462
+     ]
+    },
+    "stick": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.568,
+     "wrist_distance": 0.498,
+     "reachable": true,
+     "margin": 0.0281,
+     "at": [
+      0.0,
+      0.245,
+      -4.45
+     ]
+    },
+    "stick_full_aft": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5436,
+     "wrist_distance": 0.4736,
+     "reachable": true,
+     "margin": 0.0525,
+     "at": [
+      0.0,
+      0.2209,
+      -4.3506
+     ]
+    },
+    "stick_full_forward": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6253,
+     "wrist_distance": 0.5553,
+     "reachable": false,
+     "margin": -0.0292,
+     "at": [
+      0.0,
+      0.2479,
+      -4.5523
+     ]
+    },
+    "stick_full_left": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5491,
+     "wrist_distance": 0.4791,
+     "reachable": true,
+     "margin": 0.047,
+     "at": [
+      -0.1008,
+      0.2344,
+      -4.45
+     ]
+    },
+    "stick_full_right": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5491,
+     "wrist_distance": 0.4791,
+     "reachable": true,
+     "margin": 0.047,
+     "at": [
+      0.1008,
+      0.2344,
+      -4.45
+     ]
+    },
+    "throttle_idle": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5128,
+     "wrist_distance": 0.4428,
+     "reachable": true,
+     "margin": 0.0833,
+     "at": [
+      -0.55,
+      0.321,
+      -4.0607
+     ]
+    },
+    "throttle_full": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.5042,
+     "wrist_distance": 0.4342,
+     "reachable": true,
+     "margin": 0.0919,
+     "at": [
+      -0.55,
+      0.321,
+      -4.1633
+     ]
+    },
+    "gear_handle": {
+     "side": "left",
+     "shoulder": [
+      -0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.6022,
+     "wrist_distance": 0.5322,
+     "reachable": false,
+     "margin": -0.0061,
+     "at": [
+      -0.365,
+      0.2761,
+      -4.5646
+     ]
+    },
+    "canopy_lever": {
+     "side": "right",
+     "shoulder": [
+      0.2021,
+      0.6859,
+      -4.1544
+     ],
+     "distance": 0.7706,
+     "wrist_distance": 0.7006,
+     "reachable": false,
+     "margin": -0.1745,
+     "at": [
+      0.713,
+      0.247,
+      -3.78
+     ]
+    }
+   },
+   "feet": {
+    "pedal_port": {
+     "side": "left",
+     "hip": [
+      -0.1127,
+      0.212,
+      -4.1765
+     ],
+     "distance": 0.8475,
+     "limit": 1.044,
+     "reachable": true,
+     "margin": 0.1965,
+     "at": [
+      -0.17,
+      -0.134,
+      -4.948
+     ]
+    },
+    "pedal_starboard": {
+     "side": "right",
+     "hip": [
+      0.1127,
+      0.212,
+      -4.1765
+     ],
+     "distance": 0.8475,
+     "limit": 1.044,
+     "reachable": true,
+     "margin": 0.1965,
+     "at": [
+      0.17,
+      -0.134,
+      -4.948
+     ]
+    }
+   },
+   "reachable": "18 of 68"
+  }
+ }
+}

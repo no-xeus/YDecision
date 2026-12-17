@@ -1,0 +1,117 @@
+{
+ "schema": "ydws/1",
+ "id": "msf33_cockpit",
+ "kind": "interior",
+ "title": "MSF-33 cockpit section: tub, seat, inceptors, panel, consoles, seated pilot",
+ "description": "Benchmark C: the MSF-33 cockpit section with the shared player body seated at the design eye; reach of every control measured (references/reach.json).",
+ "created": "2026-12-18",
+ "requirements": [],
+ "scale": {
+  "lever_length": {
+   "value": 0.0223,
+   "unit": "m",
+   "source": "study recipe msf33_piece_lever"
+  },
+  "design_eye": {
+   "value": [
+    0,
+    0.93,
+    -3.98
+   ],
+   "source": "tools/msf33/cockpit.py EYE"
+  }
+ },
+ "references": [],
+ "source": {
+  "scripts": [
+   "scripts/010_context.py",
+   "scripts/020_reach.py",
+   "scripts/030_lever.py"
+  ]
+ },
+ "pieces": {
+  "toggle_lever": {
+   "class": "hero",
+   "collision": {
+    "mode": "none"
+   },
+   "replaces": "msf33_piece_lever",
+   "description": "Bat-handle toggle lever on the study lever axis (pivot origin, tip (0, -0.0099, 0.022)); joints sw_<control>.",
+   "lod": {
+    "ratios": [
+     1,
+     0.5,
+     0.25
+    ]
+   }
+  }
+ },
+ "materials": {
+  "pilot": {
+   "spec": "painted_black",
+   "preview_colour": [
+    0.55,
+    0.45,
+    0.38
+   ]
+  },
+  "reach_ok": {
+   "spec": "painted_black",
+   "preview_colour": [
+    0.1,
+    0.8,
+    0.2
+   ]
+  },
+  "reach_miss": {
+   "spec": "painted_black",
+   "preview_colour": [
+    0.9,
+    0.1,
+    0.1
+   ]
+  },
+  "metal": {
+   "spec": {
+    "preset": "bare_steel",
+    "rough": 0.42
+   },
+   "preview_colour": [
+    0.6,
+    0.6,
+    0.62
+   ]
+  }
+ },
+ "export": {
+  "texture_max": 256
+ },
+ "reviews": [
+  {
+   "time": "2026-12-18T00:55:59",
+   "piece": "toggle_lever",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Bat-handle toggle on the study lever's axis, length and pivot; 224/112/56 triangles (study 10). Staged in a variant asset tree under the study id msf33_piece_lever: 25 placed levers on their sw_<control> joints, joint states identical to the study's P4 run in all 35 scenes, 0 validation messages. At the seated inspection distance it changes 341 pixels of a 1600x900 frame: creator to judge whether the cost is worth it, or a cheaper LOD 0.",
+   "evidence": [
+    "build/workspaces/msf33_cockpit/captures/leversheet.png",
+    "build/workspaces/msf33_cockpit/variant/inspect/craft_inspect.jsonl"
+   ]
+  }
+ ],
+ "status": {
+  "toggle_lever": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T00:55:59",
+     "notes": "Bat-handle toggle on the study lever's axis, length and pivot; 224/112/56 triangles (study 10). Staged in a variant asset tree under the study id msf33_piece_lever: 25 placed levers on their sw_<control> joints, joint states identical to the study's P4 run in all 35 scenes, 0 validation messages. At the seated inspection distance it changes 341 pixels of a 1600x900 frame: creator to judge whether the cost is worth it, or a cheaper LOD 0."
+    }
+   },
+   "placeholder_materials": false
+  }
+ }
+}
