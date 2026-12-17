@@ -57,6 +57,7 @@ def resolve(spec):
 class Ctx:
     """What the synthesis knows at each texel: P, N (world), ao, curv; period tiles noise along x (trim sheets)."""
     def __init__(self, P, N, ao, curv, period=None, texel=0.002, base=None):
+        ao = np.clip(np.nan_to_num(np.asarray(ao, float), nan=1.0), 0, 1)     # 1 open .. 0 enclosed, never outside
         self.P, self.N, self.ao, self.curv, self.period, self.texel = P, N, ao, curv, period, texel
         self.base = base    # per texel albedo (n,3), rough, metal from an imported material, in place of the preset
 

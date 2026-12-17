@@ -604,6 +604,13 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
         const dvec3 mid = dvec3((h.bounds_min[0] + h.bounds_max[0]) / 2, (h.bounds_min[1] + h.bounds_max[1]) / 2, (h.bounds_min[2] + h.bounds_max[2]) / 2);
         const dvec3 c = p.pos + p.rot * (mid * double(p.scale)) - cam.pos;
         const double r = h.radius * p.scale, d = glm::length(c);
+        if (p.hold) {   // residency only: as if just out of view, never drawn
+            e.nearest = std::min(e.nearest, std::max(d - r, 0.05) / p.scale * 2);
+            e.priority = std::max(e.priority, float(r / std::max(d, 0.1) * 0.1));
+            if (e.resident == 0 && now_ - e.last_seen > 0.5) e.needed_at = now_, e.first_at = e.full_at = 0;
+            e.last_seen = now_;
+            continue;
+        }
         if (d - r > e.facts.cull_m * p.scale * screen_scale) {
             ++stats.culled;
             continue;
@@ -823,7 +830,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
         for (const Seen& s : seen) seen_ids[s.p->id] = 1;
         std::vector<Item> cast;
         for (const Prop& p : props) {
-            if (p.asset >= entries_.size()) continue;
+            if (p.asset >= entries_.size() || p.hold) continue;
             Entry& e = entries_[p.asset];
             if (e.resident == 0 || !e.textures || (e.state != Entry::State::Open && e.state != Entry::State::Dormant)) continue;
             const double r = e.header.radius * p.scale;

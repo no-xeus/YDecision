@@ -54,11 +54,6 @@ def painted(tint, rough=0.55, base="painted_steel_blue", grime=0.25):
         {"type": "grime", "to": "dirt", "power": 1.4, "scale": 0.5, "amount": grime}]}
 
 
-def plain(mats):
-    """Without grime: yd-asset's cavity term goes non-finite on surfaces tens of metres across (ALBEDO_RANGE fails)."""
-    return {k: dict({x: y for x, y in v.items() if x != "layers"}, layers=[l for l in v["layers"] if l["type"] != "grime"]) for k, v in mats.items()}
-
-
 WINDOWED = ("cockpit", "bridge")   # rooms whose forward wall has a window band (visual only: the collision stays whole)
 
 
@@ -197,10 +192,8 @@ def ship_recipes(ship_path, compiled_dir, out_dir, texture_max):
             floor = thin_y and any(abs(b["max"][1] - v["min"][1]) < 0.05 for c in d["compartments"] if c["id"] == room for v in c["volumes"])
             parts.append(box_part(s["id"].replace(".", "_"), b, "floor" if floor else "ceiling" if thin_y else "wall"))
         tint = ROOM_TINT.get(kind.get(room, ""), (0.5, 0.5, 0.5))
-        big_room = extent([(0, x["box"]) for x in by_room[room]]) > 30
         mats = {"wall": painted(tint), "floor": painted((0.09, 0.09, 0.1), 0.8, "rubber", 0.35),
                 "ceiling": painted(tuple(min(0.78, c * 1.25 + 0.1) for c in tint), 0.6)}
-        if big_room: mats = plain(mats)
         if kind.get(room) == "airlock": mats["wall"]["layers"].append({"type": "stripes", "to": "hazard_yellow", "direction": [0, 1, 0], "width": 0.3})
         dressing["rooms"][room] = add(f"{sid}_room_{room}", recipe(f"{sid}_room_{room}", "kit", f"{sid}: compartment {room} ({kind.get(room)}). {BENCH_NOTE}", mats, parts), min(texture_max, 256))
 
@@ -234,10 +227,10 @@ def ship_recipes(ship_path, compiled_dir, out_dir, texture_max):
         if not mine and not extra: continue
         if not own_exterior and mine:
             parts = [p for i, b in mine for p in exterior_parts(f"{sname}_{i}", b, True)]
-            dressing["exterior"][sname] = [add(f"{sid}_exterior_{sname}", recipe(f"{sid}_exterior_{sname}", "hull", f"{sid}: exterior plating of sector {sname}. {BENCH_NOTE}", plain(hull_mats) if extent(mine) > 30 else hull_mats, parts, (1, 0.5, 0.25)))]
+            dressing["exterior"][sname] = [add(f"{sid}_exterior_{sname}", recipe(f"{sid}_exterior_{sname}", "hull", f"{sid}: exterior plating of sector {sname}. {BENCH_NOTE}", hull_mats, parts, (1, 0.5, 0.25)))]
         parts = [p for i, b in mine for p in exterior_parts(f"{sname}_{i}", b, False)] + [box_part(f"x_{i}", b, "hull") for i, b in extra if b]
         dressing["standins"][sname] = [add(f"{sid}_standin_{sname}", recipe(f"{sid}_standin_{sname}", "hull", f"{sid}: merged stand-in of sector {sname}. {BENCH_NOTE}",
-                                                                           plain(stand_mats) if extent(mine + extra) > 30 else stand_mats, parts, (1, 0.5)), 256)]
+                                                                           stand_mats, parts, (1, 0.5)), 256)]
     # The whole-ship stand-in, in pieces no longer than 200 m (yd-asset SCALE fails a radius over 200 m).
     lo_z, hi_z = m["bounds"]["min"][2], m["bounds"]["max"][2]
     n = max(1, int(-(-(hi_z - lo_z) // 200)))
@@ -249,7 +242,7 @@ def ship_recipes(ship_path, compiled_dir, out_dir, texture_max):
         if not parts: continue
         name = f"{sid}_standin_ship" + (f"_{k}" if n > 1 else "")
         dressing["standins"][sid].append(add(name, recipe(name, "hull", f"{sid}: merged stand-in of the whole ship{f', piece {k + 1} of {n}' if n > 1 else ''}. {BENCH_NOTE}",
-                                                          plain(stand_mats), parts, (1, 0.5)), 512))
+                                                          stand_mats, parts, (1, 0.5)), 512))
     # The ship's own exterior assets (authored recipes, e.g. the tug's layered hull) replace the plated boxes whole.
     for a in own_exterior:
         src = os.path.normpath(os.path.join(os.path.dirname(ship_path), a["file"]))

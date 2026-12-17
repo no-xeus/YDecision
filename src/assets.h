@@ -19,6 +19,8 @@ struct Prop {                       // an asset placed in the world
     glm::dquat rot{1, 0, 0, 0};
     float scale = 1;
     float glow = 0;                 // > 0: inside a ship (SDK craft interiors), lit by cabin lamps instead of sun and sky
+    bool hold = false;              // kept on the card at what its distance asks, but neither drawn nor shadowing: what a
+                                    // sudden view may need (SDK ships hold their pieces near the eye, see src/vessel.h)
 };
 
 class Assets {

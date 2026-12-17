@@ -6,6 +6,10 @@
 // as isolated and report as hazards while they are energised or full. Pictures read damage_view(), which is derived from
 // the same state, so what is seen and what works agree. No mesh fracture: damage is per region and layer.
 //
+// A region with no room (an unpressurised bay, such as a small aircraft's tank or engine bay) has no breach to record:
+// its hole is the lost structure layer itself (damage_view reports it, sized by how much of the layer is gone), and a
+// patch mends that layer as it would seal a breach.
+//
 // Repair: manual patching and reconnection here, replacement in systems.h; nanotech (`repair_system` parts) restores
 // critical parts and structure gradually inside the systems step. Rates, caps, resources: test presets, configurable.
 #include "systems.h"

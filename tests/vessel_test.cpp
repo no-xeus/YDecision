@@ -3,6 +3,7 @@
 #include "travel.h"
 #include "vessel.h"
 
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -237,6 +238,155 @@ int main() {
         check(far_stats.proxies >= 1 && far_stats.rooms == 0, "5 km out: the merged stand-in, no rooms", double(far_stats.proxies));
         check(in_stats.eye_room != "outside" && !in_stats.exterior && in_stats.sets <= 256, "inside with doors shut: its own rooms, no exterior, sets", double(in_stats.sets));
     }
+    printf("-- 12 m aircraft: damage and repair from the ground (no walkable room: serviced from outside)\n");
+    {
+        auto v = open("test_aircraft");
+        if (!v) return 1;
+        v->set_down(world, ground, north);
+        for (int i = 0; i < 120; ++i) v->step(world, Sim::STEP);
+        const dvec3 eye(2.2, 0.9, 0.5), at(0, -0.45, 0.5);
+        const std::string none = v->reach(eye, glm::normalize(at - eye), true).hint;
+        const std::string hit = v->hit(at, 2.5e7);
+        printf("      %s\n", hit.c_str());
+        auto u = v->reach(eye, glm::normalize(at - eye), true);
+        check(u.kind == Vessel::Use::Region && u.hint.find("tank_bay") != std::string::npos, "from the ground the breached tank bay is in reach (R)", double(u.kind));
+        size_t holes = 0;
+        for (const auto& m : v->marks()) holes += m.kind == VesselMark::Hole;
+        check(holes >= 1, "the hole shows on the hull", double(holes));
+        double worked = 0, total = 0;
+        std::string done;
+        for (int i = 0; i < 6; ++i) {
+            u = v->reach(eye, glm::normalize(at - eye), true);
+            if (u.kind != Vessel::Use::Region && u.kind != Vessel::Use::Part) break;
+            worked = 0;
+            done += v->repair(u, worked) + "; ";
+            if (worked <= 0) break;
+            total += v->pass(world, worked);
+        }
+        printf("      %s(%.0f min)\n", done.c_str(), total / 60);
+        size_t patches = 0;
+        for (const auto& m : v->marks()) patches += m.kind == VesselMark::Patch;
+        const bool fed = !v->systems().state().broken.count("feed");
+        check(total > 0 && patches >= 1 && fed, "patched and the feed reconnected: a patch on the hull, ship time passed", total);
+        check(v->reach(eye, glm::normalize(at - eye), true).kind != Vessel::Use::Region, "nothing left to repair there", 0);
+        (void)none;
+    }
+
+    printf("-- trees: found as the card draws them, solid to the hull, felled when pushed past what they hold\n");
+    {
+        Ecology eco(planet.radius);
+        // Woods on fairly flat ground.
+        dvec3 wood{0};
+        for (int i = 0; i < 4000 && wood == dvec3(0); ++i) {
+            const double a = i * 2.39996, z = 1 - 2 * (i + 0.5) / 4000;
+            const dvec3 d = glm::normalize(dvec3(std::cos(a) * std::sqrt(1 - z * z), z, std::sin(a) * std::sqrt(1 - z * z)));
+            const Biomes bi = planet.biomes(d);
+            if (bi.a == Biome::Forest && bi.blend < 0.05 && planet.height(d) > 30) wood = d;
+        }
+        check(wood != dvec3(0), "found temperate forest", wood.y);
+        const dvec3 spot = level(planet, wood, 80);
+        const dvec3 at = planet.pos + spot * (planet.radius + planet.height(spot));
+        Vegetation veg(world, &eco), again(world, &eco);
+        const auto t0 = std::chrono::steady_clock::now();
+        auto trees = veg.near(at, 40);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        const auto t1 = std::chrono::steady_clock::now();
+        veg.near(at, 40);
+        const double cached = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+        auto same = again.near(at, 40);
+        size_t solid = 0, sane = 0;
+        bool equal = same.size() == trees.size();
+        for (size_t i = 0; i < trees.size(); ++i) {
+            const Tree& t = trees[i];
+            solid += t.solid();
+            sane += t.height > 0.3 && t.height < 30 && std::abs(planet.altitude(t.root) + 0.15) < 0.5 && t.radius > 0.04 && t.radius < 1;
+            if (equal) equal = glm::length(same[i].root - t.root) < 1e-9 && same[i].height == t.height && same[i].kind == t.kind;
+        }
+        printf("      %zu woody plants within 40 m (%zu trees), %.1f ms, again from the cache %.2f ms, %zu cells known\n", trees.size(), solid, ms, cached, veg.cells_known());
+        check(solid > 15, "a wood has trees within 40 m", double(solid));
+        check(sane == trees.size(), "each stands on the ground, 15 cm in, with a plausible size", double(sane));
+        check(equal, "the same trees from a fresh finder (from the cell alone)", double(same.size()));
+        check(ms < 200, "finding them costs, ms", ms);
+        Tree big = trees.front();
+        for (const Tree& t : trees) if (t.solid() && t.height > big.height) big = t;
+        veg.fell(big);
+        bool gone = true;
+        for (const Tree& t : veg.near(at, 40)) gone &= glm::length(t.root - big.root) > 1e-6;
+        check(gone && eco.edits().size() == 1, "a felled tree is gone, and the ecology remembers its cell", double(eco.edits().size()));
+
+        // A ship placed a few metres short of a trunk, nose towards it, on a clear spot.
+        auto place = [&](Vessel& v, Vegetation& vg, double gap, Tree& target, const dvec3& where) {
+            for (const Tree& t : vg.near(where, 60)) {
+                if (!t.solid() || t.height < 8) continue;
+                const dvec3 up = t.up, fwd = glm::normalize(glm::cross(up, glm::cross(dvec3(0, 0, 1), up)));
+                const auto& h = v.compiled().lod[0].bounds;
+                const dvec3 g = t.root + up * 0.15 - fwd * (-h.min.z + gap + t.radius);
+                const dvec3 gd = glm::normalize(g - planet.pos);
+                v.set_down(world, planet.pos + gd * (planet.radius + planet.height(gd)), fwd);
+                if (v.trees_inside(vg).empty()) { target = t; return true; }
+            }
+            return false;
+        };
+        {
+            Ecology e2(planet.radius);
+            Vegetation vg(world, &e2);
+            auto v = open("test_aircraft");
+            Tree target;
+            const bool placed = v && place(*v, vg, 2.0, target, at);
+            check(placed, "the light aircraft stands clear of trees, a trunk ahead", 0);
+            if (placed) {
+                v->vegetation = &vg;
+                v->piloted = true, v->helm.throttle = 0.35;
+                const dvec3 start = v->frame().pos;
+                int touched = 0;
+                for (int i = 0; i < 600; ++i) { v->step(world, Sim::STEP); touched = std::max(touched, v->trees.touching); }
+                const double moved = glm::length(v->frame().pos - start), speed = v->readings(world).speed;
+                printf("      aircraft under 35%% throttle: moved %.2f m, %.2f m/s, %d trunks touching, %.0f kN, %zu felled\n", moved, speed,
+                       v->trees.touching, v->trees.force_n / 1e3, v->trees.felled);
+                check(touched > 0 && v->trees.felled == 0, "the trunk holds the thrusting aircraft (touching, none felled)", double(touched));
+                check(moved < 2.0 + 1.0 && speed < 0.5, "it stops at the trunk, m moved", moved);
+            }
+        }
+        {
+            Ecology e3(planet.radius);
+            Vegetation vg(world, &e3);
+            auto v = open("bench_hybrid_40");
+            Tree target;
+            bool placed = false;
+            dvec3 open_at{0};
+            // Scattered trees on savanna: room for 40 m with a trunk ahead.
+            for (int i = 0; i < 6000 && v && !placed; ++i) {
+                const double a = i * 2.39996, z = 1 - 2 * (i + 0.5) / 6000;
+                const dvec3 d = glm::normalize(dvec3(std::cos(a) * std::sqrt(1 - z * z), z, std::sin(a) * std::sqrt(1 - z * z)));
+                const Biomes bi = planet.biomes(d);
+                if (bi.a != Biome::Savanna || bi.blend > 0.05 || planet.height(d) < 30) continue;
+                const dvec3 sp = level(planet, d, 80);
+                open_at = planet.pos + sp * (planet.radius + planet.height(sp));
+                placed = place(*v, vg, 3.0, target, open_at);
+            }
+            check(placed, "the 40 m hybrid stands clear of trees, a trunk ahead", 0);
+            if (placed) {
+                v->vegetation = &vg;
+                v->piloted = true, v->helm.throttle = 0.05;   // wakes it from parked, as play does
+                v->step(world, Sim::STEP);
+                v->helm.throttle = 0, v->piloted = false;
+                v->systems().state_for_flight().motion->vel = v->frame().rot * dvec3(0, 0, -25);
+                for (int i = 0; i < 240; ++i) v->step(world, Sim::STEP);
+                printf("      hybrid at 25 m/s: %zu felled (%s), now %.1f m/s\n", v->trees.felled, v->trees.last.c_str(), v->readings(world).speed);
+                check(v->trees.felled >= 1 && !e3.edits().empty(), "94 t at 25 m/s fells what it hits, the ecology remembers", double(v->trees.felled));
+                bool target_gone = true;
+                for (const Tree& t : vg.near(open_at, 80)) target_gone &= glm::length(t.root - target.root) > 1e-6;
+                check(target_gone, "the trunk ahead is down", 0);
+            }
+        }
+        {
+            auto v = open("test_aircraft");
+            v->set_down(world, ground, north);
+            for (int i = 0; i < 60; ++i) v->step(world, Sim::STEP);
+            check(v->trees.near == 0 && v->trees.felled == 0, "without a finder no trees (tests, the moon)", 0);
+        }
+    }
+
     printf(failed ? "%d FAILED\n" : "all good\n", failed);
     return failed ? 1 : 0;
 }

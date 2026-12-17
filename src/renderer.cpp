@@ -470,6 +470,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     push.ground = vec4(vec3(ground_up), glm::smoothstep(edge - 0.02, edge + 0.03, rise));
     sky_.overlay = overlay;
     sky_.flora = flora_.prepare(plants, scene.ecology);
+    last_eye_ = cam.pos;
     stats.flora_patches = flora_.patches();
     sky_.coverage = weather ? &weather->clouds() : nullptr;
     sky_.wind = sky_.weather = sky_.ocean = sky_.waves = vec4(0);
@@ -634,4 +635,11 @@ void Renderer::finish(VkCommandBuffer cmd) {
     gpu_.barrier(cmd, gpu_.target(), VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL, gpu_.final_layout(), VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                  VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
     gpu_.end();
+}
+
+std::vector<Renderer::DrawnTree> Renderer::trees_drawn() {
+    vkDeviceWaitIdle(gpu_.device);
+    std::vector<DrawnTree> out;
+    for (const auto& t : flora_.trees()) out.push_back({last_eye_ + glm::dvec3(t.pos), t.size, t.kind});
+    return out;
 }

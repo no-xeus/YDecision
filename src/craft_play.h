@@ -16,6 +16,7 @@ struct CraftPlay {
     static constexpr const char* BENCH[4] = {"test_aircraft", "test_tug", "bench_hybrid_40", "bench_capital_400"};
     static constexpr const char* LABEL[4] = {"12 m atmospheric aircraft", "22 m vacuum tug", "40 m hybrid", "400 m capital (structure)"};
 
+    Vegetation* vegetation = nullptr;               // trees the ships hit (src/vegetation.h); null: none
     std::string said;                               // the last thing that happened, for the screen
     double said_until = 0;
     glm::dvec2 round{0.35, 0.2};                    // the chase view's turn
@@ -41,7 +42,7 @@ struct CraftPlay {
     std::string hint(const Sim& sim) const;         // what E and R would do where one looks
 
     const std::unordered_map<std::string, uint32_t>& assets_used() const { return ids_; }
-    struct Frame { size_t pieces = 0, required = 0, unready = 0, sets = 0, rooms = 0; double step_ms = 0; std::vector<std::string> waiting; } frame;
+    struct Frame { size_t pieces = 0, held = 0, required = 0, unready = 0, sets = 0, rooms = 0; double step_ms = 0; std::vector<std::string> waiting; } frame;
 
 private:
     std::unordered_map<std::string, uint32_t> ids_;   // asset file -> Assets number

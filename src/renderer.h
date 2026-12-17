@@ -48,6 +48,9 @@ public:
     float exposure = 1;                  // on top of what the eye does by itself
     uint32_t overlay = 0;                // F2: 0 none, 1 biomes, 2 moisture and trees, 3 detail against pixel size
     void hurry() { sky_.at_once = true; }   // for single pictures
+    // Checks only (Flora::readable before the renderer is made): the trees the last frame drew, world, with tall and kind.
+    struct DrawnTree { glm::dvec3 root; double size; uint32_t kind; };
+    std::vector<DrawnTree> trees_drawn();
     struct Stats {
         size_t patches = 0, missing = 0, resident = 0, uploaded = 0, flora_patches = 0;
     } stats;
@@ -73,6 +76,7 @@ private:
     terrain::Streamer streamer_;
     Sky sky_;
     Flora flora_;
+    glm::dvec3 last_eye_{0};
     Stones stones_;
     Hull hull_;
     Suit suit_;

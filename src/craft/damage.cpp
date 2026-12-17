@@ -66,6 +66,7 @@ ImpactReport impact(Systems& sys, const Impact& im, const DamageTuning& t) {
             for (int c : r.connections)
                 if (s.broken.insert(d.connections[size_t(c)].id).second) rep.connections_broken.push_back(d.connections[size_t(c)].id);
     for (const auto& b : s.breaches) if (b.id == breach_id(r.id)) rep.hole_m2 = b.area_m2;
+    if (r.compartment < 0 && rep.penetrated) rep.hole_m2 = max_hole(r, t);   // the bay's skin is open (no room to vent)
     s.ledger["impact_j"] += im.energy_j;
     return rep;
 }
@@ -77,8 +78,15 @@ std::string patch(Systems& sys, const std::string& region, const DamageTuning& t
     State& s = sys.edit_state();
     const auto before = s.breaches.size();
     sys.seal(breach_id(region));
-    if (s.breaches.size() == before) return "NO_BREACH";
     auto& integ = s.damage[region];
+    if (s.breaches.size() == before) {
+        // No room behind it: the hole is the structure layer itself.
+        const DamageRegion& r = d.regions[size_t(ri)];
+        bool open = false;
+        if (r.compartment < 0)
+            for (size_t k = 0; k < r.layers.size() && k < integ.size(); ++k) open |= r.layers[k].kind == "structure" && integ[k] <= 0;
+        if (!open) return "NO_BREACH";
+    }
     integ.resize(d.regions[size_t(ri)].layers.size(), 1.0);
     for (size_t k = 0; k < integ.size(); ++k)
         if (d.regions[size_t(ri)].layers[k].kind == "structure") integ[k] = std::max(integ[k], t.patch_integrity);
@@ -105,6 +113,7 @@ std::vector<RegionView> damage_view(const Systems& sys) {
         for (size_t k = 0; k < r.layers.size(); ++k) {
             if (r.layers[k].kind == "finish") v.scorch = 1 - v.integrity[k];
             if (v.integrity[k] <= 0) v.exposed = int(k);
+            if (r.compartment < 0 && r.layers[k].kind == "structure" && v.integrity[k] <= 0) v.hole = true, v.hole_m2 = max_hole(r, DamageTuning{});
         }
         out.push_back(v);
     }
