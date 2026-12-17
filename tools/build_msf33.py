@@ -10,7 +10,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from msf33 import canopy, controls, doors
+from msf33 import canopy, cockpit as pit, controls, doors
 from msf33.gear import install
 from msf33.recipes import exterior, localise, recipe
 from msf33.reference import crops
@@ -79,7 +79,8 @@ POSES = {"parked": {}, "retracted": "gear_up", "canopy_open": {"canopy_hinge": 4
 # Close-ups (centre, metres across, views): the gear bays and doors, and the canopy assembly.
 CLOSE_UPS = {"nose_bay": ([0, -1.0, -2.5], 3.2, "front,left,bottom,under34"),
              "main_bay": ([1.75, -1.0, 1.7], 3.2, "front,left,bottom,under_rear34"),
-             "canopy": ([0, 0.6, -4.3], 3.4, "front,left,top,front34")}
+             "canopy": ([0, 0.6, -4.3], 3.4, "front,left,top,front34"),
+             "cockpit": ([0, 0.25, -4.35], 1.9, "top,left,rear34,front34")}
 
 
 def render_views(target, ship, dressing, references, extra=(), close_ups=False):
@@ -89,14 +90,13 @@ def render_views(target, ship, dressing, references, extra=(), close_ups=False):
     for pose, leaders in POSES.items():
         values = joint_values(ship, gear_up if leaders == "gear_up" else leaders)
         items = []
-        for file in dressing["whole_exterior"]:
+        for file in dressing["whole_exterior"] + dressing["rooms"]["cockpit"]:
             at = dressing["offsets"].get(file, [0, 0, 0])
             if file in bound:
                 at, rot = posed(joints[bound[file]], values[bound[file]], at)
                 items.append(view_item(target, file, at, rot))
             else:
                 items.append(view_item(target, file, at))
-        items.append(view_item(target, dressing["rooms"]["cockpit"], [0, 0, 0]))
         for c in ship["components"]:
             if c["type"] != "msf_gear":
                 continue
@@ -115,30 +115,40 @@ def build(target, args):
     recipes.mkdir(parents=True, exist_ok=True)
     offsets, whole, jobs = {}, [], []
     ship["assets"] = []
-    cockpit, gear = (json.loads((RECIPES / f"msf33_{part}.json").read_text()) for part in ("cockpit", "gear"))
+    # The checked-in msf33_cockpit.json is the P0 geometry study; since P3 the cockpit is generated (msf33/cockpit.py)
+    # and only its provenance is taken from there.
+    study, gear = (json.loads((RECIPES / f"msf33_{part}.json").read_text()) for part in ("cockpit", "gear"))
+    provenance = study["provenance"]
     install(ship, gear)
     hinged = []
-    for rec, pivot, axis in exterior(cockpit["provenance"]):
+    for rec, pivot, axis in exterior(provenance):
         name = rec["id"] + ".yda"
         whole.append(name)
         if axis:
             offsets[name] = pivot
             hinged.append((rec["id"], pivot, axis))
         jobs.append((rec, "exterior"))
-    jobs.extend(((cockpit, "interior"), (gear, "component")))
+    jobs.append((gear, "component"))
     # Hinged meshes follow SDK joints: the definition carries their hinges, limits and control gains.
     bound = controls.install(ship, hinged)
 
     # Gear doors and canopy latches: dependent joints, each with its own hinge-local mesh.
-    def local_parts(name, parts, origin):
-        rec = recipe("msf33_" + name, localise(parts, origin), cockpit["provenance"])
+    room = []
+    def local_parts(name, parts, origin, make=None):
+        rec = (make or (lambda n, ps: recipe(n, ps, provenance)))("msf33_" + name, localise(parts, origin))
         file = rec["id"] + ".yda"
-        whole.append(file)
+        (room if make else whole).append(file)
         offsets[file] = origin
-        jobs.append((rec, "exterior"))
+        jobs.append((rec, "interior" if make else "exterior"))
         return rec["id"]
     bound.update(doors.install(ship, local_parts))
     bound.update(canopy.install(ship, local_parts))
+    # The production cockpit (P3): fixed tub, glass and the moving controls, all drawn with the cockpit room.
+    fixed, moving = pit.install(ship, provenance, local_parts, canopy.GLAZING)
+    bound.update(moving)
+    for rec in fixed:
+        room.insert(0, rec["id"] + ".yda") if rec["id"] == "msf33_cockpit" else room.append(rec["id"] + ".yda")
+        jobs.append((rec, "interior"))
     for rec, role in jobs:
         path = recipes / (rec["id"] + ".json")
         write_json(path, rec)
@@ -160,15 +170,17 @@ def build(target, args):
     subprocess.run([craft, "compile", definition, compiled], check=True)
     if not args.definition_only:
         for entry in ship["assets"]:
+            cap = max(args.texture_max, args.cockpit_texture_max) if entry["id"] == "msf33_cockpit" else args.texture_max
             subprocess.run(ASSET + ["build", entry["file"], "-o", ".", "--texture-max",
-                                    str(args.texture_max), "--no-blender", "--no-preview"], cwd=target, check=True)
+                                    str(cap), "--no-blender", "--no-preview"], cwd=target, check=True)
         subprocess.run(ASSET + ["validate"] + [target / (e["id"] + ".yda") for e in ship["assets"]], check=True)
     manifest = json.loads((compiled / f'{ship["id"]}.manifest.json').read_text())
     dressing = {"format": "ydship-dressing/1", "ship": ship["id"], "definition": manifest["definition"],
-                "rooms": {"cockpit": "msf33_cockpit.yda"}, "types": {"msf_gear": "msf33_gear.yda"},
+                "rooms": {"cockpit": room}, "types": {"msf_gear": "msf33_gear.yda"}, "cockpit": "msf33_cockpit.controls.json",
                 "whole_exterior": whole, "standins": {ship["id"]: whole}, "offsets": offsets,
                 "exterior": {}, "leaves": {}, "sets": len(jobs), "benchmark": True}
     write_json(target / "dressing.json", dressing)
+    (target / "msf33_cockpit.controls.json").write_text(json.dumps(pit.metadata(ship), indent=1) + "\n")
     if args.check_fit:
         subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "1", "-P",
                         ROOT / "tools/msf33/check_fit.py", "--", target], check=True)
@@ -187,6 +199,7 @@ def main():
     parser.add_argument("--craft", type=Path, default=ROOT / "build/yd-craft")
     parser.add_argument("--out", type=Path, default=ROOT / "build/assets/craft")
     parser.add_argument("--texture-max", type=int, default=512)
+    parser.add_argument("--cockpit-texture-max", type=int, default=2048, help="the fixed cockpit is seen from 0.7 m")
     parser.add_argument("--views", action="store_true", help="render parked, retracted and compiler collision views")
     parser.add_argument("--reference", action="append", default=[], metavar="VIEW=PNG", help="local ortho overlay")
     parser.add_argument("--view-size", type=int, default=512, help="pixels per view tile")

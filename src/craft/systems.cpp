@@ -140,6 +140,7 @@ std::string Systems::command_joint(const std::string& id, double v) {
     const int j = d_.find("joint", id);
     if (j < 0) return "NO_JOINT";
     if (d_.joints[size_t(j)].follows >= 0) return "FOLLOWS";
+    if (!d_.joints[size_t(j)].input.empty()) return "INPUT";
     s_.joint_targets[id] = std::clamp(v, d_.joints[size_t(j)].lo, d_.joints[size_t(j)].hi);
     return "";
 }
@@ -886,6 +887,23 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         if (jt.control.empty()) continue;
         const double cmd = jt.control == "pitch" ? ctl.pitch : jt.control == "roll" ? ctl.roll : jt.control == "yaw" ? ctl.yaw : ctl.flap;
         s_.joint_targets[jt.id] = control_target(jt, cmd);
+    }
+    // Inceptors: the pilot's hand puts them where the command is, at once (they show the command, not the response).
+    bool gear_up = false;
+    for (const auto& c : d_.components)
+        if (c.joint >= 0 && d_.type_of(c).family == "landing_gear") {
+            const Joint& g = d_.joints[size_t(c.joint)];
+            auto it = s_.joint_targets.find(g.id);
+            gear_up |= it != s_.joint_targets.end() && it->second != g.rest;
+        }
+    for (const Joint& jt : d_.joints) {
+        if (jt.input.empty()) continue;
+        const std::string& in = jt.input;
+        const dvec3 hand = ctl.hand.value_or(dvec3(ctl.pitch, ctl.yaw, ctl.roll));
+        const double cmd = in == "pitch" ? hand.x : in == "roll" ? hand.z : in == "yaw" ? hand.y : in == "flap" ? ctl.flap
+                         : in == "throttle" ? std::clamp(ctl.throttle, 0.0, 1.0) : gear_up ? 1.0 : 0.0;
+        s_.joints[jt.id] = std::clamp(jt.rest + jt.gain * std::clamp(cmd, -1.0, 1.0), jt.lo, jt.hi);
+        s_.joint_targets.erase(jt.id);
     }
     // Joints of their own: move toward their commanded position. Leaders go first, so a follower takes the target its
     // leader set this step; a leader steps only once its followers stand where the schedule puts them at that step.

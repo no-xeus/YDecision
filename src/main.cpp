@@ -1526,6 +1526,21 @@ static void craft_inspect(const Options& o, const World& world) {
         said = v->use({Vessel::Use::Opening, canopy, ""});
         run(2.5);
         scene("helm_shut", eyes, "seated, canopy shut and latched: " + said);
+        if (helm >= 0) {
+            // The cockpit from the seat: panel, consoles, and the inceptors under the pilot's hand.
+            const dvec3 eye = v->seat(helm).eyes;
+            scene("cockpit_panel", looking(eye, eye + dvec3(0, -0.42, -0.72)), "from the design eye: panel, coaming, head-up unit");
+            scene("cockpit_port", looking(eye, eye + dvec3(-0.55, -0.75, -0.30)), "port console: start, propellant, throttle, flight control");
+            scene("cockpit_starboard", looking(eye, eye + dvec3(0.55, -0.75, -0.30)), "starboard console: electrical, computer, environment, breakers");
+            // From over the starboard console, across the stick to the throttle.
+            const auto shoulder = looking(dvec3(0.60, 0.50, -4.30), dvec3(-0.20, 0.05, -4.42));
+            v->helm.stick = dvec3(1, 1, -1), v->helm.throttle = 1, v->helm.assist = false;
+            run(0.3);
+            scene("cockpit_inputs", shoulder, "stick back and left, right pedal, throttle full");
+            v->helm.stick = dvec3(0), v->helm.throttle = 0, v->helm.assist = true;
+            run(0.3);
+            scene("cockpit_centred", shoulder, "hands off: stick centred, throttle idle");
+        }
     }
     // 4. In the air: the gear retracts, its doors shut behind it.
     {
@@ -1542,6 +1557,13 @@ static void craft_inspect(const Options& o, const World& world) {
         run(3.0);
         scene("gear_up_under", under, "6 s after gear up, in the air");
         scene("gear_up_side", outside(1.5708, -0.05, L * 1.05), "gear up, in the air");
+        int helm = -1;
+        for (size_t i = 0; i < d.components.size() && helm < 0; ++i)
+            if (d.type_of(d.components[i]).family == "seat") helm = int(i);
+        if (helm >= 0) {
+            const dvec3 eye = v->seat(helm).eyes;
+            scene("cockpit_gear_up", looking(eye, eye + dvec3(-0.34, -0.80, -0.62)), "gear handle up, in the air");
+        }
     }
     fclose(out);
     printf("craft inspect: %d validation messages\n", Gpu::complaints - complaints);

@@ -7,6 +7,7 @@
 #include "travel.h"
 #include "vessel.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -105,6 +106,20 @@ static void folding_gear(const std::string& path) {
             doors = std::max(doors, open_share(j, v->systems().state().joints.at(j.id)));
     check(down < 0.01 && !v->gear_down(), "in the air every leg folds up within 6 s", down);
     if (followers) check(doors < 0.01, "and every gear door has shut over its leg", doors);
+    // Inceptors (cockpit stick, pedals, throttle, gear selector): they show the pilot's hand and the gear selection.
+    int inceptors = 0, showing = 0;
+    v->piloted = true;
+    v->helm.stick = dvec3(0.5, -1, 1), v->helm.throttle = 1, v->helm.assist = true;
+    for (int i = 0; i < 12; ++i) v->step(world, 1.0 / 120);
+    for (const auto& j : d.joints) {
+        if (j.input.empty()) continue;
+        ++inceptors;
+        const double cmd = j.input == "pitch" ? 0.5 : j.input == "yaw" ? -1 : j.input == "roll" ? 1 : j.input == "throttle" ? 1
+                         : j.input == "gear" ? 1 : 0;
+        showing += std::abs(v->systems().state().joints.at(j.id) - std::clamp(j.rest + j.gain * cmd, j.lo, j.hi)) < 1e-9;
+    }
+    v->piloted = false, v->helm = {};
+    if (inceptors) check(showing == inceptors, "every inceptor shows the hand (not the assisted command) and the gear selection up", showing);
     // Glazed openings: seen through when shut, from the room inside them.
     for (const auto& o : d.openings) {
         if (!o.glazed) continue;
@@ -139,67 +154,111 @@ static void folding_gear(const std::string& path) {
     }
 }
 
+// A gear door sequenced from its leg: the dependent-joint SDK feature on the fixture.
+static void dependent_joints() {
+    printf("-- dependent joints: a gear door sequenced from its leg\n");
+    // A nose door that opens within the leg's first 2 degrees, stays open while the leg swings, and shuts in its last 2.
+    const std::string door =
+        R"({"id": "door_nose_hinge", "kind": "hinge", "at": [0.25, -0.75, -4.4], "axis": [0, 0, 1], "limits": [0, 85], "rest": 0, )"
+        R"("actuator": "door_nose_drive", "follows": {"joint": "gear_nose_hinge", "schedule": [[-90, 0], [-88, 85], [-2, 85], [0, 0]]}},)";
+    std::string text = replace(read(FIXTURE), "\"joints\": [", "\"joints\": [\n  " + door);
+    text = replace(text, "\"components\": [", "\"components\": [\n  {\"id\": \"door_nose_drive\", \"type\": \"jt_drive\", \"at\": [0.5, -0.8, -4.4]},");
+    Loaded l = load_text(text, FIXTURE);
+    check(l.ok() && l.diagnostics.empty(), "a fixture with a sequenced door loads with no diagnostics", double(l.diagnostics.size()));
+    for (const auto& d : l.diagnostics) printf("      %s %s %s\n", d.code.c_str(), d.path.c_str(), d.message.c_str());
+    if (l.ok()) {
+        const Definition& d = *l.def;
+        const Joint& dj = d.joints[size_t(d.find("joint", "door_nose_hinge"))];
+        check(dj.follows == d.find("joint", "gear_nose_hinge") && dj.schedule.size() == 4, "the door follows the nose leg", 0);
+        check(std::abs(scheduled(dj, -1) - 42.5) < 1e-9 && scheduled(dj, -50) == 85 && scheduled(dj, -95) == 0,
+              "the schedule reads piecewise linear and clamps", scheduled(dj, -1));
+        Systems sys(d, fresh(d, 1.0));
+        check(sys.command_joint("door_nose_hinge", 40) == "FOLLOWS", "a dependent joint refuses its own command", 0);
+        const Environment air = Environment::sea_level();
+        sys.command_joint("gear_nose_hinge", -90);
+        double leg_when_open = 1e9, worst = 85;
+        bool shut_last = false;
+        for (int i = 0; i < 120 * 12; ++i) {
+            sys.step({}, air);
+            const double g = joint(sys, "gear_nose_hinge"), o = joint(sys, "door_nose_hinge");
+            if (o >= 83 && leg_when_open > 1e8) leg_when_open = g;
+            if (g < -2.5 && g > -87.5) worst = std::min(worst, o);
+            if (g <= -89.99) shut_last |= o < 1;
+        }
+        check(leg_when_open > -2.5, "retracting: the door is open before the leg has swung 2.5 deg", leg_when_open);
+        check(joint(sys, "gear_nose_hinge") <= -89.99 && joint(sys, "door_nose_hinge") < 0.01 && shut_last,
+              "up after 12 s (door 2.8 s, swing 2.9 s, door 2.8 s): leg stowed at -90, door shut", joint(sys, "door_nose_hinge"));
+        check(worst >= 85 - follow_tolerance(dj) - 1e-6, "the door stays open while the leg swings through the bay, deg", worst);
+        // Lowering with the door's actuator failed: the leg waits in its bay, and says why.
+        sys.set_condition("door_nose_drive", 0);
+        sys.command_joint("gear_nose_hinge", 0);
+        for (int i = 0; i < 120 * 4; ++i) sys.step({}, air);
+        bool wait = false;
+        for (const auto& a : sys.snapshot().alerts) wait |= a.code == "JOINT_WAIT" && a.subject == "gear_nose_hinge";
+        check(joint(sys, "gear_nose_hinge") < -89 && wait, "failed door actuator: the leg stays stowed with JOINT_WAIT", joint(sys, "gear_nose_hinge"));
+        sys.set_condition("door_nose_drive", 1);
+        for (int i = 0; i < 120 * 12; ++i) sys.step({}, air);
+        check(joint(sys, "gear_nose_hinge") == 0 && std::abs(joint(sys, "door_nose_hinge")) < 0.01,
+              "repaired: the leg comes down and the door shuts behind it", joint(sys, "gear_nose_hinge"));
+    }
+    auto with = [&](const std::string& a, const std::string& b) { return load_text(replace(text, a, b), FIXTURE); };
+    check(has(with("[[-90, 0], [-88, 85]", "[[-88, 85], [-90, 0]"), "FOLLOW_SCHEDULE"), "a schedule out of order is refused (FOLLOW_SCHEDULE)", 0);
+    check(has(with("[-90, 0], [-88, 85]", "[-80, 0], [-78, 85]"), "FOLLOW_SCHEDULE"), "a schedule short of the leader's range is refused", 0);
+    if (Loaded open = with("[-2, 85], [0, 0]", "[-2, 85], [0, 85]"); open.ok()) {
+        const State st = fresh(*open.def, 1.0);
+        check(st.joints.at("door_nose_hinge") == 85 && st.joints.at("gear_nose_hinge") == 0,
+              "a door open with the gear down starts open (authored shut at rest 0)", st.joints.at("door_nose_hinge"));
+    } else check(false, "an open-when-down door loads", 0);
+    check(has(with("\"limits\": [0, 85], \"rest\": 0, ", "\"limits\": [0, 85], \"rest\": 0, \"control\": \"roll\", \"gain\": 5, "), "FOLLOW_DRIVEN"),
+          "a dependent joint with a flight control is refused (FOLLOW_DRIVEN)", 0);
+}
+
+// Inceptors on the fixture: a stick, throttle and gear selector that show the pilot's hand and the gear selection.
+static void inceptors() {
+    printf("-- inceptors: a stick, throttle and gear selector that show the pilot's hand\n");
+    const std::string sticks =
+        R"({"id": "stick_pitch", "kind": "hinge", "at": [0, 0.1, -3.5], "axis": [1, 0, 0], "limits": [-12, 12], "rest": 0, "input": "pitch", "gain": 12},)"
+        R"({"id": "stick_roll", "kind": "hinge", "parent": "stick_pitch", "at": [0, 0.1, -3.5], "axis": [0, 0, -1], "limits": [-12, 12], "rest": 0, "input": "roll", "gain": 12},)"
+        R"({"id": "throttle_lever", "kind": "hinge", "at": [-0.4, 0.3, -3.3], "axis": [1, 0, 0], "limits": [-20, 20], "rest": 20, "input": "throttle", "gain": -40},)"
+        R"({"id": "gear_selector", "kind": "hinge", "at": [-0.3, 0.6, -3.8], "axis": [1, 0, 0], "limits": [-40, 0], "rest": 0, "input": "gear", "gain": -38},)";
+    const std::string text = replace(read(FIXTURE), "\"joints\": [", "\"joints\": [\n  " + sticks);
+    Loaded l = load_text(text, FIXTURE);
+    check(l.ok() && l.diagnostics.empty(), "a fixture with inceptors loads with no diagnostics", double(l.diagnostics.size()));
+    for (const auto& d : l.diagnostics) printf("      %s %s %s\n", d.code.c_str(), d.path.c_str(), d.message.c_str());
+    if (l.ok()) {
+        const Definition& d = *l.def;
+        Systems sys(d, fresh(d, 1.0));
+        check(sys.command_joint("stick_pitch", 5) == "INPUT", "an inceptor refuses a command: the hand moves it", 0);
+        Controls c;
+        c.pitch = 0.9, c.roll = -0.2, c.throttle = 0.5;    // what the surfaces get, augmented
+        c.hand = dvec3(0.25, 0, -0.5);                     // what the pilot holds
+        sys.step(c, Environment::sea_level());
+        check(joint(sys, "stick_pitch") == 3 && joint(sys, "stick_roll") == -6, "the stick shows the hand at once, not the augmented command", joint(sys, "stick_pitch"));
+        check(joint(sys, "throttle_lever") == 0, "throttle half: lever half way forward from idle, deg", joint(sys, "throttle_lever"));
+        check(joint(sys, "gear_selector") == 0, "gear down: the selector down", joint(sys, "gear_selector"));
+        check(std::abs(joint(sys, "aileron_port_hinge")) < 1.5, "the ailerons follow the augmented command through their drives", joint(sys, "aileron_port_hinge"));
+        c.hand.reset();
+        sys.step(c, Environment::sea_level());
+        check(std::abs(joint(sys, "stick_pitch") - 10.8) < 1e-9, "no hand given: the stick shows the surface command", joint(sys, "stick_pitch"));
+        sys.command_joint("gear_nose_hinge", -90);
+        sys.step({}, Environment::sea_level());
+        check(joint(sys, "gear_selector") == -38 && joint(sys, "stick_pitch") == 0 && joint(sys, "throttle_lever") == 20,
+              "gear commanded up: the selector up; hands off: stick centred, throttle idle", joint(sys, "gear_selector"));
+    }
+    auto with = [&](const std::string& a, const std::string& b) { return load_text(replace(text, a, b), FIXTURE); };
+    check(has(with("\"input\": \"gear\", \"gain\": -38}", "\"input\": \"gear\", \"gain\": 0}"), "INPUT_GAIN"), "an inceptor with no gain is refused (INPUT_GAIN)", 0);
+    check(has(with("\"input\": \"gear\", \"gain\": -38}", "\"input\": \"gear\", \"gain\": -38, \"actuator\": \"gear_nose_drive\"}"), "INPUT_DRIVEN"),
+          "an inceptor with an actuator is refused (INPUT_DRIVEN)", 0);
+    check(has(load_text(replace(read(FIXTURE), "\"control\": \"roll\"", "\"input\": \"roll\""), FIXTURE), "INPUT_SURFACE"),
+          "an inceptor that moves a lifting surface is refused (INPUT_SURFACE)", 0);
+}
+
 int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) folding_gear(argv[i]);
     if (argc > 1) {
-        {
-        printf("-- dependent joints: a gear door sequenced from its leg\n");
-        // A nose door that opens within the leg's first 2 degrees, stays open while the leg swings, and shuts in its last 2.
-        const std::string door =
-            R"({"id": "door_nose_hinge", "kind": "hinge", "at": [0.25, -0.75, -4.4], "axis": [0, 0, 1], "limits": [0, 85], "rest": 0, )"
-            R"("actuator": "door_nose_drive", "follows": {"joint": "gear_nose_hinge", "schedule": [[-90, 0], [-88, 85], [-2, 85], [0, 0]]}},)";
-        std::string text = replace(read(FIXTURE), "\"joints\": [", "\"joints\": [\n  " + door);
-        text = replace(text, "\"components\": [", "\"components\": [\n  {\"id\": \"door_nose_drive\", \"type\": \"jt_drive\", \"at\": [0.5, -0.8, -4.4]},");
-        Loaded l = load_text(text, FIXTURE);
-        check(l.ok() && l.diagnostics.empty(), "a fixture with a sequenced door loads with no diagnostics", double(l.diagnostics.size()));
-        for (const auto& d : l.diagnostics) printf("      %s %s %s\n", d.code.c_str(), d.path.c_str(), d.message.c_str());
-        if (l.ok()) {
-            const Definition& d = *l.def;
-            const Joint& dj = d.joints[size_t(d.find("joint", "door_nose_hinge"))];
-            check(dj.follows == d.find("joint", "gear_nose_hinge") && dj.schedule.size() == 4, "the door follows the nose leg", 0);
-            check(std::abs(scheduled(dj, -1) - 42.5) < 1e-9 && scheduled(dj, -50) == 85 && scheduled(dj, -95) == 0,
-                  "the schedule reads piecewise linear and clamps", scheduled(dj, -1));
-            Systems sys(d, fresh(d, 1.0));
-            check(sys.command_joint("door_nose_hinge", 40) == "FOLLOWS", "a dependent joint refuses its own command", 0);
-            const Environment air = Environment::sea_level();
-            sys.command_joint("gear_nose_hinge", -90);
-            double leg_when_open = 1e9, worst = 85;
-            bool shut_last = false;
-            for (int i = 0; i < 120 * 12; ++i) {
-                sys.step({}, air);
-                const double g = joint(sys, "gear_nose_hinge"), o = joint(sys, "door_nose_hinge");
-                if (o >= 83 && leg_when_open > 1e8) leg_when_open = g;
-                if (g < -2.5 && g > -87.5) worst = std::min(worst, o);
-                if (g <= -89.99) shut_last |= o < 1;
-            }
-            check(leg_when_open > -2.5, "retracting: the door is open before the leg has swung 2.5 deg", leg_when_open);
-            check(joint(sys, "gear_nose_hinge") <= -89.99 && joint(sys, "door_nose_hinge") < 0.01 && shut_last,
-                  "up after 12 s (door 2.8 s, swing 2.9 s, door 2.8 s): leg stowed at -90, door shut", joint(sys, "door_nose_hinge"));
-            check(worst >= 85 - follow_tolerance(dj) - 1e-6, "the door stays open while the leg swings through the bay, deg", worst);
-            // Lowering with the door's actuator failed: the leg waits in its bay, and says why.
-            sys.set_condition("door_nose_drive", 0);
-            sys.command_joint("gear_nose_hinge", 0);
-            for (int i = 0; i < 120 * 4; ++i) sys.step({}, air);
-            bool wait = false;
-            for (const auto& a : sys.snapshot().alerts) wait |= a.code == "JOINT_WAIT" && a.subject == "gear_nose_hinge";
-            check(joint(sys, "gear_nose_hinge") < -89 && wait, "failed door actuator: the leg stays stowed with JOINT_WAIT", joint(sys, "gear_nose_hinge"));
-            sys.set_condition("door_nose_drive", 1);
-            for (int i = 0; i < 120 * 12; ++i) sys.step({}, air);
-            check(joint(sys, "gear_nose_hinge") == 0 && std::abs(joint(sys, "door_nose_hinge")) < 0.01,
-                  "repaired: the leg comes down and the door shuts behind it", joint(sys, "gear_nose_hinge"));
-        }
-        auto with = [&](const std::string& a, const std::string& b) { return load_text(replace(text, a, b), FIXTURE); };
-        check(has(with("[[-90, 0], [-88, 85]", "[[-88, 85], [-90, 0]"), "FOLLOW_SCHEDULE"), "a schedule out of order is refused (FOLLOW_SCHEDULE)", 0);
-        check(has(with("[-90, 0], [-88, 85]", "[-80, 0], [-78, 85]"), "FOLLOW_SCHEDULE"), "a schedule short of the leader's range is refused", 0);
-        if (Loaded open = with("[-2, 85], [0, 0]", "[-2, 85], [0, 85]"); open.ok()) {
-            const State st = fresh(*open.def, 1.0);
-            check(st.joints.at("door_nose_hinge") == 85 && st.joints.at("gear_nose_hinge") == 0,
-                  "a door open with the gear down starts open (authored shut at rest 0)", st.joints.at("door_nose_hinge"));
-        } else check(false, "an open-when-down door loads", 0);
-        check(has(with("\"limits\": [0, 85], \"rest\": 0, ", "\"limits\": [0, 85], \"rest\": 0, \"control\": \"roll\", \"gain\": 5, "), "FOLLOW_DRIVEN"),
-              "a dependent joint with a flight control is refused (FOLLOW_DRIVEN)", 0);
-    }
-    printf(failed ? "\n%d FAILED\n" : "\nall good\n", failed);
+        dependent_joints();
+        inceptors();
+        printf(failed ? "\n%d FAILED\n" : "\nall good\n", failed);
         return failed ? 1 : 0;
     }
     const std::string text = read(FIXTURE);
@@ -309,63 +368,8 @@ int main(int argc, char** argv) {
         }
         check(mains_down && nose_stuck, "failed nose actuator: mains down and locked, nose up and stuck", 0);
     }
-    {
-        printf("-- dependent joints: a gear door sequenced from its leg\n");
-        // A nose door that opens within the leg's first 2 degrees, stays open while the leg swings, and shuts in its last 2.
-        const std::string door =
-            R"({"id": "door_nose_hinge", "kind": "hinge", "at": [0.25, -0.75, -4.4], "axis": [0, 0, 1], "limits": [0, 85], "rest": 0, )"
-            R"("actuator": "door_nose_drive", "follows": {"joint": "gear_nose_hinge", "schedule": [[-90, 0], [-88, 85], [-2, 85], [0, 0]]}},)";
-        std::string text = replace(read(FIXTURE), "\"joints\": [", "\"joints\": [\n  " + door);
-        text = replace(text, "\"components\": [", "\"components\": [\n  {\"id\": \"door_nose_drive\", \"type\": \"jt_drive\", \"at\": [0.5, -0.8, -4.4]},");
-        Loaded l = load_text(text, FIXTURE);
-        check(l.ok() && l.diagnostics.empty(), "a fixture with a sequenced door loads with no diagnostics", double(l.diagnostics.size()));
-        for (const auto& d : l.diagnostics) printf("      %s %s %s\n", d.code.c_str(), d.path.c_str(), d.message.c_str());
-        if (l.ok()) {
-            const Definition& d = *l.def;
-            const Joint& dj = d.joints[size_t(d.find("joint", "door_nose_hinge"))];
-            check(dj.follows == d.find("joint", "gear_nose_hinge") && dj.schedule.size() == 4, "the door follows the nose leg", 0);
-            check(std::abs(scheduled(dj, -1) - 42.5) < 1e-9 && scheduled(dj, -50) == 85 && scheduled(dj, -95) == 0,
-                  "the schedule reads piecewise linear and clamps", scheduled(dj, -1));
-            Systems sys(d, fresh(d, 1.0));
-            check(sys.command_joint("door_nose_hinge", 40) == "FOLLOWS", "a dependent joint refuses its own command", 0);
-            const Environment air = Environment::sea_level();
-            sys.command_joint("gear_nose_hinge", -90);
-            double leg_when_open = 1e9, worst = 85;
-            bool shut_last = false;
-            for (int i = 0; i < 120 * 12; ++i) {
-                sys.step({}, air);
-                const double g = joint(sys, "gear_nose_hinge"), o = joint(sys, "door_nose_hinge");
-                if (o >= 83 && leg_when_open > 1e8) leg_when_open = g;
-                if (g < -2.5 && g > -87.5) worst = std::min(worst, o);
-                if (g <= -89.99) shut_last |= o < 1;
-            }
-            check(leg_when_open > -2.5, "retracting: the door is open before the leg has swung 2.5 deg", leg_when_open);
-            check(joint(sys, "gear_nose_hinge") <= -89.99 && joint(sys, "door_nose_hinge") < 0.01 && shut_last,
-                  "up after 12 s (door 2.8 s, swing 2.9 s, door 2.8 s): leg stowed at -90, door shut", joint(sys, "door_nose_hinge"));
-            check(worst >= 85 - follow_tolerance(dj) - 1e-6, "the door stays open while the leg swings through the bay, deg", worst);
-            // Lowering with the door's actuator failed: the leg waits in its bay, and says why.
-            sys.set_condition("door_nose_drive", 0);
-            sys.command_joint("gear_nose_hinge", 0);
-            for (int i = 0; i < 120 * 4; ++i) sys.step({}, air);
-            bool wait = false;
-            for (const auto& a : sys.snapshot().alerts) wait |= a.code == "JOINT_WAIT" && a.subject == "gear_nose_hinge";
-            check(joint(sys, "gear_nose_hinge") < -89 && wait, "failed door actuator: the leg stays stowed with JOINT_WAIT", joint(sys, "gear_nose_hinge"));
-            sys.set_condition("door_nose_drive", 1);
-            for (int i = 0; i < 120 * 12; ++i) sys.step({}, air);
-            check(joint(sys, "gear_nose_hinge") == 0 && std::abs(joint(sys, "door_nose_hinge")) < 0.01,
-                  "repaired: the leg comes down and the door shuts behind it", joint(sys, "gear_nose_hinge"));
-        }
-        auto with = [&](const std::string& a, const std::string& b) { return load_text(replace(text, a, b), FIXTURE); };
-        check(has(with("[[-90, 0], [-88, 85]", "[[-88, 85], [-90, 0]"), "FOLLOW_SCHEDULE"), "a schedule out of order is refused (FOLLOW_SCHEDULE)", 0);
-        check(has(with("[-90, 0], [-88, 85]", "[-80, 0], [-78, 85]"), "FOLLOW_SCHEDULE"), "a schedule short of the leader's range is refused", 0);
-        if (Loaded open = with("[-2, 85], [0, 0]", "[-2, 85], [0, 85]"); open.ok()) {
-            const State st = fresh(*open.def, 1.0);
-            check(st.joints.at("door_nose_hinge") == 85 && st.joints.at("gear_nose_hinge") == 0,
-                  "a door open with the gear down starts open (authored shut at rest 0)", st.joints.at("door_nose_hinge"));
-        } else check(false, "an open-when-down door loads", 0);
-        check(has(with("\"limits\": [0, 85], \"rest\": 0, ", "\"limits\": [0, 85], \"rest\": 0, \"control\": \"roll\", \"gain\": 5, "), "FOLLOW_DRIVEN"),
-              "a dependent joint with a flight control is refused (FOLLOW_DRIVEN)", 0);
-    }
+    dependent_joints();
+    inceptors();
     printf(failed ? "\n%d FAILED\n" : "\nall good\n", failed);
     return failed ? 1 : 0;
 }

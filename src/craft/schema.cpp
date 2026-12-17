@@ -207,6 +207,8 @@ const Node& ship_schema() {
                                    opt("control", one_of({"pitch", "roll", "yaw", "flap"}),
                                        "flight control that commands it: rest + gain x command, through its actuator"),
                                    opt("gain", num(""), "joint units per unit command (deg for hinges), signed"),
+                                   opt("input", one_of({"pitch", "roll", "yaw", "flap", "throttle", "gear"}),
+                                       "an inceptor showing the pilot's command at once: rest + gain x command (throttle 0..1, gear 0 down 1 up); moves nothing else"),
                                    opt("follows", obj({req("joint", ref("joint"), "the leader"),
                                                        req("schedule", arr(arr(num(""), 2, 2), 2),
                                                            "[leader, own] pairs, leader increasing over its whole range"),

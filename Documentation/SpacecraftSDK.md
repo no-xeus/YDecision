@@ -788,6 +788,24 @@ CPU evidence (`craft_articulation`, 26 checks):
 
 **Glazed openings (P2).** `openings[].glazed: true` marks an opening the eye sees through when shut, such as a canopy or a window. `visible()` passes through it, so from a sealed cockpit the exterior, the canopy and its glazing are still drawn. Air and people still do not pass, and pressure and the EQUALIZE interlock are unchanged. Glass itself is an asset whose recipe says `"surface": {"kind": "glazing"}` (AssetAuthoring.md, Recipes). It is drawn in its own blended pass after the opaque scene.
 
+**Inceptors (P3).** A joint with `input` (pitch, roll, yaw, flap, throttle or gear) is a cockpit control under the pilot's hand: a stick, pedals, a throttle or a gear selector.
+* Each step, Systems puts it at `rest + gain × command`, clamped, at once. The command is:
+  * the hand (`Controls::hand`, set by Vessel from `helm.stick` before rate damping), so the stick shows what the pilot holds, not the augmented command;
+  * the surface command when no hand is given;
+  * the throttle, 0..1;
+  * the gear selection, 1 when any leg's commanded target is away from its rest.
+* Inceptors move nothing else, and `command_joint` refuses one (INPUT).
+* Inceptors nest like any joint: a stick's roll joint on its pitch joint.
+* Author the mesh in its rest pose. A throttle that rests at idle is drawn at idle.
+* A handle linked to a mechanism, such as a canopy release, is a dependent joint (`follows`) instead, so it shows the mechanism, not a command.
+* Definition checks:
+  * INPUT_DRIVEN: an inceptor with a control, leader, actuator or opening;
+  * INPUT_GAIN;
+  * INPUT_SURFACE: an inceptor carrying a lifting surface, where a control belongs.
+* `rest` defaults to the lower limit, as for every joint, so a centred stick needs `"rest": 0`.
+
+**Rooms of several pieces (P3).** `dressing.json` `rooms` may name a list of files per compartment, for example a fixed cockpit, its glass and its moving controls. Each piece is drawn with the room, lit by its lamps, posed by its `assets[].joint` and held like the room. A single file still works.
+
 **Inspecting a ship in the engine.** `./build/yd --craft-inspect DIR --craft-only ID [--validate]` parks one catalog ship on the clearest of 40 open places near the transit district and pictures it with the real renderer:
 * from round about and below;
 * gear bays and doors;
@@ -807,5 +825,6 @@ Not yet:
 * Strut compression is not drawn: the gear mesh is one piece.
 * Aerodynamic hinge moments on actuators.
 * Brakes and steering: wheels roll lengthwise only while the throttle is open, as before.
+* Inceptors take the pilot's command only. Trim positions, force feel and a throttle held where it was left are not modelled.
 * Door and latch actuators are manual linkages. Powered hydraulic or electric drives come with the systems work (P5).
 * Glazing is one sheet per asset, sorted only by pass. Overlapping panes are not depth-sorted against each other.

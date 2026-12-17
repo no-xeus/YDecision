@@ -218,4 +218,11 @@ P2 behaviour changes for every SDK ship:
 * `.yda` instances carry an `opacity` (68-byte instance data).
 * The renderer has one more pipeline, `asset_glazed_`, drawn after clouds with the legacy ship glass.
 
-No save format changed: follower values are ordinary joint values. See [MSF33Study.md](MSF33Study.md) for reproduction and results.
+P3 behaviour changes for every SDK ship:
+* Inceptor joints (`input`) are set from `Controls::hand` or the commands each step.
+* `Controls` gains an optional `hand`.
+* Dressing rooms may list several files, so room piece keys now include the file.
+
+The MSF-33 cockpit is generated: 27 assets. The Blender fit check also sweeps every cockpit control, and every moving exterior piece, against the fixed cockpit.
+
+No save format changed: follower and inceptor values are ordinary joint values. See [MSF33Study.md](MSF33Study.md) for reproduction and results.

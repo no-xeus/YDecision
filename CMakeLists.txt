@@ -255,6 +255,8 @@ target_compile_definitions(articulation_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DI
 add_test(NAME craft_articulation COMMAND articulation_test)
 # The MSF-33 study's generated definition (tools/build_msf33.py, recipes and definition only, no bake): 0 warnings,
 # control joints at their stops, standing on its posed wheels, gear interlock and retraction.
+# The MSF-33 cockpit layout (P3): nose seen over the coaming, reach, panel instruments apart, seat on the design eye.
+add_test(NAME msf33_cockpit_layout COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/msf33/test_cockpit.py")
 add_test(NAME msf33_definition COMMAND sh -c "\"${Python3_EXECUTABLE}\" -B \"${CMAKE_SOURCE_DIR}/tools/build_msf33.py\" --definition-only --craft \"$<TARGET_FILE:yd-craft>\" --out \"${CMAKE_BINARY_DIR}/msf33-test\" && \"$<TARGET_FILE:articulation_test>\" \"${CMAKE_BINARY_DIR}/msf33-test/msf33_study/msf33_study.ship.json\"")
 add_test(NAME proxy COMMAND proxy_test)
 set_tests_properties(proxy PROPERTIES FIXTURES_REQUIRED yda_fixture)

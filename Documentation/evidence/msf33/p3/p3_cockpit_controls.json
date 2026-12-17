@@ -1,0 +1,786 @@
+{
+ "format": "ydcockpit/1",
+ "ship": "msf33_study",
+ "room": "cockpit",
+ "eye": [
+  0.0,
+  0.93,
+  -3.98
+ ],
+ "seat": [
+  0.0,
+  -0.22,
+  -4.03
+ ],
+ "sightline_deg": {
+  "coaming": 18.2,
+  "nose": 17.4
+ },
+ "pilot": {
+  "stature_m": 1.8,
+  "shoulder": [
+   0.2,
+   0.57,
+   -3.86
+  ],
+  "note": "estimate for layout, not a measured body"
+ },
+ "controls": [
+  {
+   "id": "start_port",
+   "kind": "guarded",
+   "at": [
+    -0.66,
+    0.216,
+    -4.43
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.814
+  },
+  {
+   "id": "start_starboard",
+   "kind": "guarded",
+   "at": [
+    -0.59,
+    0.216,
+    -4.43
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.776
+  },
+  {
+   "id": "ignition",
+   "kind": "toggle",
+   "at": [
+    -0.52,
+    0.216,
+    -4.43
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.743
+  },
+  {
+   "id": "start_ready",
+   "kind": "lamp",
+   "at": [
+    -0.45,
+    0.216,
+    -4.43
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": null
+  },
+  {
+   "id": "pump_port",
+   "kind": "toggle",
+   "at": [
+    -0.66,
+    0.216,
+    -4.298
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.727
+  },
+  {
+   "id": "pump_starboard",
+   "kind": "toggle",
+   "at": [
+    -0.59,
+    0.216,
+    -4.298
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.685
+  },
+  {
+   "id": "crossfeed",
+   "kind": "toggle",
+   "at": [
+    -0.52,
+    0.216,
+    -4.298
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.648
+  },
+  {
+   "id": "tank_select",
+   "kind": "rotary",
+   "at": [
+    -0.45,
+    0.216,
+    -4.298
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.616
+  },
+  {
+   "id": "hydraulics",
+   "kind": "toggle",
+   "at": [
+    -0.66,
+    0.216,
+    -3.902
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.582
+  },
+  {
+   "id": "control_augment",
+   "kind": "toggle",
+   "at": [
+    -0.59,
+    0.216,
+    -3.902
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.528
+  },
+  {
+   "id": "trim_mode",
+   "kind": "rotary",
+   "at": [
+    -0.52,
+    0.216,
+    -3.902
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.479
+  },
+  {
+   "id": "fcs_ready",
+   "kind": "lamp",
+   "at": [
+    -0.45,
+    0.216,
+    -3.902
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": null
+  },
+  {
+   "id": "rcs_arm",
+   "kind": "guarded",
+   "at": [
+    -0.66,
+    0.216,
+    -3.77
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.587
+  },
+  {
+   "id": "rcs_mode",
+   "kind": "toggle",
+   "at": [
+    -0.555,
+    0.216,
+    -3.77
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.509
+  },
+  {
+   "id": "rcs_ready",
+   "kind": "lamp",
+   "at": [
+    -0.45,
+    0.216,
+    -3.77
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": null
+  },
+  {
+   "id": "panel_lights",
+   "kind": "rotary",
+   "at": [
+    -0.66,
+    0.216,
+    -3.638
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.621
+  },
+  {
+   "id": "flood_lights",
+   "kind": "rotary",
+   "at": [
+    -0.59,
+    0.216,
+    -3.638
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.572
+  },
+  {
+   "id": "nav_lights",
+   "kind": "toggle",
+   "at": [
+    -0.52,
+    0.216,
+    -3.638
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.526
+  },
+  {
+   "id": "beacon",
+   "kind": "toggle",
+   "at": [
+    -0.45,
+    0.216,
+    -3.638
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.487
+  },
+  {
+   "id": "volume",
+   "kind": "rotary",
+   "at": [
+    -0.66,
+    0.216,
+    -3.506
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.68
+  },
+  {
+   "id": "channel",
+   "kind": "rotary",
+   "at": [
+    -0.555,
+    0.216,
+    -3.506
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.614
+  },
+  {
+   "id": "ident",
+   "kind": "button",
+   "at": [
+    -0.45,
+    0.216,
+    -3.506
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.56
+  },
+  {
+   "id": "battery",
+   "kind": "guarded",
+   "at": [
+    0.45,
+    0.216,
+    -4.43
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.716
+  },
+  {
+   "id": "generator_port",
+   "kind": "toggle",
+   "at": [
+    0.52,
+    0.216,
+    -4.43
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.743
+  },
+  {
+   "id": "generator_starboard",
+   "kind": "toggle",
+   "at": [
+    0.59,
+    0.216,
+    -4.43
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.776
+  },
+  {
+   "id": "bus_ok",
+   "kind": "lamp",
+   "at": [
+    0.66,
+    0.216,
+    -4.43
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": null
+  },
+  {
+   "id": "avionics_bus",
+   "kind": "toggle",
+   "at": [
+    0.45,
+    0.216,
+    -4.298
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.616
+  },
+  {
+   "id": "essential_bus",
+   "kind": "toggle",
+   "at": [
+    0.555,
+    0.216,
+    -4.298
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.666
+  },
+  {
+   "id": "meter_select",
+   "kind": "rotary",
+   "at": [
+    0.66,
+    0.216,
+    -4.298
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.727
+  },
+  {
+   "id": "flight_computer",
+   "kind": "toggle",
+   "at": [
+    0.45,
+    0.216,
+    -4.166
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.531
+  },
+  {
+   "id": "nav_computer",
+   "kind": "toggle",
+   "at": [
+    0.52,
+    0.216,
+    -4.166
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.567
+  },
+  {
+   "id": "align",
+   "kind": "button",
+   "at": [
+    0.59,
+    0.216,
+    -4.166
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.609
+  },
+  {
+   "id": "computer_ready",
+   "kind": "lamp",
+   "at": [
+    0.66,
+    0.216,
+    -4.166
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": null
+  },
+  {
+   "id": "coolant_pump",
+   "kind": "toggle",
+   "at": [
+    0.45,
+    0.216,
+    -4.034
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.467
+  },
+  {
+   "id": "radiator",
+   "kind": "toggle",
+   "at": [
+    0.52,
+    0.216,
+    -4.034
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.508
+  },
+  {
+   "id": "coolant_mode",
+   "kind": "rotary",
+   "at": [
+    0.59,
+    0.216,
+    -4.034
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.555
+  },
+  {
+   "id": "coolant_ok",
+   "kind": "lamp",
+   "at": [
+    0.66,
+    0.216,
+    -4.034
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": null
+  },
+  {
+   "id": "cabin_pressure",
+   "kind": "toggle",
+   "at": [
+    0.45,
+    0.216,
+    -3.902
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.435
+  },
+  {
+   "id": "cabin_temp",
+   "kind": "rotary",
+   "at": [
+    0.52,
+    0.216,
+    -3.902
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.479
+  },
+  {
+   "id": "oxygen",
+   "kind": "toggle",
+   "at": [
+    0.59,
+    0.216,
+    -3.902
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.528
+  },
+  {
+   "id": "pressure_ok",
+   "kind": "lamp",
+   "at": [
+    0.66,
+    0.216,
+    -3.902
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": null
+  },
+  {
+   "id": "breakers_a",
+   "kind": "breakers",
+   "at": [
+    0.555,
+    0.211,
+    -3.782
+   ],
+   "reach_m": 0.12,
+   "shoulder_m": 0.511
+  },
+  {
+   "id": "breakers_b",
+   "kind": "breakers",
+   "at": [
+    0.555,
+    0.211,
+    -3.65
+   ],
+   "reach_m": 0.12,
+   "shoulder_m": 0.547
+  },
+  {
+   "id": "assisted_start",
+   "kind": "button",
+   "at": [
+    0.45,
+    0.216,
+    -3.506
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.56
+  },
+  {
+   "id": "master_off",
+   "kind": "guarded",
+   "at": [
+    0.555,
+    0.216,
+    -3.506
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": 0.614
+  },
+  {
+   "id": "flight_ready",
+   "kind": "lamp",
+   "at": [
+    0.66,
+    0.216,
+    -3.506
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": null
+  },
+  {
+   "id": "attitude",
+   "kind": "gauge",
+   "at": [
+    0.0,
+    0.4667,
+    -4.6777
+   ],
+   "reach_m": 0.052,
+   "shoulder_m": null
+  },
+  {
+   "id": "heading",
+   "kind": "gauge",
+   "at": [
+    0.0,
+    0.3298,
+    -4.6486
+   ],
+   "reach_m": 0.046,
+   "shoulder_m": null
+  },
+  {
+   "id": "airspeed",
+   "kind": "gauge",
+   "at": [
+    -0.115,
+    0.4863,
+    -4.6819
+   ],
+   "reach_m": 0.036,
+   "shoulder_m": null
+  },
+  {
+   "id": "vertical_speed",
+   "kind": "gauge",
+   "at": [
+    -0.115,
+    0.3689,
+    -4.6569
+   ],
+   "reach_m": 0.033,
+   "shoulder_m": null
+  },
+  {
+   "id": "altitude",
+   "kind": "gauge",
+   "at": [
+    0.115,
+    0.4863,
+    -4.6819
+   ],
+   "reach_m": 0.036,
+   "shoulder_m": null
+  },
+  {
+   "id": "accelerometer",
+   "kind": "gauge",
+   "at": [
+    0.115,
+    0.3689,
+    -4.6569
+   ],
+   "reach_m": 0.03,
+   "shoulder_m": null
+  },
+  {
+   "id": "thrust_port",
+   "kind": "gauge",
+   "at": [
+    -0.128,
+    0.2486,
+    -4.6314
+   ],
+   "reach_m": 0.023,
+   "shoulder_m": null
+  },
+  {
+   "id": "thrust_starboard",
+   "kind": "gauge",
+   "at": [
+    -0.063,
+    0.2486,
+    -4.6314
+   ],
+   "reach_m": 0.023,
+   "shoulder_m": null
+  },
+  {
+   "id": "temp_port",
+   "kind": "gauge",
+   "at": [
+    0.063,
+    0.2486,
+    -4.6314
+   ],
+   "reach_m": 0.023,
+   "shoulder_m": null
+  },
+  {
+   "id": "temp_starboard",
+   "kind": "gauge",
+   "at": [
+    0.128,
+    0.2486,
+    -4.6314
+   ],
+   "reach_m": 0.023,
+   "shoulder_m": null
+  },
+  {
+   "id": "hydraulic",
+   "kind": "gauge",
+   "at": [
+    -0.235,
+    0.2564,
+    -4.633
+   ],
+   "reach_m": 0.026,
+   "shoulder_m": null
+  },
+  {
+   "id": "clock",
+   "kind": "gauge",
+   "at": [
+    0.235,
+    0.2564,
+    -4.633
+   ],
+   "reach_m": 0.022,
+   "shoulder_m": null
+  },
+  {
+   "id": "propellant",
+   "kind": "gauge",
+   "at": [
+    0.355,
+    0.2564,
+    -4.633
+   ],
+   "reach_m": 0.029,
+   "shoulder_m": null
+  },
+  {
+   "id": "mfd_port",
+   "kind": "display",
+   "at": [
+    -0.27,
+    0.4532,
+    -4.6452
+   ],
+   "reach_m": 0.09,
+   "shoulder_m": null
+  },
+  {
+   "id": "mfd_starboard",
+   "kind": "display",
+   "at": [
+    0.27,
+    0.4532,
+    -4.6452
+   ],
+   "reach_m": 0.09,
+   "shoulder_m": null
+  },
+  {
+   "id": "master_warning",
+   "kind": "button",
+   "at": [
+    -0.142,
+    0.5494,
+    -4.6974
+   ],
+   "reach_m": 0.015,
+   "shoulder_m": 0.84
+  },
+  {
+   "id": "master_caution",
+   "kind": "button",
+   "at": [
+    0.142,
+    0.5494,
+    -4.6974
+   ],
+   "reach_m": 0.015,
+   "shoulder_m": 0.84
+  },
+  {
+   "id": "gear_handle",
+   "kind": "lever",
+   "at": [
+    -0.365,
+    0.2761,
+    -4.5646
+   ],
+   "reach_m": 0.04,
+   "shoulder_m": 0.781
+  },
+  {
+   "id": "stick",
+   "kind": "stick",
+   "at": [
+    0.0,
+    0.25,
+    -4.45
+   ],
+   "reach_m": 0.06,
+   "shoulder_m": 0.7
+  },
+  {
+   "id": "throttle",
+   "kind": "throttle",
+   "at": [
+    -0.56,
+    0.33,
+    -4.112
+   ],
+   "reach_m": 0.06,
+   "shoulder_m": 0.501
+  },
+  {
+   "id": "canopy_lever",
+   "kind": "lever",
+   "at": [
+    0.725,
+    0.245,
+    -3.78
+   ],
+   "reach_m": 0.04,
+   "shoulder_m": 0.623
+  },
+  {
+   "id": "hud",
+   "kind": "display",
+   "at": [
+    0.0,
+    0.64,
+    -4.8
+   ],
+   "reach_m": 0.08,
+   "shoulder_m": null
+  }
+ ],
+ "inceptors": {
+  "stick_pitch": "pitch",
+  "stick_roll": "roll",
+  "pedal_port": "yaw",
+  "pedal_starboard": "yaw",
+  "throttle_lever": "throttle",
+  "gear_selector": "gear"
+ }
+}

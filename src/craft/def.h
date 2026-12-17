@@ -99,6 +99,9 @@ struct Joint {
     int actuator = -1;
     std::string control;                 // "" or pitch, roll, yaw, flap: the flight control commands it
     double gain = 0;                     // joint units per unit command
+    // An inceptor (stick, pedals, throttle, gear selector): shows the pilot's command, moved by hand at once, and
+    // moves nothing else. "" or pitch, roll, yaw, flap (-1..1), throttle (0..1), gear (0 down, 1 up). rest + gain x it.
+    std::string input;
     // A dependent joint (gear door, canopy latch): its target is `schedule` read at its leader's position, and the
     // leader waits until it stands within `tolerance` of the schedule at the leader's next step (Systems, joints.h).
     int follows = -1;                    // leader joint index

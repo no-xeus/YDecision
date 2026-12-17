@@ -9,6 +9,7 @@
 #include "def.h"
 #include "state.h"
 
+#include <optional>
 #include <array>
 #include <limits>
 
@@ -54,6 +55,9 @@ struct Controls {
     double pitch = 0, roll = 0, yaw = 0, flap = 0;   // control surfaces, -1..1 (flight.h)
     bool gimbal_trim = true;                    // assist: gimballed engines aim their thrust through the centre of mass
     dvec3 attitude{0};                          // reaction wheels: pitch (nose up), yaw (nose right), roll (right), -1..1
+    // The pilot's hand on stick and pedals before any augmentation (pitch, yaw, roll): what inceptor joints show.
+    // Unset, they show the surface commands above.
+    std::optional<dvec3> hand;
 };
 
 enum class Air { Ok, Vacuum, Hypoxic, Hyperoxic, Carbon_dioxide, Cold, Hot };

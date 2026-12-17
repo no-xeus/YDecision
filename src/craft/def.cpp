@@ -297,6 +297,7 @@ struct Loader {
             j.rest = num(s.get("rest"), j.lo);
             j.control = text(s.get("control"));
             j.gain = num(s.get("gain"), 0);
+            j.input = text(s.get("input"));
             if (auto f = s.get("follows")) {
                 for (const auto& q : items(*f, "schedule")) {
                     const auto& pair = q.items;

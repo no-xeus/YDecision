@@ -51,7 +51,8 @@ struct Vessel::Impl {
     std::unique_ptr<CraftBody> body;
     std::filesystem::path dir;                      // the dressing folder
     // Dressing (tools/craft_assets.py): files by room, LOD node, type and opening.
-    std::map<std::string, std::string> rooms, types;
+    std::map<std::string, std::string> types;
+    std::map<std::string, std::vector<std::string>> rooms;   // a room's pieces: one file, or a list (fixed, moving, glass)
     std::map<std::string, std::vector<std::string>> exterior, standins;
     std::vector<std::string> whole;
     struct Leaf { std::string file; Box box; };
@@ -149,7 +150,11 @@ std::unique_ptr<Vessel> Vessel::open(const std::string& ship, const std::string&
     auto lists = [&](const json::Value* o, std::map<std::string, std::vector<std::string>>& out) {
         if (o) for (const auto& [k, x] : o->members) for (const auto& f : x.items) out[k].push_back(m.file(f.s));
     };
-    names(dj->get("rooms"), m.rooms);
+    if (const auto* o = dj->get("rooms"))
+        for (const auto& [k, x] : o->members) {
+            if (!x.items.empty()) for (const auto& f : x.items) m.rooms[k].push_back(m.file(f.s));
+            else if (!x.s.empty()) m.rooms[k].push_back(m.file(x.s));
+        }
     names(dj->get("types"), m.types);
     lists(dj->get("exterior"), m.exterior);
     lists(dj->get("standins"), m.standins);
@@ -407,6 +412,7 @@ void Vessel::step(const World& w, double dt) {
     if (piloted) {
         c.throttle = helm.throttle;
         dvec3 cmd = helm.stick;
+        c.hand = glm::clamp(helm.stick, dvec3(-1), dvec3(1));
         if (helm.assist) {
             const dvec3 w_local = mo.omega;   // ship axes: x pitch, -y yaw right, -z roll right
             cmd += -dvec3(w_local.x, -w_local.y, -w_local.z) * 10.0;
@@ -1036,7 +1042,8 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
         double dd = 1e30;
         for (const Box& b : room.volumes) dd = std::min(dd, dist(b, eye));
         const bool req = dd <= 30;
-        if (auto it = m.rooms.find(room.id); it != m.rooms.end()) put(it->second, "room:" + room.id, dvec3(0), dquat(1, 0, 0, 0), glow, req);
+        if (auto it = m.rooms.find(room.id); it != m.rooms.end())
+            for (const auto& f : it->second) put(f, "room:" + room.id + ":" + f, dvec3(0), dquat(1, 0, 0, 0), glow, req);
         for (size_t ci = 0; ci < d.components.size(); ++ci)
             if (d.components[ci].compartment == r) part(int(ci), glow, req);
     }
@@ -1073,7 +1080,8 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
             out.push_back(p);
         };
         for (const auto& room : d.compartments)
-            if (auto it = m.rooms.find(room.id); it != m.rooms.end()) hold(it->second, "room:" + room.id, dvec3(0), dquat(1, 0, 0, 0));
+            if (auto it = m.rooms.find(room.id); it != m.rooms.end())
+                for (const auto& f : it->second) hold(f, "room:" + room.id + ":" + f, dvec3(0), dquat(1, 0, 0, 0));
         for (size_t ci = 0; ci < d.components.size(); ++ci) {
             const Component& k = d.components[ci];
             auto it = m.types.find(d.types[size_t(k.type)].id);

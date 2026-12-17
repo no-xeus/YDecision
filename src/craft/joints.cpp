@@ -262,6 +262,16 @@ void check_joints(const Definition& d, std::vector<Diagnostic>& out) {
             for (const auto& o : d.openings) opened |= o.joint == int(j);
             if (!jt.control.empty() || opened) add("FOLLOW_DRIVEN", path, "a dependent joint takes no control or opening", true);
         }
+        if (!jt.input.empty()) {
+            bool opened = false;
+            for (const auto& o : d.openings) opened |= o.joint == int(j);
+            if (!jt.control.empty() || jt.follows >= 0 || jt.actuator >= 0 || opened)
+                add("INPUT_DRIVEN", path, "an inceptor is moved by hand: no control, leader, actuator or opening", true);
+            if (jt.gain == 0) add("INPUT_GAIN", path, "input '" + jt.input + "' with no gain", true);
+            for (size_t i = 0; i < d.components.size(); ++i)
+                if (moves_with(d, int(i), int(j)) && d.type_of(d.components[i]).family == "aero_surface")
+                    add("INPUT_SURFACE", path, "an inceptor moves '" + d.components[i].id + "': surfaces take a control", true);
+        }
         if (!jt.control.empty()) {
             if (jt.gain == 0) add("CONTROL_GAIN", path, "control '" + jt.control + "' with no gain", true);
             bool surface = false;
