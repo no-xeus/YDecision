@@ -1,0 +1,117 @@
+{
+ "acquired": "2026-12-17",
+ "archive": {
+  "bytes": 16021591,
+  "file": "Metal027_1K-PNG.zip",
+  "md5": null,
+  "sha256": "e4fde0890f0a19dadfc9183ec90151028ef6b27b78fbea06964df19ccf76fc8b",
+  "url": "https://ambientcg.com/get?file=Metal027_1K-PNG.zip"
+ },
+ "authors": null,
+ "categories": [],
+ "channels": {
+  "albedo": {
+   "bits": 8,
+   "bytes": 1396810,
+   "colour": "srgb",
+   "file": "Metal027_1K-PNG_Color.png",
+   "from_archive": "Metal027_1K-PNG.zip",
+   "sha256": "90b49e90d89195a5473e100bdc57b8f308f9a30aeccb79b1c9a6a7ca1be48dee",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "height": {
+   "bits": 16,
+   "bytes": 2002035,
+   "colour": "linear",
+   "file": "Metal027_1K-PNG_Displacement.png",
+   "from_archive": "Metal027_1K-PNG.zip",
+   "sha256": "b0daa1b09ad46787057db69ce38db743a787aa7137886e23c45d9e7f7581e290",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "metal": {
+   "bits": 1,
+   "bytes": 798,
+   "colour": "linear",
+   "file": "Metal027_1K-PNG_Metalness.png",
+   "from_archive": "Metal027_1K-PNG.zip",
+   "sha256": "c6f48625999cfb8df48970dfed337966d2f2c93f76d28613d9bc7da66ae65c52",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "normal_gl": {
+   "bits": 16,
+   "bytes": 5361843,
+   "colour": "linear",
+   "file": "Metal027_1K-PNG_NormalGL.png",
+   "from_archive": "Metal027_1K-PNG.zip",
+   "sha256": "016fedf95c449e5596097462a486f917c38eb1213b20b4ca48fd8c498f15cc21",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "rough": {
+   "bits": 8,
+   "bytes": 560208,
+   "colour": "linear",
+   "file": "Metal027_1K-PNG_Roughness.png",
+   "from_archive": "Metal027_1K-PNG.zip",
+   "sha256": "211fc2fd2f232240688fda3430496e593754f8616baf0460c0de5c4dd11e6d46",
+   "size_px": [
+    1024,
+    1024
+   ]
+  }
+ },
+ "coverage_m": [
+  1.0,
+  1.0
+ ],
+ "coverage_origin": "assigned",
+ "defaults": {
+  "ao": {
+   "origin": "unoccluded: the set has no AO map",
+   "value": 1.0
+  },
+  "opacity": {
+   "origin": "opaque: the set has no opacity map",
+   "value": 1.0
+  }
+ },
+ "history": [
+  {
+   "date": "2026-12-17",
+   "resolution": "1K",
+   "step": "download",
+   "tool": "yd-asset material acquire"
+  }
+ ],
+ "id": "acg_metal027",
+ "licence": "CC0-1.0",
+ "normal": "gl",
+ "provider": "ambientcg",
+ "provider_id": "Metal027",
+ "purpose": "Benchmark B aerospace coating: MSF-33 dark matte exterior",
+ "resolution": "1K",
+ "schema": "ydmat/1",
+ "source_url": "https://ambientcg.com/a/Metal027",
+ "tags": [
+  "27",
+  "black",
+  "covered",
+  "metal",
+  "painted",
+  "powder",
+  "steel"
+ ],
+ "terms": "Assets CC0 1.0 (docs.ambientcg.com/license). API v3 is read-only; no separate API terms were found (checked 2026-12-17).",
+ "title": "Metal 027"
+}

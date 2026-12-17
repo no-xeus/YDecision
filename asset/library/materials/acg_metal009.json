@@ -1,0 +1,117 @@
+{
+ "acquired": "2026-12-17",
+ "archive": {
+  "bytes": 13138410,
+  "file": "Metal009_1K-PNG.zip",
+  "md5": null,
+  "sha256": "ec44086a3bee042418ac2b38a74c8cedfa8313d942bf08c1c91be4ef63c8a97f",
+  "url": "https://ambientcg.com/get?file=Metal009_1K-PNG.zip"
+ },
+ "authors": null,
+ "categories": [],
+ "channels": {
+  "albedo": {
+   "bits": 8,
+   "bytes": 524749,
+   "colour": "srgb",
+   "file": "Metal009_1K-PNG_Color.png",
+   "from_archive": "Metal009_1K-PNG.zip",
+   "sha256": "de0bfe65264422cc2e48545e747110d715bbf7d767aa443b9f9ffe333fcba888",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "height": {
+   "bits": 16,
+   "bytes": 1849060,
+   "colour": "linear",
+   "file": "Metal009_1K-PNG_Displacement.png",
+   "from_archive": "Metal009_1K-PNG.zip",
+   "sha256": "6b9360f731adcb5ed1af1fa70c897b8a3cc5e02e703eb7e104467f5f21c96afc",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "metal": {
+   "bits": 1,
+   "bytes": 798,
+   "colour": "linear",
+   "file": "Metal009_1K-PNG_Metalness.png",
+   "from_archive": "Metal009_1K-PNG.zip",
+   "sha256": "6313f8f290d05bf041e38f1b2553c93323a5679afb3356794655d7f8806bab50",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "normal_gl": {
+   "bits": 16,
+   "bytes": 4505266,
+   "colour": "linear",
+   "file": "Metal009_1K-PNG_NormalGL.png",
+   "from_archive": "Metal009_1K-PNG.zip",
+   "sha256": "faa2530947b54f2bb0c2b5bfc654e2c075f4bd7ca2d603640cb2188f5d8668e5",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "rough": {
+   "bits": 8,
+   "bytes": 420839,
+   "colour": "linear",
+   "file": "Metal009_1K-PNG_Roughness.png",
+   "from_archive": "Metal009_1K-PNG.zip",
+   "sha256": "d3307a704f1708d6643c263983469827ea13818ba366083c4e93a1cec27c7317",
+   "size_px": [
+    1024,
+    1024
+   ]
+  }
+ },
+ "coverage_m": [
+  1.0,
+  1.0
+ ],
+ "coverage_origin": "assigned",
+ "defaults": {
+  "ao": {
+   "origin": "unoccluded: the set has no AO map",
+   "value": 1.0
+  },
+  "opacity": {
+   "origin": "opaque: the set has no opacity map",
+   "value": 1.0
+  }
+ },
+ "history": [
+  {
+   "date": "2026-12-17",
+   "resolution": "1K",
+   "step": "download",
+   "tool": "yd-asset material acquire"
+  }
+ ],
+ "id": "acg_metal009",
+ "licence": "CC0-1.0",
+ "normal": "gl",
+ "provider": "ambientcg",
+ "provider_id": "Metal009",
+ "purpose": "Benchmark B exposed brushed metal: hinges, panel frames, fittings",
+ "resolution": "1K",
+ "schema": "ydmat/1",
+ "source_url": "https://ambientcg.com/a/Metal009",
+ "tags": [
+  "9",
+  "brushed",
+  "bumpy",
+  "metal",
+  "scratches",
+  "silver",
+  "steel"
+ ],
+ "terms": "Assets CC0 1.0 (docs.ambientcg.com/license). API v3 is read-only; no separate API terms were found (checked 2026-12-17).",
+ "title": "Metal 009"
+}

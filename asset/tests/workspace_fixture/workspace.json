@@ -1,0 +1,53 @@
+{
+ "schema": "ydws/1",
+ "id": "ws_fixture",
+ "kind": "prop",
+ "title": "Fixture: a lofted pod with a fading chine, a panel gap and a hatch",
+ "source": {
+  "scripts": [
+   "scripts/010_pod.py",
+   "scripts/020_details.py"
+  ]
+ },
+ "materials": {
+  "skin": {
+   "spec": "painted_black",
+   "preview_colour": [
+    0.1,
+    0.1,
+    0.1
+   ]
+  },
+  "trim": {
+   "spec": "bare_steel",
+   "preview_colour": [
+    0.6,
+    0.6,
+    0.6
+   ]
+  }
+ },
+ "pieces": {
+  "pod": {
+   "class": "prop",
+   "collision": {
+    "mode": "hull"
+   }
+  },
+  "hatch": {
+   "class": "prop"
+  }
+ },
+ "scale": [
+  {
+   "id": "length",
+   "what": "pod length",
+   "value_m": 1.2,
+   "tolerance_m": 0.01,
+   "status": "confirmed",
+   "basis": "fixture"
+  }
+ ],
+ "references": [],
+ "reviews": []
+}

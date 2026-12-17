@@ -1,0 +1,107 @@
+{
+ "acquired": "2026-12-17",
+ "archive": {
+  "bytes": 17516740,
+  "file": "Rubber004_1K-PNG.zip",
+  "md5": null,
+  "sha256": "73b8a1e4655bd4b6bb29492ca158e5ca43da52a2fc4e2b46eaacafbd96d17901",
+  "url": "https://ambientcg.com/get?file=Rubber004_1K-PNG.zip"
+ },
+ "authors": null,
+ "categories": [],
+ "channels": {
+  "albedo": {
+   "bits": 8,
+   "bytes": 1569886,
+   "colour": "srgb",
+   "file": "Rubber004_1K-PNG_Color.png",
+   "from_archive": "Rubber004_1K-PNG.zip",
+   "sha256": "559ddef0d43572ff96015da9a12a218d8fcff3be9fb2a1febf00731d5b31e121",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "height": {
+   "bits": 16,
+   "bytes": 1943749,
+   "colour": "linear",
+   "file": "Rubber004_1K-PNG_Displacement.png",
+   "from_archive": "Rubber004_1K-PNG.zip",
+   "sha256": "0bd31aebe4af12291d5a7233deda43927d917c46a47f9861780c85a3c24a9b63",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "normal_gl": {
+   "bits": 16,
+   "bytes": 5899900,
+   "colour": "linear",
+   "file": "Rubber004_1K-PNG_NormalGL.png",
+   "from_archive": "Rubber004_1K-PNG.zip",
+   "sha256": "3a20ce99ec4cb929d96c0f4643c5484bdede6537b3448900d841f94fb20def70",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "rough": {
+   "bits": 8,
+   "bytes": 750731,
+   "colour": "linear",
+   "file": "Rubber004_1K-PNG_Roughness.png",
+   "from_archive": "Rubber004_1K-PNG.zip",
+   "sha256": "3969d0cd375fa94f849bcbc7fe836ebc619aed4b80673cb59ce823e1423db699",
+   "size_px": [
+    1024,
+    1024
+   ]
+  }
+ },
+ "coverage_m": [
+  0.75,
+  0.75
+ ],
+ "coverage_origin": "provider",
+ "defaults": {
+  "ao": {
+   "origin": "unoccluded: the set has no AO map",
+   "value": 1.0
+  },
+  "metal": {
+   "origin": "dielectric: the set has no metal map",
+   "value": 0.0
+  },
+  "opacity": {
+   "origin": "opaque: the set has no opacity map",
+   "value": 1.0
+  }
+ },
+ "history": [
+  {
+   "date": "2026-12-17",
+   "resolution": "1K",
+   "step": "download",
+   "tool": "yd-asset material acquire"
+  }
+ ],
+ "id": "acg_rubber004",
+ "licence": "CC0-1.0",
+ "normal": "gl",
+ "provider": "ambientcg",
+ "provider_id": "Rubber004",
+ "purpose": "Benchmark B rubber: canopy seals, heel mats, grips",
+ "resolution": "1K",
+ "schema": "ydmat/1",
+ "source_url": "https://ambientcg.com/a/Rubber004",
+ "tags": [
+  "4",
+  "black",
+  "floor",
+  "gym",
+  "rubber"
+ ],
+ "terms": "Assets CC0 1.0 (docs.ambientcg.com/license). API v3 is read-only; no separate API terms were found (checked 2026-12-17).",
+ "title": "Rubber 004"
+}

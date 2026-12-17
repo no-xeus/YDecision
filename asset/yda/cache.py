@@ -23,7 +23,8 @@ CODE = {
     'lod': ('lod.py', 'mesh.py', 'bake.py'),
     'collision': ('collision.py',),
     'high': ('bake.py', 'blender.py', 'transfer.py', 'nearest.py', 'raster.py', '../blender/run.py'),
-    'material': ('material.py', 'noise.py', 'bake.py', 'raster.py', 'transfer.py', 'nearest.py', 'importers.py', 'png.py'),
+    'material': ('material.py', 'noise.py', 'bake.py', 'raster.py', 'transfer.py', 'nearest.py', 'importers.py', 'png.py',
+                 'library/materials.py', 'library/texset.py'),
     'textures': ('texture.py', 'raster.py', 'build.py', '../../models/portrait/pack.py'),
 }
 _code = {}

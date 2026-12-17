@@ -1,0 +1,145 @@
+{
+ "acquired": "2026-12-17",
+ "authors": [
+  "Rico Cilliers",
+  "colormass"
+ ],
+ "categories": [
+  "fabric",
+  "cotton",
+  "hessian"
+ ],
+ "channels": {
+  "albedo": {
+   "bits": 16,
+   "bytes": 5812140,
+   "colour": "srgb",
+   "file": "rough_linen_diff_1k.png",
+   "md5": "c77ee2140db8d88cf15101f091ea55fc",
+   "sha256": "47444b9ef76fa32e0bfd20484fa63071336eba21e2e2bcb5e3957542bafaeaee",
+   "size_px": [
+    1024,
+    1026
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_diff_1k.png"
+  },
+  "ao": {
+   "bits": 16,
+   "bytes": 2042272,
+   "colour": "linear",
+   "file": "rough_linen_ao_1k.png",
+   "md5": "ba55d8b3e59351a58bc5b1076a41b3ea",
+   "sha256": "3f9958470d582e5a5a8395acc68733984b8c045413755ef34a2e42da81e5a5b7",
+   "size_px": [
+    1024,
+    1026
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_ao_1k.png"
+  },
+  "arm": {
+   "bits": 16,
+   "bytes": 6639947,
+   "colour": "linear",
+   "file": "rough_linen_arm_1k.png",
+   "md5": "59ac8ed28d99e42e44005df89d62ae76",
+   "sha256": "6be63cd17bc24844a251968ff980b268ff4ece3342068b224fe4815c1695456b",
+   "size_px": [
+    1024,
+    1026
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_arm_1k.png"
+  },
+  "height": {
+   "bits": 16,
+   "bytes": 1983815,
+   "colour": "linear",
+   "file": "rough_linen_disp_1k.png",
+   "md5": "f14e9d5ba191b0bc6f6a56c1c37811f5",
+   "sha256": "78b56241190055fce94238d587bc71504b155c5785ace241b455b256166c24a2",
+   "size_px": [
+    1024,
+    1026
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_disp_1k.png"
+  },
+  "metal": {
+   "bits": 16,
+   "bytes": 1499992,
+   "colour": "linear",
+   "file": "rough_linen_metal_1k.png",
+   "md5": "3b6108e9f753305d4fe1f9a3b90e46a3",
+   "sha256": "f1962f82a719d85e6d908354df0a733aa275cb2824c7d98b7cff79497c96943e",
+   "size_px": [
+    1024,
+    1026
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_metal_1k.png"
+  },
+  "normal_gl": {
+   "bits": 16,
+   "bytes": 5653944,
+   "colour": "linear",
+   "file": "rough_linen_nor_gl_1k.png",
+   "md5": "46ebc7a3ca1e8650d7de6b5737b63c12",
+   "sha256": "ebafddfe30e304f9479e1005c800c4b0b2280fd8de9eeb1a96f92f57b999ea72",
+   "size_px": [
+    1024,
+    1026
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_nor_gl_1k.png"
+  },
+  "rough": {
+   "bits": 16,
+   "bytes": 2045070,
+   "colour": "linear",
+   "file": "rough_linen_rough_1k.png",
+   "md5": "e9107cbc7aae80fe39d140a7fe592c79",
+   "sha256": "040eeef8041e3c619e5a17a76bb5f376416ce17f1ac42a04003a67952cc206a3",
+   "size_px": [
+    1024,
+    1026
+   ],
+   "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_rough_1k.png"
+  }
+ },
+ "coverage_m": [
+  0.2707081392676629,
+  0.27129998803138733
+ ],
+ "coverage_origin": "provider",
+ "defaults": {
+  "opacity": {
+   "origin": "opaque: the set has no opacity map",
+   "value": 1.0
+  }
+ },
+ "history": [
+  {
+   "date": "2026-12-17",
+   "resolution": "1k",
+   "step": "download",
+   "tool": "yd-asset material acquire"
+  }
+ ],
+ "id": "ph_rough_linen",
+ "licence": "CC0-1.0",
+ "normal": "gl",
+ "provider": "polyhaven",
+ "provider_id": "rough_linen",
+ "purpose": "Benchmark B woven fabric: seat upholstery and harness webbing (tinted)",
+ "resolution": "1k",
+ "schema": "ydmat/1",
+ "source_url": "https://polyhaven.com/a/rough_linen",
+ "tags": [
+  "blue",
+  "fine",
+  "textile ",
+  "fabric",
+  "woven",
+  "linen",
+  "weave",
+  "crosshatch"
+ ],
+ "terms": "Assets CC0. API terms (github.com/Poly-Haven/Public-API ToS.md): free for any use; unique User-Agent required; no scraping or bulk mirroring; software that uses the live API credits Poly Haven to its users.",
+ "title": "Rough Linen"
+}

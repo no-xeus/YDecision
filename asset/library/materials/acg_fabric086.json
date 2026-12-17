@@ -1,0 +1,106 @@
+{
+ "acquired": "2026-12-17",
+ "archive": {
+  "bytes": 17856444,
+  "file": "Fabric086_1K-PNG.zip",
+  "md5": null,
+  "sha256": "035cd21e2f231b877a356668c500cdb8eedf624ea986d9f926cdb550508a9670",
+  "url": "https://ambientcg.com/get?file=Fabric086_1K-PNG.zip"
+ },
+ "authors": null,
+ "categories": [],
+ "channels": {
+  "albedo": {
+   "bits": 8,
+   "bytes": 1477796,
+   "colour": "srgb",
+   "file": "Fabric086_1K-PNG_Color.png",
+   "from_archive": "Fabric086_1K-PNG.zip",
+   "sha256": "53784eeca4f33553d46fa6bd186a380f73b167c9db0d635d98906807c07a941c",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "height": {
+   "bits": 16,
+   "bytes": 1922213,
+   "colour": "linear",
+   "file": "Fabric086_1K-PNG_Displacement.png",
+   "from_archive": "Fabric086_1K-PNG.zip",
+   "sha256": "b6290a7d2204a8a390f117e5d7e26c1b301880b873b6fdbe4d04736d664a5173",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "normal_gl": {
+   "bits": 16,
+   "bytes": 6101879,
+   "colour": "linear",
+   "file": "Fabric086_1K-PNG_NormalGL.png",
+   "from_archive": "Fabric086_1K-PNG.zip",
+   "sha256": "ce62d4ec7c373f506674a0c01b7eb1b2e438728784fc36a84a2fec6533eaf81f",
+   "size_px": [
+    1024,
+    1024
+   ]
+  },
+  "rough": {
+   "bits": 8,
+   "bytes": 604922,
+   "colour": "linear",
+   "file": "Fabric086_1K-PNG_Roughness.png",
+   "from_archive": "Fabric086_1K-PNG.zip",
+   "sha256": "c6c6fe471fa065cac8dc911b6afb38fe5b6047781a802298e77c7f3552ac53ce",
+   "size_px": [
+    1024,
+    1024
+   ]
+  }
+ },
+ "coverage_m": [
+  0.5,
+  0.5
+ ],
+ "coverage_origin": "assigned",
+ "defaults": {
+  "ao": {
+   "origin": "unoccluded: the set has no AO map",
+   "value": 1.0
+  },
+  "metal": {
+   "origin": "dielectric: the set has no metal map",
+   "value": 0.0
+  },
+  "opacity": {
+   "origin": "opaque: the set has no opacity map",
+   "value": 1.0
+  }
+ },
+ "history": [
+  {
+   "date": "2026-12-17",
+   "resolution": "1K",
+   "step": "download",
+   "tool": "yd-asset material acquire"
+  }
+ ],
+ "id": "acg_fabric086",
+ "licence": "CC0-1.0",
+ "normal": "gl",
+ "provider": "ambientcg",
+ "provider_id": "Fabric086",
+ "purpose": "Benchmark B insulation blanket base (quilting added procedurally)",
+ "resolution": "1K",
+ "schema": "ydmat/1",
+ "source_url": "https://ambientcg.com/a/Fabric086",
+ "tags": [
+  "086",
+  "86",
+  "fabric",
+  "fabric086"
+ ],
+ "terms": "Assets CC0 1.0 (docs.ambientcg.com/license). API v3 is read-only; no separate API terms were found (checked 2026-12-17).",
+ "title": "Fabric 086"
+}

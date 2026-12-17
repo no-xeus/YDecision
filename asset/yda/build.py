@@ -172,7 +172,9 @@ def _atlas_textures(r, R, size, density, high_maps=None, log=print, sources=(), 
         sel = facemat == k
         if not sel.any(): continue
         is_import = isinstance(spec_, dict) and 'import' in spec_
-        key = cache.key('material:' + name, mk, spec_, texel, list(import_keys) if is_import else None, high_maps is not None)
+        is_source = isinstance(spec_, dict) and 'source' in spec_
+        key = cache.key('material:' + name, mk, spec_, texel, list(import_keys) if is_import else None, high_maps is not None,
+                        source_key(spec_) if is_source else None)
         out = cache.get('material', key) if base_key else None
         if out is not None:
             log('  material %-10s %7d texels, from the cache' % (name, sel.sum()))
@@ -190,10 +192,19 @@ def _atlas_textures(r, R, size, density, high_maps=None, log=print, sources=(), 
                 ctx.ao = ao[sel] * g['ao']
                 out.update(ao=ctx.ao, normal=np.where(g['hit'][:, None], transfer.to_tangent(maps, sel, g['normal']), base_n[sel]))
                 log('  material %-10s %7d texels from the import, %.1f%% found within %.0f mm' % (name, sel.sum(), 100 * g['hit'].mean(), reach * 1000))
+            elif is_source:
+                # A library texture set (yda.library), projected at its physical size; layers wear it like a preset.
+                from .library import texset
+                g = texset.project(spec_, maps['P'][sel], maps['N'][sel], maps['T'][sel], maps['B'][sel], texel)
+                ctx.base = dict(albedo=g['albedo'], rough=g['rough'], metal=g['metal'])
+                ctx.ao = ao[sel] * g['ao']
+                out.update(ao=ctx.ao, normal=bake.blend_normals(base_n[sel], g['normal']))
+                log('  material %-10s %7d texels from %s, tile %s m, level %d%s' % (name, sel.sum(), spec_['source'], g['tile_m'], g['level'],
+                    '; defaulted ' + '; '.join(g['made']) if g['made'] else ''))
             else:
                 log('  material %-10s %7d texels' % (name, sel.sum()))
-            a, ro, me, h = material.synthesise(spec_, ctx)
-            if is_import: h = h + g['height']
+            a, ro, me, h = material.synthesise(_base_spec(spec_) if is_source else spec_, ctx)
+            if is_import or is_source: h = h + g['height']
             out.update(albedo=a, rough=ro, metal=me, height=h)
             out = {k2: np.asarray(v, np.float32) for k2, v in out.items()}
             if base_key: cache.put('material', key, out)
@@ -209,8 +220,21 @@ def _atlas_textures(r, R, size, density, high_maps=None, log=print, sources=(), 
                 mask=mask, curv=curv)
 
 
+def source_key(spec):
+    """What a library material's texels depend on: the bytes its manifest names and how they are processed."""
+    from .library import materials as L
+    m = L.load(spec['source'])
+    return [L.PROCESSOR, sorted((k, v['sha256']) for k, v in m['channels'].items()), m.get('coverage_m'), m.get('normal'), m.get('defaults')]
+
+
+def _base_spec(spec):
+    """A source material's spec for material.synthesise: the base comes from the texels, so no preset is resolved."""
+    return dict({k: v for k, v in spec.items() if k in ('layers', 'variation', 'scale')}, albedo=[0.5, 0.5, 0.5], rough=0.5, metal=0)
+
+
 def _trim_textures(r, size, density, log=print):
     albedo = np.zeros((size, size, 3)); rough = np.ones((size, size)); metal = np.zeros((size, size)); height = np.zeros((size, size))
+    src_normal = np.dstack([np.zeros((size, size)), np.zeros((size, size)), np.ones((size, size))])   # library sources' own normals
     ys, xs = np.mgrid[0:size, 0:size]
     period = size / density
     for name, (v0, v1) in r['texture']['strips'].items():
@@ -221,11 +245,22 @@ def _trim_textures(r, size, density, log=print):
         edge = np.minimum(y, (v1 - v0) * size / density - y)
         curv = material.smooth(0.015, 0.0, edge) * 0.8                  # worn where the strip's edges fold round
         ctx = material.Ctx(P, N, np.ones(len(x)), curv, period=period, texel=1.0 / density)
-        albedo[rows], rough[rows], metal[rows], height[rows] = material.synthesise(r['materials'][name], ctx)
+        spec_ = r['materials'][name]
+        if isinstance(spec_, dict) and 'source' in spec_:
+            from .library import texset
+            g = texset.project(spec_, P, N, np.tile([1, 0, 0.0], (len(x), 1)), np.tile([0, 1, 0.0], (len(x), 1)), 1.0 / density, period=period)
+            ctx.base = dict(albedo=g['albedo'], rough=g['rough'], metal=g['metal'])
+            log('  trim %-10s from %s, tile %s m%s' % (name, spec_['source'], g['tile_m'], '; defaulted ' + '; '.join(g['made']) if g['made'] else ''))
+            albedo[rows], rough[rows], metal[rows], height[rows] = material.synthesise(_base_spec(spec_), ctx)
+            height[rows] += g['height']
+            src_normal[rows] = g['normal']
+            continue
+        albedo[rows], rough[rows], metal[rows], height[rows] = material.synthesise(spec_, ctx)
         log('  strip %-10s v %.2f-%.2f' % (name, v0, v1))
     hx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / 2 * density   # wraps in u: the strip repeats
     hy = np.zeros_like(height); hy[1:-1] = (height[2:] - height[:-2]) / 2 * density
     n = np.dstack([-hx, -hy, np.ones_like(height)]); n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    n = bake.blend_normals(src_normal, n)
     return dict(albedo=albedo, normal=n, orm=np.dstack([np.ones_like(rough), rough, metal]), mask=np.ones((size, size), bool))
 
 
@@ -297,7 +332,8 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
         r['bake'].get('source') or (blender is not None and any(p.get('detail') == 'high' or 'high' in p for p in r['parts'])))
     hkey = cache.key('high', lkey, r['bake'], [p for p in r['parts'] if p.get('detail') == 'high' or 'high' in p], imports,
                      bver if blender is not None else 'cpu') if high_wanted else None
-    tkey = cache.key('textures', lkey, hkey, r['materials'], r['texture'], r['bake'], imports, bool(pngs))
+    srcs = {n: source_key(m) for n, m in r['materials'].items() if isinstance(m, dict) and 'source' in m}
+    tkey = cache.key('textures', lkey, hkey, r['materials'], r['texture'], r['bake'], imports, bool(pngs), srcs or None)
     ckey = cache.key('collision', lkey, r['collision'])
     build_key = cache.key('textures:build', gkey, lkey, hkey, tkey, ckey, recipe_hash(recipe), VERSION, {k: r.get(k) for k in ('sockets', 'grid', 'description', 'provenance', 'class', 'id')},
                           *([r['surface']] if r['surface']['kind'] != 'opaque' else []))
