@@ -21,25 +21,9 @@
    "layers": [
     {
      "type": "height",
-     "kind": "grooves",
-     "direction": [
-      1,
-      1,
-      0
-     ],
+     "kind": "pillows",
      "scale": 0.07,
-     "amp": -0.003
-    },
-    {
-     "type": "height",
-     "kind": "grooves",
-     "direction": [
-      1,
-      -1,
-      0
-     ],
-     "scale": 0.07,
-     "amp": -0.003
+     "amp": 0.004
     }
    ]
   }

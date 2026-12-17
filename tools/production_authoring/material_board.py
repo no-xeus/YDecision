@@ -14,10 +14,11 @@ REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 OUT = os.path.join(REPO, 'asset', 'benchmarks', 'materials')
 BUILD = os.path.join(REPO, 'build', 'benchmarks', 'materials')
 VARIANTS = ('procedural', 'imported', 'layered')
+ROW = 1.2
 
 # Physical intent, per type: what each variant is, and why. Values are linear albedo, roughness, metalness.
 COAT_P = {'albedo': [0.040, 0.042, 0.046], 'rough': 0.55, 'metal': 0, 'variation': 0.05, 'scale': 0.4}
-WEAR = [{'type': 'edge_wear', 'width': 2.2, 'to': 'bare_steel', 'seed': 3},
+WEAR = [{'type': 'edge_wear', 'width': 1.0, 'amount': 0.8, 'scale': 0.05, 'to': 'bare_steel', 'seed': 3},
         {'type': 'grime', 'scale': 0.25, 'seed': 4},
         {'type': 'scratches', 'density': 10, 'length': 0.06, 'width': 0.0004, 'seed': 5, 'to': {'albedo': [0.09, 0.09, 0.095], 'rough': 0.35, 'metal': 0}}]
 TYPES = {
@@ -51,12 +52,10 @@ TYPES = {
     'insulation': dict(
         title='Insulation blanket (quilted)',
         procedural={'albedo': [0.62, 0.60, 0.53], 'rough': 0.88, 'metal': 0, 'variation': 0.06, 'scale': 0.08,
-                    'layers': [{'type': 'height', 'kind': 'grooves', 'direction': [1, 1, 0], 'scale': 0.07, 'amp': -0.003},
-                               {'type': 'height', 'kind': 'grooves', 'direction': [1, -1, 0], 'scale': 0.07, 'amp': -0.003}]},
+                    'layers': [{'type': 'height', 'kind': 'pillows', 'scale': 0.07, 'amp': 0.004}]},
         imported={'source': 'acg_fabric086', 'tint': [0.95, 0.92, 0.80]},
         layered={'source': 'acg_fabric086', 'tint': [0.95, 0.92, 0.80],
-                 'layers': [{'type': 'height', 'kind': 'grooves', 'direction': [1, 1, 0], 'scale': 0.07, 'amp': -0.003},
-                            {'type': 'height', 'kind': 'grooves', 'direction': [1, -1, 0], 'scale': 0.07, 'amp': -0.003},
+                 'layers': [{'type': 'height', 'kind': 'pillows', 'scale': 0.07, 'amp': 0.004},
                             {'type': 'grime', 'scale': 0.2, 'seed': 12}]}),
     'glazing': dict(
         title='Glazing (canopy acrylic)',
@@ -94,7 +93,8 @@ def write():
             title = '%s, %s' % (d['title'], GLAZING_NOTE[v] if d.get('glazing') else v)
             with open(os.path.join(OUT, 'recipes', id + '.json'), 'w') as f: json.dump(swatch(id, title, d[v], d.get('glazing')), f, indent=1); f.write('\n')
             ids.append(id)
-            inst.append({'name': id, 'component': id, 'at': [round((col - 2.5) * 0.42, 3), 0, round(row * 0.45, 3)]})
+            # a row per type, the three variants side by side; rows 1.2 m apart so a close camera has nothing between
+            inst.append({'name': id, 'component': id, 'at': [round((row - 1) * 0.36, 3), 0, round(col * ROW, 3)]})
     asm = {'id': 'material_board', 'kind': 'assembly', 'description': 'Benchmark B: six materials (columns) as procedural, imported and layered (rows, front to back).',
            'components': {i: 'recipes/%s.json' % i for i in ids}, 'instances': inst}
     with open(os.path.join(OUT, 'material_board.json'), 'w') as f: json.dump(asm, f, indent=1); f.write('\n')
@@ -128,9 +128,14 @@ def main():
                             '--views', 'front', '--focus', '0.06,0.20,0@0.12', '--size', '480'], check=True)
     if a.engine:
         yds = os.path.join(BUILD, 'material_board.yds')
-        subprocess.run([sys.executable, '-B', ya, 'assemble', os.path.join(OUT, 'material_board.json'), '-o', BUILD], check=True)
+        subprocess.run([sys.executable, '-B', ya, 'assemble', os.path.join(OUT, 'material_board.json'), '-o', BUILD, '--texture-max', str(a.texture_max)], check=True)
         exe = os.path.join(REPO, 'build', 'yd')
-        subprocess.run([exe, '--assets', BUILD, '--asset-assembly', yds, os.path.join(BUILD, 'engine')], check=True)
+        shots = []
+        for col, t in enumerate(TYPES):
+            z = col * ROW
+            shots += ['--assembly-shot', '%s:0,0.26,%.3f:0,0.16,%.3f' % (t, z - 0.78, z),                 # the three, 0.78 m away
+                      '--assembly-shot', '%s_near:0.08,0.20,%.3f:0.0,0.17,%.3f' % (t, z - 0.24, z)]       # the imported one at 0.24 m
+        subprocess.run([exe, '--assets', BUILD, '--asset-assembly', yds, os.path.join(BUILD, 'engine'), *shots], check=True)
 
 
 if __name__ == '__main__':

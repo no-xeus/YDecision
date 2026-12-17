@@ -124,6 +124,8 @@ Placed place_assembly(Assets& assets, const std::string& path, const World& worl
     if (!a) return out;
     const Ground g = ground_before(world, c);
     const dvec3 origin = g.at(c.pos + g.front * ahead, 0, 0);
+    out.origin = origin;
+    out.frame = g.rot;
     struct Comp { uint32_t asset; std::shared_ptr<const Proxy> proxy; };
     std::map<std::string, Comp> comps;
     for (const yda::Placement& p : a->instances) {
@@ -131,7 +133,9 @@ Placed place_assembly(Assets& assets, const std::string& path, const World& worl
         if (it == comps.end()) {
             if (!std::filesystem::exists(p.file)) {
                 out.why = p.file + " (component of " + a->id + ") not found";
-                return Placed{{}, {}, 0, out.why};
+                Placed fail;
+                fail.why = out.why;
+                return fail;
             }
             std::string why;
             it = comps.emplace(p.file, Comp{assets.add(p.file), load_proxy(p.file, &why)}).first;

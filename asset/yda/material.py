@@ -7,6 +7,7 @@ and may add `height` (metres, + is out). Every layer takes amount (0..1), seed, 
   tint       broad colour variation          to, scale
   grime      dirt in occluded places         to, power, scale
   dust       on surfaces facing up           to, scale, facing (0..1)
+  height     kind fbm|ridged|cells|grooves|pillows (quilting: direction, direction2, fullness), amp, scale
   edge_wear  paint worn off convex edges     to, width (higher: wider), scale
   rust       spots from cavities, with drips to, scale, coverage (fraction rusted), drips (metres)
   scratches  thin straight lines             to, density, length (metres), width (metres)
@@ -139,6 +140,12 @@ def _layer(ctx, L, n):
             h = amp * smooth(0.8, 1.0, np.abs(np.sin(np.pi * (ctx.P @ d) / s)))
         elif k == 'cells':
             h = amp * ctx.noise(noise.cells, s, seed)
+        elif k == 'pillows':
+            # quilting: cells `scale` metres across along two directions, rounded tops, stitched seams between
+            d1 = np.asarray(L.get('direction', [1, 1, 0]), float); d1 /= np.linalg.norm(d1)
+            d2 = np.asarray(L.get('direction2', [1, -1, 0]), float); d2 /= np.linalg.norm(d2)
+            fu = (ctx.P @ d1 / s) % 1.0; fv = (ctx.P @ d2 / s) % 1.0
+            h = amp * (np.sin(np.pi * fu) * np.sin(np.pi * fv)) ** float(L.get('fullness', 0.5))
         else:
             fn = {'fbm': noise.fbm, 'ridged': noise.ridged}[k]
             h = amp * ctx.noise(fn, s, seed, octaves=int(L.get('octaves', 5)))

@@ -136,7 +136,8 @@ other assemblies (flattened, with name paths such as `north/wall_a`).
   is present and unchanged since it was written, that keys are unique, and that the transforms are sound.
 * In the game, `yda::read_assembly` reads manifests and `place_assembly` (src/yard) adds each component once, places
   the instances on the ground and fixes those at scale 1 for collision.
-  `./build/yd --asset-assembly build/assets/assemblies/spine.yds DIR` takes an overview and an eye-height picture.
+  `./build/yd --asset-assembly build/assets/assemblies/spine.yds DIR` takes an overview and an eye-height picture;
+  `--assembly-shot NAME:EX,EY,EZ:AX,AY,AZ` (repeatable) adds a picture from an eye to a target in manifest space (+y up, −z front).
 
 Examples: `asset/recipes/components/hull_section.json` (a trim-textured pressure-hull ring with fore, aft and hardpoint
 sockets) and `asset/recipes/assemblies/`: `spine` (four sections flange to flange, one turned a quarter, drums on the

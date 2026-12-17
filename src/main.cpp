@@ -35,6 +35,7 @@ struct Options {
     std::string craft_only;             // --craft-only: runs whose name starts so (e.g. bench_capital_400)
     std::string craft_inspect;          // folder for one catalog ship's inspection pictures (--craft-only names it)
     std::string asset_assembly, assembly_out;   // an assembly manifest (.yds) and where its pictures go
+    std::vector<std::string> assembly_shots;    // NAME:EX,EY,EZ:AX,AY,AZ extra assembly pictures, manifest space (+y up, -z front)
     std::string asset_diverse;          // folder for distinct assets against instances of one, shadows from meshes or boxes
     VkExtent2D size{1600, 900};
     bool studio = false;
@@ -1247,6 +1248,21 @@ static void asset_assembly(const Options& o, const World& world) {
         std::vector<uint8_t> rgba;
         gpu.read_back(rgba);
         save_png(o.assembly_out + "/assembly_" + names[v] + ".png", gpu.size, rgba);
+    }
+    // Extra pictures aimed in manifest space: NAME:EYE:AT, each x,y,z metres (+y up, -z front), for close inspection.
+    for (const std::string& shot : o.assembly_shots) {
+        const size_t c1 = shot.find(':'), c2 = shot.find(':', c1 + 1);
+        dvec3 p[2];
+        if (c1 == std::string::npos || c2 == std::string::npos ||
+            sscanf(shot.c_str() + c1 + 1, "%lf,%lf,%lf", &p[0].x, &p[0].y, &p[0].z) != 3 ||
+            sscanf(shot.c_str() + c2 + 1, "%lf,%lf,%lf", &p[1].x, &p[1].y, &p[1].z) != 3)
+            throw std::runtime_error("--assembly-shot " + shot + ": NAME:EX,EY,EZ:AX,AY,AZ");
+        const dvec3 eye = placed.origin + placed.frame * p[0], at = placed.origin + placed.frame * p[1];
+        const Scene s = scene(eye, at);
+        for (int i = 0; i < 360; ++i) r.draw(s, [](VkCommandBuffer) {});      // let the near texture levels stream in
+        std::vector<uint8_t> rgba;
+        gpu.read_back(rgba);
+        save_png(o.assembly_out + "/assembly_" + shot.substr(0, c1) + ".png", gpu.size, rgba);
     }
     const auto& a = r.assets().stats;
     printf("assembly %s: %zu instances of %zu files, %zu fixed for collision; all drawable after %d frames; at eye height %zu drawn in %zu draws, %.1f k triangles; %.1f MiB resident; %d validation messages\n",
@@ -3276,8 +3292,9 @@ int main(int argc, char** argv) {
         else if (a == "--craft-inspect" && next) o.craft_inspect = argv[++i];
         else if (a == "--asset-diverse" && next) o.asset_diverse = argv[++i];
         else if (a == "--asset-assembly" && i + 2 < argc) o.asset_assembly = argv[++i], o.assembly_out = argv[++i];
+        else if (a == "--assembly-shot" && next) o.assembly_shots.push_back(argv[++i]);
         else {
-            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder | --asset-assembly manifest.yds folder | --asset-diverse folder] [--assets folder]\n");
+            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder | --asset-assembly manifest.yds folder [--assembly-shot NAME:EX,EY,EZ:AX,AY,AZ ...] | --asset-diverse folder] [--assets folder]\n");
             return 2;
         }
     }

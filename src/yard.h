@@ -37,6 +37,8 @@ struct Placed {
     std::vector<Fixed> fixed;
     size_t components = 0;
     std::string why;              // empty when it loaded
+    glm::dvec3 origin{0};         // where manifest (0, 0, 0) landed
+    glm::dquat frame{1, 0, 0, 0}; // manifest axes (+y up, -z front) in the world
 };
 Placed place_assembly(Assets& assets, const std::string& path, const World& world, const Camera& c, double ahead, uint32_t first_id = 1u << 24);
 // The shadow box of a prop: its drawn bounds, as a thing that is not drawn itself.

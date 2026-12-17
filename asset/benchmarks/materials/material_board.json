@@ -27,7 +27,7 @@
    "name": "matb_coating_procedural",
    "component": "matb_coating_procedural",
    "at": [
-    -1.05,
+    -0.36,
     0,
     0.0
    ]
@@ -36,153 +36,153 @@
    "name": "matb_coating_imported",
    "component": "matb_coating_imported",
    "at": [
-    -1.05,
+    0.0,
     0,
-    0.45
+    0.0
    ]
   },
   {
    "name": "matb_coating_layered",
    "component": "matb_coating_layered",
    "at": [
-    -1.05,
+    0.36,
     0,
-    0.9
+    0.0
    ]
   },
   {
    "name": "matb_metal_procedural",
    "component": "matb_metal_procedural",
    "at": [
-    -0.63,
+    -0.36,
     0,
-    0.0
+    1.2
    ]
   },
   {
    "name": "matb_metal_imported",
    "component": "matb_metal_imported",
    "at": [
-    -0.63,
+    0.0,
     0,
-    0.45
+    1.2
    ]
   },
   {
    "name": "matb_metal_layered",
    "component": "matb_metal_layered",
    "at": [
-    -0.63,
+    0.36,
     0,
-    0.9
+    1.2
    ]
   },
   {
    "name": "matb_rubber_procedural",
    "component": "matb_rubber_procedural",
    "at": [
-    -0.21,
+    -0.36,
     0,
-    0.0
+    2.4
    ]
   },
   {
    "name": "matb_rubber_imported",
    "component": "matb_rubber_imported",
    "at": [
-    -0.21,
+    0.0,
     0,
-    0.45
+    2.4
    ]
   },
   {
    "name": "matb_rubber_layered",
    "component": "matb_rubber_layered",
    "at": [
-    -0.21,
+    0.36,
     0,
-    0.9
+    2.4
    ]
   },
   {
    "name": "matb_fabric_procedural",
    "component": "matb_fabric_procedural",
    "at": [
-    0.21,
+    -0.36,
     0,
-    0.0
+    3.6
    ]
   },
   {
    "name": "matb_fabric_imported",
    "component": "matb_fabric_imported",
    "at": [
-    0.21,
+    0.0,
     0,
-    0.45
+    3.6
    ]
   },
   {
    "name": "matb_fabric_layered",
    "component": "matb_fabric_layered",
    "at": [
-    0.21,
+    0.36,
     0,
-    0.9
+    3.6
    ]
   },
   {
    "name": "matb_insulation_procedural",
    "component": "matb_insulation_procedural",
    "at": [
-    0.63,
+    -0.36,
     0,
-    0.0
+    4.8
    ]
   },
   {
    "name": "matb_insulation_imported",
    "component": "matb_insulation_imported",
    "at": [
-    0.63,
+    0.0,
     0,
-    0.45
+    4.8
    ]
   },
   {
    "name": "matb_insulation_layered",
    "component": "matb_insulation_layered",
    "at": [
-    0.63,
+    0.36,
     0,
-    0.9
+    4.8
    ]
   },
   {
    "name": "matb_glazing_procedural",
    "component": "matb_glazing_procedural",
    "at": [
-    1.05,
+    -0.36,
     0,
-    0.0
+    6.0
    ]
   },
   {
    "name": "matb_glazing_imported",
    "component": "matb_glazing_imported",
    "at": [
-    1.05,
+    0.0,
     0,
-    0.45
+    6.0
    ]
   },
   {
    "name": "matb_glazing_layered",
    "component": "matb_glazing_layered",
    "at": [
-    1.05,
+    0.36,
     0,
-    0.9
+    6.0
    ]
   }
  ]

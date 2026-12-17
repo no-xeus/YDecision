@@ -30,21 +30,27 @@ Vulkan, art and performance are reported separately: the Vulkan run is functiona
 
 ## Benchmarks
 
-**B · materials: ran; not visually accepted.** `python3 -B tools/production_authoring/material_board.py [--engine]`
-builds 18 swatches (coating, exposed metal, rubber, woven fabric, insulation, glazing × procedural, imported, imported +
-layers) into `build/benchmarks/materials/` with CPU boards, close-ups, 12 cm macros and the Vulkan assembly capture.
-Findings:
-1. Imported scans clearly beat the procedural presets on brushed metal, rubber and linen (visible structure in the
-   macros); the procedural fabric and insulation have no weave at all.
-2. Layers over imported scans barely show on metal and coating at these scales; the coating's edge wear draws as a bright
-   rim line, not wear.
-3. Quilting from two crossed `height` groove layers renders in Vulkan as bold diagonal stripes, not quilted cells: wrong
-   tool for quilting (needs a cell or pillow height pattern).
-4. The CPU sheet uses vertex normals only (no normal maps) and caps textures at 512 px, so relief cannot be judged there;
-   the Vulkan assembly camera is fixed and too far for gate E.
-5. Metal009's colour map (0.29 linear) fails `METAL_ALBEDO`; scaled 1.85 in the recipe, recorded. Metal027 is metallic in
-   the scan and was used as paint with `metal: 0`.
-6. `yd-asset assemble` rebuilt the hero swatches at 2048 px (289 MiB of files): benchmark-only cost, pass a texture cap.
+**B · materials: ran; partly accepted by inspection, not by the creator.**
+`python3 -B tools/production_authoring/material_board.py [--engine]` builds 18 swatches (coating, exposed metal, rubber,
+woven fabric, insulation, glazing × procedural, imported, imported + layers) into `build/benchmarks/materials/`: CPU
+boards, close-ups, 12 cm macros, and Vulkan pictures of each row at 0.78 m and of the imported swatch at 0.24 m
+(`engine/assembly_<type>[_near].png`, through the new `--assembly-shot`). Agent inspection of the Vulkan pictures (2026-12-18):
+
+| Type | Procedural | Imported | Imported + layers |
+|---|---|---|---|
+| Coating | plausible flat dark paint | dark paint with faint scan relief | indistinguishable from imported: the narrowed edge wear no longer shows; first try drew a bright rim line |
+| Exposed metal | smooth, reflective, no brushing | reads as brushed steel at 0.24 m | grime smudges visible; scratches not |
+| Rubber | flat | granular relief clear at 0.24 m | dust visible |
+| Woven fabric | no weave (2 mm grooves below what reads) | linen weave visible; tint is a saturated mid blue | grime faint |
+| Insulation | quilted cells read correctly (`pillows`) | plain scan | scan + quilting reads as a quilted blanket |
+| Glazing | clear | dust invisible | dust and scratches invisible: glazing shading does not show its texture layers |
+
+Findings that stand: imported scans beat the presets wherever surface structure matters; procedural weave needs real
+geometry-scale patterns; glazing weathering needs engine support (texture in the glazing pass) before it can be authored;
+edge wear needs tuning per part, not one setting. Two crossed groove layers made stripes, not quilting: replaced with the
+new `height` kind `pillows`. Metal009's colour map (0.29 linear) fails `METAL_ALBEDO` and is scaled 1.85 in the recipe;
+Metal027 (metallic in the scan) is used as paint with `metal: 0`. The CPU sheet has no normal maps: it is not evidence for
+gate E.
 
 **A · MSF-33 nose and canopy, C · cockpit section with the seated figure, D · cross-domain asset: not started.**
 Known input for C: the measured body reaches about 0.60 m to a grip from the shoulder; MSF33Study.md P3 estimated
@@ -58,10 +64,8 @@ not replace working cockpit systems to fix geometry.
 
 ## Continue here
 
-1. **Close Vulkan camera for materials** (gate E): add `--asset-assembly-focus X,Y,Z@DIST` (or a camera list in the
-   assembly) in `src/main.cpp asset_assembly`; capture each benchmark column at 0.6 m.
-2. **Quilting**: add a `height` kind `pillows` (cells with rounded tops, seams between) to `yda/material._layer`; rebuild
-   Benchmark B; fix the coating edge wear (narrower, broken by noise); judge from Vulkan pictures, then `workspace review`.
+1. Done: `--assembly-shot` close Vulkan pictures; `pillows` quilting. Open from B: coating edge wear between the two
+   tries; procedural weave; glazing texture in the engine's glazing pass (engine work, separate decision).
 3. **Benchmark A**: `yd-asset workspace create msf33_nose --kind spacecraft`; `reference add` the local three-view
    (`.YD-msf33/Spacecraft/References/msf33_threeview.png`, local only) per view with crops from `tools/msf33/reference.py`;
    annotate nose tip, radome joint, canopy arc start/end, chine line; calibrate from the study's ship coordinates; loft the
