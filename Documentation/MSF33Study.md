@@ -332,7 +332,7 @@ These are measurements, not budgets. The screen atlas adds one draw of up to 8 q
 * The HUD symbology is thin at this capture size. The boresight and flight-path marker are small, and a velocity marker is only drawn above 5 m/s.
 
 **Continuation (P6, P7).**
-1. P6 route: `./build/yd --validate --craft-bench build/bench_msf33 --craft-only msf33_study` runs the catalog ship as an aircraft: placed, started via `ready()`, boarded, flown, both camera views. Then extend `craft_bench` with: a cold ground start by hand from the panel; canopy, board and seat; climb out to vacuum; return, land, shut down and exit. Record FPS/TPS pictures at each stage.
+1. P6 route (not yet verified: the first run on 2026-12-17 was stopped by the host for low memory after more than 10 minutes, with no scenes written; close other programs or run it alone). `./build/yd --validate --craft-bench build/bench_msf33 --craft-only msf33_study` runs the catalog ship as an aircraft: placed, started via `ready()`, boarded, flown, both camera views. Then extend `craft_bench` with: a cold ground start by hand from the panel; canopy, board and seat; climb out to vacuum; return, land, shut down and exit. Record FPS/TPS pictures at each stage.
 2. P7: production PBR materials (panel paint, worn metal, rubber, glass); daylight, hangar, night and orbit lighting captures; LOD and texture budgets, draw calls, VRAM, CPU/GPU frame times, load and incremental compile times. Keep measurements apart from estimates.
 3. Draw dressing instances in `tools/msf33/render_views` (or the shared renderer) so the offline sheets show the switch pieces.
 
