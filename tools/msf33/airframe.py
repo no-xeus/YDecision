@@ -8,7 +8,8 @@ Everything here is parametric: change a table below and rebuild (tools/build_msf
 surfaces, canopy, gear, doors) are their own recipes, authored about their hinge so the SDK joint can turn them.
 """
 import math
-from geom import curve, r3, airfoil_ring, surface_section, unit, cross, sub, add, mul, lerp, smooth
+from functools import lru_cache
+from .geom import curve, r3, airfoil_ring, surface_section, unit, cross, sub, add, mul, lerp, smooth
 
 # ---------------------------------------------------------------- the body: radome, forward fuselage, centre, tail
 # Stations (z): core half-width, core top, belly, chine half-span, chine height, spine rise, spine half-width
@@ -30,7 +31,7 @@ CHINE_Y = curve([(-9.0, 0.0), (-7.0, -0.02), (-4.0, -0.03), (0.0, -0.03), (6.0, 
 SPINE = curve([(-9.0, 0.0), (-3.4, 0.0), (-2.92, 0.50), (-2.4, 0.47), (-2.0, 0.44), (-0.5, 0.32), (2.0, 0.24), (5.0, 0.16), (7.2, 0.08), (8.9, 0.0)])
 SPINE_W = curve([(-9.0, 0.30), (-2.7, 0.42), (0.0, 0.34), (5.0, 0.26), (8.9, 0.12)])
 CHINE_EDGE_DEG = 1.2     # half-angle of the chine edge seen from the hull centre: thickness grows with span
-SEG = 176                # hull angular samples (multiple of 4)
+SEG = 64                # hull angular samples (multiple of 4)
 
 
 FILLET_UP = curve([(-9.0, 0.30), (-6.6, 0.30), (-4.0, 0.26), (-2.0, 0.30), (0.0, 0.40), (3.0, 0.46), (6.6, 0.44), (8.9, 0.30)])
@@ -44,6 +45,7 @@ def _relax(ys, k=6):
     return ys
 
 
+@lru_cache(maxsize=256)
 def body_section(z):
     """Explicit section points of the body at z, star-shaped about (0, chine height): a core with a narrow dorsal
     spine, blended by concave fillets into thin lateral chines; flat belly."""
@@ -98,7 +100,7 @@ def body_point(z, theta):
 # Angles of the body's sharp chine edges and of the cutouts, sampled exactly.
 EDGE = CHINE_EDGE_DEG
 BODY_THETA = [90 - EDGE, 90, 90 + EDGE, 270 - EDGE, 270, 270 + EDGE]
-CANOPY_THETA = 50.0                     # the cockpit opening reaches this far round from the top
+CANOPY_THETA = 79.0                     # the cockpit opening reaches this far round from the top
 CANOPY_Z = (-5.78, -2.92)
 WINDSCREEN_Z = -4.98                    # the fixed windscreen ahead, the hinged canopy behind
 NOSE_BAY = dict(z=(-7.08, -5.46), theta=(152.0, 208.0))
@@ -110,7 +112,7 @@ def body_hull():
     st = [{"z": z, "section": {"points": [p for p in body_section(z)[0]], "y": round(body_section(z)[1], 4)}} for z in BODY_STATIONS]
     return {
         "stations": st, "seg": SEG, "step": 0.3, "theta": BODY_THETA,
-        "layers": [{"kind": "structure", "thickness": 0.012}, {"kind": "finish", "thickness": 0.004}],
+        "layers": [{"kind": "structure", "thickness": 0.004}, {"kind": "finish", "thickness": 0.001}],
         "cutouts": [
             {"name": "cockpit", "z": list(CANOPY_Z), "theta": [-CANOPY_THETA, CANOPY_THETA]},
             {"name": "nose_gear_bay", "z": list(NOSE_BAY['z']), "theta": list(NOSE_BAY['theta'])},
@@ -171,7 +173,7 @@ def wing_fixed():
 def control_surface(x0, x1, n=4):
     """Loft sections of a wing control surface and its hinge line (two points, ship axes): the hinge runs through the
     centre of the surface's round nose."""
-    from geom import thickness
+    from .geom import thickness
     xs = [lerp(x0 + 0.006, x1 - 0.006, i / (n - 1)) for i in range(n)]
     secs = [wing_section(x, HINGE + GAP, 1.0) for x in xs]
     def at(x):
@@ -273,8 +275,12 @@ def nozzle_parts():
              profile=[[0.0, 0.62], [0.08, 0.58], [0.16, 0.44], [0.20, 0.24], [0.20, 0.0]]),
     ]
     for k, rr in enumerate((0.36, 0.25)):
-        ring = [[c[0] + rr * math.cos(2 * math.pi * i / 24), c[1] + rr * math.sin(2 * math.pi * i / 24), NOZZLE_Z - 0.05 - 0.04 * k] for i in range(25)]
-        parts.append(dict(name="flame_holder_%d" % k, shape="tube", path=[r3(p) for p in ring], radius=0.018, seg=6, material="heat_metal"))
+        # Revolve a closed hexagonal profile. Sweeping a capped tube back onto
+        # its first point leaves two cap fans on top of each other at the join.
+        profile = [r3([rr + 0.018 * math.cos(j * math.pi / 3), 0.018 * math.sin(j * math.pi / 3)])
+                   for j in range(7)]
+        parts.append(dict(name="flame_holder_%d" % k, shape="lathe", profile=profile, seg=24,
+                          at=[c[0], c[1], NOZZLE_Z - 0.05 - 0.04 * k], rot=[90, 0, 0], material="heat_metal"))
     # petals: thin curved plates from the shroud lip aft, slightly convergent then divergent
     for i in range(PETALS):
         a0 = 2 * math.pi * (i + 0.04) / PETALS; a1 = 2 * math.pi * (i + 0.96) / PETALS
@@ -328,12 +334,20 @@ def canopy_point(z, u, lift=0.0):
 def canopy_normal(z, u, e=1e-3):
     a = canopy_point(z, min(u + e, 1)); b = canopy_point(z, max(u - e, -1))
     c = canopy_point(min(z + e, CANOPY_Z[1]), u); d = canopy_point(max(z - e, CANOPY_Z[0]), u)
-    n = unit(cross(sub(a, b), sub(c, d)))
-    return n if n[1] >= 0 or abs(u) > 0.9 else mul(n, -1)
+    return unit(cross(sub(c, d), sub(a, b)))
 
 
 def band(z0, z1, u0, u1, out=0.035, inn=0.0, nz=6, nu=6):
     """A frame member lying on the canopy surface over z0..z1 and u0..u1, `out` metres proud and `inn` below it."""
+    if u1 - u0 > 1:
+        # Loft a narrow bow across the arch. Capping the full arch at either
+        # end of its z span would fan triangles through the pilot's sightline.
+        secs = []
+        for j in range(nu):
+            u = lerp(u0, u1, j / (nu - 1))
+            secs.append([r3(canopy_point(z, u, lift)) for z, lift in
+                         ((z0, out), (z1, out), (z1, -inn), (z0, -inn))])
+        return secs
     secs = []
     for i in range(nz):
         z = lerp(z0, z1, i / (nz - 1))

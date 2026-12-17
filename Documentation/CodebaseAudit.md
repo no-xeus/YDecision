@@ -207,3 +207,7 @@ Tables are in AssetAuthoring.md.
 Pre-existing on engine: a hard dark square in "from behind, as T shows it".
 Not checked: play in a window, a restart with placed assets (the yard is not saved), plants growing through props, and
 other devices. Not merged into engine; that waits for review.
+
+## MSF-33 study
+
+The native study package compiles and its 12 assets validate. The exported gear and cockpit fit checks use the rendered meshes. Compiler collision remains approximate and runtime ground contact still uses structural geometry. See [MSF33Study.md](MSF33Study.md) for reproduction and results.

@@ -4,24 +4,22 @@ A bespoke native SDK mesh study reconstructed from the supplied three-view conce
 ## Geometry
 18 m nose-to-tail, 14.1 m span (the reference plan-view ratio is approximately 0.78), single seat. Ship axes x right, y up, -z forward. The supplied aircraft's clipped outer wing leading edges generally sweep aft, despite the earlier forward-sweep direction for another aircraft. Twin outboard aft nacelles, narrow dorsal spine, broad blended chines, inward-canted fins and three gear legs are separate editable constructions. No downloaded model or textures. The dark canopy is deliberately open-framed; the native asset material path does not provide verified transparent glazing. The cockpit has actual mesh switches, pedals, seat, HUD frame and three static display housings. These are geometry studies, not operational switches or state displays.
 
-## Build
-From the repository root on this branch:
+## Build and inspect
+
 ```sh
 cmake -S . -B build
 cmake --build build --target yd-craft
-python3 tools/build_msf33.py --texture-max 512
+python3 -B tools/build_msf33.py --views --check-fit
 ```
-For a higher-resolution visual check, rerun with --texture-max 1024 (trim density is a draft).
-For the SDK's CPU preview sheet (separate output, no shipping bake):
-```sh
-asset/yd-asset build asset/recipes/ships/msf33_exterior.json -o build/msf33-preview --texture-max 512 --no-blender
-asset/yd-asset build asset/recipes/ships/msf33_cockpit.json -o build/msf33-preview --texture-max 512 --no-blender
-build/yd-craft inspect craft/ships/msf33_study.ship.json summary
-```
-The wrapper uses the SDK compiler and asset builder, produces a ship-local dressing index, replaces the room's generic mesh with the bespoke cockpit and the whole-ship box stand-in with the authored exterior's LOD chain. The existing benchmark fixtures and default engine branch are not changed. Gear is attached to three slider joint definitions; mesh and compiler collision need comparison. The existing playable craft selector is hard-coded to its benchmark list: this draft is not yet a selectable player craft. The flight definition is preliminary; no flight-envelope, cockpit clearance, hydraulic or thermal system validation is claimed. Next acceptance is native build/validate, three-view render, collision inspection, true glazing and live physical instrument binding, then selector/flight test. No build, Vulkan render or CTest was executed in the connector-only authoring environment.
 
-## Checkpoint 2026-12-17 (in progress, not accepted)
-Done: merged feature/spacecraft-sdk 925783b; fixed COMPONENT_OVERLAP (wing/roll boxes); the definition now validates (3 JOINT_SWEEP warnings: gear retract into tanks/actuator). New SDK tool `asset/yd-asset views FILE.yda[@x,y,z[@rx,ry,rz]]... -o OUT.png` (ortho front/rear/top/bottom/left/right + two 3/4 views, 1 m grid, silhouettes, `--reference VIEW=PNG` overlay). Hull spec key `theta` adds exact sample angles (sharp chines).
-Blocker: the build fails at msf33_exterior MANIFOLD (0.0029 > 0.002); the draft is disconnected primitives (cone nose, slab chines, tube canopy rails). The three-view reference is not on this machine: place it locally and pass it with `--reference`.
-In progress: `tools/msf33/geom.py`, `tools/msf33/airframe.py` — parametric source (body/radome hull with chines, spine, canopy and nose-gear cutouts; nacelle hulls with main-gear bays; wing with flap/aileron cut-outs and hinge lines; canted fins with rudders; ventral fins; beaver tail with pitch flaps; segmented nozzles; canopy surface, frame bands, glass sheets). Not yet written: the recipe writer (materials, parts, per-piece recipes about hinges), the generated ship definition.
-Next, in order: recipe writer → build → `views` iteration; packaging (nose gear aft into bay at z -7.1..-5.5, mains forward into nacelle bays z 1.0..3.0, ground y ≈ -1.78); SDK: gear-leg ground contact from posed landing_gear (vessel.cpp uses structure corners now), follower joints for gear doors, control-surface joints driven by flight controls, per-component dressing assets, glass asset pipeline, cockpit controls schema and Lamp-thing displays (no ImGui), data-driven startup procedure; add msf33 to CraftPlay selector; bench captures.
+The wrapper uses the tracked ship JSON as a template. It generates native recipes, a packaged ship definition, compiler collision, and dressing in `build/assets/craft/msf33_study/`. Use the generated definition with `yd-craft inspect` or `yd-craft validate`. The original exterior recipe is the baseline. The new shell comes from `tools/msf33/airframe.py` and `recipes.py`. Use `--texture-max 1024` for a higher-resolution bake and `--reference top=PATH.png --reference-span METRES` to overlay a local crop.
+
+## Checkpoint · 2026-12-17
+
+The 512 px package validates all 12 assets and the generated ship definition without warnings. The CPU sheets show the parked and retracted craft from eight angles, with a separate side view of the compiler collision. Exported bounds with gear down are 14.10 m wide × 4.31 m high × 17.85 m long.
+
+The nose gear folds aft through 98° and the two mains fold forward through 87°. The wheel bottoms align at y = −1.780 m. Blender checked 275 sampled poses against the exported fixed mesh. At full stow the minimum measured vertical clearance was 48 mm for the nose and 41 mm for the mains. The cockpit mesh clears the exterior pieces at rest. The compiler uses approximate collision boxes and the game still uses structural ground contacts.
+
+CMake built successfully. CTest passed 43 tests in the initial run. The two LeakSanitizer tests passed when rerun outside the sandbox with their fixtures. Vulkan and runtime performance were unmeasured. The original three-view sheet was unavailable for comparison.
+
+Next SDK gates are posed wheel contact, gear doors, control-surface and canopy binding, glazing, live cockpit instrumentation and startup, then selector and flight checks. Hinge-local exterior meshes have authored pivots in `hinges.json` and are displayed at rest by the dressing index.

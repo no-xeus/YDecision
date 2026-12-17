@@ -64,3 +64,4 @@
 |IMPLEMENTED|Prop::hold: assets kept resident without drawing; SDK ships hold their pieces while the eye is within 1.5 km|Required geometry ready on sudden camera cuts; costs the whole ship's coarse-to-distance groups on the card.|
 |PROPOSED|test_aircraft gains two roomless damage regions; a roomless region's hole is its lost structure layer|Fixture change made on request; serviced from outside.|
 |PROPOSED|SDK ship geometry in the game is benchmark geometry from tools/craft_assets.py (boxes, flat paint, cabin-lamp interiors, damage as engine boxes), kept in the build tree apart from production art|Shows scale, layout and streaming only. Art direction for SDK ships stays open.|
+|IMPLEMENTED|The MSF-33 study builds a layered parametric shell and packs three hinged gear legs into authored bays.|Provisional study geometry. Exported meshes and gear sweep checked on CPU. See MSF33Study.md.|
