@@ -18,3 +18,7 @@ For first-world terrain, biome, flora, climate or ecosystem tasks, read [Documen
 ## Spacecraft SDK / Opus handoff
 
 For spacecraft authoring, flight, onboard systems or ship runtime work, read [Documentation/SpacecraftDesign.md](Documentation/SpacecraftDesign.md) and [Documentation/SpacecraftSDKHandoff.md](Documentation/SpacecraftSDKHandoff.md). The design contract records the newer creator decisions; the historical Spacecraft.md audit is evidence of an earlier checkout, not a replacement specification. Follow the S0–S10 acceptance gates, preserve existing gameplay, and report verified results separately from proposals. Work on feature/spacecraft-sdk until reviewed.
+
+## Planetary environment authoring / Astra handoff
+
+For geographic editing, world population, architecture, infrastructure or environment rendering tasks on feature/planet-authoring, read [Documentation/PlanetAuthoringDesign.md](Documentation/PlanetAuthoringDesign.md) and [Documentation/PlanetAuthoringHandoff.md](Documentation/PlanetAuthoringHandoff.md). Reuse integrated P0–P7/A0–A7; do not redo them. Keep authored content separate from persistent simulation edits, use local origins and double world transforms, follow E0–E10 acceptance gates. Do not merge or alter other agents' worktrees.
