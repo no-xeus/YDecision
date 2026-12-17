@@ -57,7 +57,6 @@ def check(package):
     wheels, faces = mesh(package, dressing["types"]["msf_gear"])
     shell = json.loads((package / "recipes/msf33_exterior.json").read_text())
     body = envelope(shell["hulls"]["body"])
-    nacelle = envelope(next(part for part in shell["parts"] if part["name"] == "nacelle"))
     for component in ship["components"]:
         if component["type"] != "msf_gear":
             continue
@@ -76,10 +75,8 @@ def check(package):
             leg = BVHTree.FromPolygons(posed, faces, all_triangles=True)
             if skin.overlap(leg):
                 raise ValueError(f"{component['id']} intersects the fixed skin at {angle:g} degrees")
-        nose = component["id"] == "gear_nose"
-        # Both nacelles come from the same starboard hull recipe.
-        posed[:, 0] = np.abs(posed[:, 0]) if not nose else posed[:, 0]
-        clearance = stowed_clearance(body if nose else nacelle, posed)
+        # Every leg stows inside the blended body (the mains between fuselage and nacelle).
+        clearance = stowed_clearance(body, posed)
         if clearance <= 0:
             raise ValueError(f"{component['id']} protrudes from the hull when stowed ({clearance:.3f} m)")
         print(f"{component['id']} clears the fixed skin at {samples} poses. Wheel bottom {ground:.3f} m. "

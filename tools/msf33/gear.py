@@ -1,5 +1,5 @@
 """Pack the three gear legs into the study's hull openings. Dimensions in ship metres."""
-from .airframe import MAIN_BAY, NOSE_BAY
+from .airframe import MAIN_BAY, MAIN_X, NOSE_BAY
 from .geom import r3
 
 GROUND = -1.78
@@ -23,7 +23,7 @@ def install(ship, gear):
     types["msf_tank"]["size"][2] = 1.5
     parts = {c["id"]: c for c in ship["components"]}
     ship["joints"] = []
-    for side, x in (("nose", 0), ("port", -2.63), ("starboard", 2.63)):
+    for side, x in (("nose", 0), ("port", -MAIN_X), ("starboard", MAIN_X)):
         nose = side == "nose"
         z = NOSE_BAY["z"][0] + 0.17 if nose else MAIN_BAY["z"][1] - 0.26
         name = "gear_" + side

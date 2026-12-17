@@ -57,6 +57,7 @@ def exterior(provenance):
                            ("ventral_fin", a.ventral()), ("tail", a.tail_fixed())):
         fixed.append(dict(loft(name, sections), mirror="x"))
     fixed.extend(dict(p, mirror="x") for p in a.nozzle_parts())
+    fixed.extend(dict(p, mirror="x") for p in a.intake_parts())
     fixed.extend(frame("windscreen", a.CANOPY_Z[0], a.WINDSCREEN_Z))
     shell = recipe("msf33_exterior", fixed, provenance)
     shell["hulls"] = {"body": body}

@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 from msf33.gear import install
 from msf33.recipes import exterior
+from msf33.reference import crops
 
 ROOT = Path(__file__).resolve().parents[1]
 SHIP = ROOT / "craft/ships/msf33_study.ship.json"
@@ -27,7 +28,7 @@ def view_item(target, file, at, angle=0):
     return f"{target / file}@" + ",".join(map(str, at)) + f"@{angle},0,0"
 
 
-def render_views(target, ship, dressing, references):
+def render_views(target, ship, dressing, references, extra=()):
     fixed = [view_item(target, file, dressing["offsets"].get(file, [0, 0, 0]))
              for file in dressing["whole_exterior"]]
     fixed.append(view_item(target, dressing["rooms"]["cockpit"], [0, 0, 0]))
@@ -45,7 +46,7 @@ def render_views(target, ship, dressing, references):
             co, si = math.cos(math.radians(angle)), math.sin(math.radians(angle))
             at = [p + v for p, v in zip(j["at"], [x, co * y - si * z, si * y + co * z])]
             items.append(view_item(target, dressing["types"][c["type"]], at, angle))
-        subprocess.run(ASSET + ["views", *items, "-o", target / f"{pose}.png", *references], check=True)
+        subprocess.run(ASSET + ["views", *items, "-o", target / f"{pose}.png", *references, *extra], check=True)
 
 
 def build(target, args):
@@ -93,7 +94,8 @@ def build(target, args):
         references = [item for ref in args.reference for item in ("--reference", ref)]
         if args.reference_span is not None:
             references.extend(["--reference-span", str(args.reference_span)])
-        render_views(target, ship, dressing, references)
+        extra = ["--size", str(args.view_size)] + (["--views", args.view_list] if args.view_list else [])
+        render_views(target, ship, dressing, references, extra)
         subprocess.run([craft, "render", definition, target / "collision.png", "--overlay", "collision",
                         "--side", "--width", "1024"], check=True)
 
@@ -105,13 +107,18 @@ def main():
     parser.add_argument("--texture-max", type=int, default=512)
     parser.add_argument("--views", action="store_true", help="render parked, retracted and compiler collision views")
     parser.add_argument("--reference", action="append", default=[], metavar="VIEW=PNG", help="local ortho overlay")
+    parser.add_argument("--view-size", type=int, default=512, help="pixels per view tile")
+    parser.add_argument("--view-list", help="comma list of views (default: all eight)")
+    parser.add_argument("--reference-sheet", type=Path, help="the local MSF-33 three-view sheet: cut and overlay it")
     parser.add_argument("--reference-span", type=float, help="width in metres across each reference crop")
     parser.add_argument("--check-fit", action="store_true", help="test exported meshes through the gear sweep in Blender")
     args = parser.parse_args()
-    if (args.reference or args.reference_span is not None) and not args.views:
+    if (args.reference or args.reference_span is not None or args.reference_sheet) and not args.views:
         parser.error("reference overlays require --views")
     target = args.out.resolve() / "msf33_study"
     target.parent.mkdir(parents=True, exist_ok=True)
+    if args.reference_sheet:
+        args.reference += crops(args.reference_sheet, target.parent / "msf33_reference")
     # A failed compile, bake or fit check leaves the previous package usable.
     # Serialize publication when multiple authors build to the same folder.
     with TemporaryDirectory(prefix=".msf33-build-", dir=target.parent) as stage:

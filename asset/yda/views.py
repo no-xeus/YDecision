@@ -9,7 +9,9 @@ sheet(items, out, size=512, views=VIEWS, ...) -> dict (the picture's facts)
   Writes one PNG: views in rows of four, each `size` px square, all orthographic views at the same metres per pixel.
   A 1 m grid is drawn behind the orthographic views; every fifth line brighter.
   reference: {view name: png path} drawn under that view at the same scale (the picture's middle at the model's middle,
-  `reference_span` metres across), for tracing.
+  `reference_span` metres across), for tracing. A path may end in @METRES, that picture's own span (three-view sheets
+  often draw each view at its own scale). The reference's silhouette (whatever is not pure white page) is outlined in
+  cyan over the model too, so a model larger than the reference still shows where it oversteps.
 
 CLI: yd-asset views FILE[@x,y,z[@rx,ry,rz]]... -o OUT.png [--size 512] [--views front,top,...] [--flat] [--json]
 """
@@ -143,19 +145,29 @@ def sheet(items, out, size=512, views=None, flat=False, reference=None, referenc
                 c = (0.30, 0.31, 0.34) if k % 5 else (0.45, 0.46, 0.50)
                 if 0 <= x < size: back[:, x] = c
                 if 0 <= y < size: back[y, :] = c
-            if reference and v in reference:
-                ref = png.read(reference[v]).astype(float) / 255
-                if ref.ndim == 2: ref = ref[..., None]
-                ref = ref[..., :3] if ref.shape[2] >= 3 else np.repeat(ref[..., :1], 3, 2)
-                rs = reference_span or span
-                h, w = ref.shape[:2]
-                ys, xs = np.mgrid[0:size, 0:size]
-                mx = ((xs - size / 2) / px) / rs * w + w / 2; my = ((ys - size / 2) / px) / rs * w + h / 2
-                ok = (mx >= 0) & (mx < w) & (my >= 0) & (my < h)
-                back[ok] = back[ok] * 0.4 + ref[my[ok].astype(int), mx[ok].astype(int)] * 0.6
+        ref_edge = None
+        if not persp and reference and v in reference:
+            path, rs = reference[v], reference_span or span
+            if '@' in path:
+                path, own = path.rsplit('@', 1)
+                rs = float(own)
+            ref = png.read(path).astype(float) / 255
+            if ref.ndim == 2: ref = ref[..., None]
+            ref = ref[..., :3] if ref.shape[2] >= 3 else np.repeat(ref[..., :1], 3, 2)
+            h, w = ref.shape[:2]
+            ys, xs = np.mgrid[0:size, 0:size]
+            mx = ((xs - size / 2) / px) / rs * w + w / 2; my = ((ys - size / 2) / px) / rs * w + h / 2
+            ok = (mx >= 0) & (mx < w) & (my >= 0) & (my < h)
+            sample = ref[np.clip(my, 0, h - 1).astype(int), np.clip(mx, 0, w - 1).astype(int)]
+            back[ok] = back[ok] * 0.4 + sample[ok] * 0.6
+            solid = ok & (sample.min(2) < 0.985)
+            ref_edge = solid ^ (np.roll(solid, 1, 0) & np.roll(solid, -1, 0) & np.roll(solid, 1, 1) & np.roll(solid, -1, 1))
+            ref_edge &= solid
         tile = np.where(hit[..., None], lit, back)
         e = _outline(depth, hit, span * 0.02)
         tile[e] = (0.95, 0.75, 0.2)
+        if ref_edge is not None:
+            tile[ref_edge] = (0.2, 0.9, 1.0)
         tiles.append(tile)
     cols = 4
     rows = (len(tiles) + cols - 1) // cols
