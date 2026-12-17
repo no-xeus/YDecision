@@ -107,7 +107,58 @@ struct Joint {
     int follows = -1;                    // leader joint index
     std::vector<glm::dvec2> schedule;    // (leader value, own value), leader values increasing
     double tolerance = 0;                // own units; 0: 2 deg for hinges, 0.01 m otherwise
+    // A switch, knob or guard (panel.h): its position is `rest + gain x` the control's position, at once.
+    int shows = -1;                      // control index
+    bool shows_guard = false;            // the control's guard (0 shut, 1 lifted) instead of its position
+    // A gauge needle or drum (panel.h): `reads` (an expression) through `scale` (value, joint) pairs, moving at most
+    // `rate` per second; without `power` (an expression, "" always) it falls to `off`.
+    std::string reads, power;
+    std::vector<glm::dvec2> scale;
+    double rate = 0, off = 0;            // rate 0: at once
 };
+
+// Cockpit panels (SpacecraftSDK.md "Cockpit panels"; panel.h runs them). Expressions are text, checked at load.
+struct Effect {                          // what a control's position does, while it is in `when`
+    std::string kind;                    // part (on), switch (on), procedure (a press starts or stops it)
+    std::string name;                    // the part, the switch or the procedure
+    int target = -1;                     // part or procedure index
+    std::vector<int> when;               // positions in which it holds; default every position but the first
+};
+struct Control {
+    std::string id, kind;                // toggle, guarded, rotary, button, breaker, lever
+    dvec3 at{0};
+    double reach = 0.03;                 // touch radius, m
+    int compartment = -1;
+    std::vector<std::string> positions;  // labels, first to last
+    int initial = 0;                     // as built (cold and dark)
+    bool momentary = false;              // springs back to `initial` (buttons)
+    std::string enable;                  // an expression: refused while false ("" always)
+    std::vector<Effect> effects;
+};
+struct Indicator {                       // a lamp or lit legend
+    std::string id, label;
+    dvec3 at{0}, normal{0, 0, 1};
+    double size = 0.01;                  // m, across
+    dvec3 colour{1, 0.6, 0.1};           // linear, at full brightness
+    std::string when, power;             // lit while `when` and `power` (power "" always)
+    int compartment = -1;
+};
+struct Display {                         // a physical screen or head-up combiner: content is drawn on it by the game
+    std::string id, kind;                // mfd, hud, panel
+    dvec3 at{0}, right{0}, up{0};        // centre and half extents, ship axes
+    int pixels_w = 256, pixels_h = 256;
+    std::string power;
+    std::vector<std::string> pages;      // what it can show; the page control's position picks one
+    int page_control = -1;
+    int compartment = -1;
+};
+struct ProcedureStep {
+    std::string text;
+    int control = -1, position = 0;      // what the assisted run operates (-1: nothing, it only waits)
+    std::string needs, done;             // before operating; when the step is complete
+    double wait_s = 10;                  // longest wait for `needs` or `done` before the assisted run fails
+};
+struct Procedure { std::string id, name; std::vector<ProcedureStep> steps; };
 struct Connection {
     std::string id, network;
     int from = -1, from_port = -1, to = -1, to_port = -1;
@@ -166,6 +217,10 @@ struct Definition {
     std::vector<Connection> connections;
     std::vector<DamageRegion> regions;
     std::vector<AssetRef> assets;
+    std::vector<Control> controls;
+    std::vector<Indicator> indicators;
+    std::vector<Display> displays;
+    std::vector<Procedure> procedures;
     std::optional<HullRings> hull;
     std::vector<BodySize> bodies;
     std::string digest;                          // of the canonical definition and every catalog, hex

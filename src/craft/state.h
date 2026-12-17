@@ -18,6 +18,7 @@ struct State {
     };
     std::map<std::string, Part> components;
     std::map<std::string, bool> switches;       // e.g. gravity, oxygen_recycling
+    std::map<std::string, int> controls;        // cockpit control positions; "<id>.guard" 1 while its guard is lifted
     struct Gas { double o2_kg = 0, n2_kg = 0, co2_kg = 0, water_kg = 0, temp_k = 293.15; };
     std::map<std::string, Gas> compartments;
     std::map<std::string, double> joints;       // position within limits

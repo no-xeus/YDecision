@@ -74,6 +74,7 @@ struct Snapshot {                               // read-only, rebuilt every step
         bool powered = false, working = false;  // working: on, condition > 0, fed, below max temperature
         bool repairing = false;                 // nanotech at work: the visual cue
         double draw_w = 0, output = 0;          // output: W for sources, N for thrusters, kg/s for pumps
+        double generated_w = 0;                 // electrical output (reactors, batteries discharging, engine generators)
         double derate = 1, heat_w = 0;
         dvec3 force{0};                         // thrusters, ship axes, at the component
     };

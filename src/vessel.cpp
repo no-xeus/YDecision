@@ -82,6 +82,10 @@ struct Vessel::Impl {
     double clearance = 1e9;
     int wheels = 0, surfaces = 0;
     std::vector<int> helms, beds;
+    std::unique_ptr<Panel> panel;                   // cockpit controls, gauges, lamps, screens, procedures (or none)
+    Flight flight;                                  // what the panel reads, from the last step
+    // Joint-bound meshes drawn from one shared file (switch levers, needles): asset index -> file, by room.
+    std::map<std::string, std::vector<std::pair<int, std::string>>> instances;
 
     std::string file(const std::string& rel) const { return (dir / rel).string(); }
     State::Motion& motion() { return sys->state_for_flight().motion.value(); }
@@ -165,6 +169,12 @@ std::unique_ptr<Vessel> Vessel::open(const std::string& ship, const std::string&
     if (const auto* o = dj->get("leaves"))
         for (const auto& [k, x] : o->members) m.leaves[k] = {m.file(str(x.get("file"))), box_of(x.get("box"))};
 
+    if (const auto* o = dj->get("instances"))   // {asset id: {file, room}}: one mesh, many joint-posed places
+        for (const auto& [k, x] : o->members) {
+            const int ai = d.find("asset", k);
+            if (ai >= 0) m.instances[str(x.get("room"))].push_back({ai, m.file(str(x.get("file")))});
+        }
+
     State s = fresh(d, 1.0);
     s.motion = State::Motion{"world"};
     m.sys = std::make_unique<Systems>(d, std::move(s));
@@ -201,6 +211,7 @@ std::unique_ptr<Vessel> Vessel::open(const std::string& ship, const std::string&
     }
     m.gear_compression.assign(m.gear.size(), 0);
     m.gear_load.assign(m.gear.size(), 0);
+    if (!d.controls.empty() || !d.indicators.empty() || !d.displays.empty() || !d.procedures.empty()) m.panel = std::make_unique<Panel>(d);
     m.was = m.motion();
     m.sys->step({}, m.env);
     m.body->sync(m.sys->state());
@@ -413,14 +424,15 @@ void Vessel::step(const World& w, double dt) {
         c.throttle = helm.throttle;
         dvec3 cmd = helm.stick;
         c.hand = glm::clamp(helm.stick, dvec3(-1), dvec3(1));
-        if (helm.assist) {
+        const bool assist = m.panel && m.panel->command(sys.state(), "assist") ? *m.panel->command(sys.state(), "assist") > 0.5 : helm.assist;
+        if (assist) {
             const dvec3 w_local = mo.omega;   // ship axes: x pitch, -y yaw right, -z roll right
             cmd += -dvec3(w_local.x, -w_local.y, -w_local.z) * 10.0;
         }
         cmd = glm::clamp(cmd, dvec3(-1), dvec3(1));
         c.attitude = cmd;
-        c.pitch = cmd.x, c.yaw = cmd.y, c.roll = cmd.z, c.flap = helm.flap;
-        c.gimbal_trim = helm.assist;
+        c.pitch = cmd.x, c.yaw = cmd.y, c.roll = cmd.z, c.flap = commanded("flap").value_or(helm.flap);
+        c.gimbal_trim = assist;
     }
     const bool moving = in_transit(sys.state());
     if (parked_ && (c.throttle > 0.01 || moving || glm::length(c.attitude) > 0.05)) parked_ = false;
@@ -493,8 +505,84 @@ void Vessel::step(const World& w, double dt) {
         m.clearance = 1e9;
         for (const auto& ct : m.contacts(1, 1)) m.clearance = std::min(m.clearance, b.altitude(mo.pos + mo.rot * ct.p));
     }
+    if (m.panel) {
+        // What the panel reads from flight: attitude over the nearest body (north toward its +y pole, provisional),
+        // the altimeter above its sea, and the load factor at the pilot's seat.
+        Flight& fl = m.flight;
+        const dvec3 up = glm::normalize(mo.pos - b.pos);
+        const glm::dmat3 R = glm::mat3_cast(mo.rot);
+        const dvec3 fwd = R * dvec3(0, 0, -1), right = R * dvec3(1, 0, 0), top = R * dvec3(0, 1, 0);
+        dvec3 north = dvec3(0, 1, 0) - up * up.y;
+        if (glm::length(north) < 1e-6) north = dvec3(0, 0, -1) - up * -up.z;
+        north = glm::normalize(north);
+        const dvec3 east = glm::cross(north, up), flat = fwd - up * glm::dot(fwd, up);
+        fl.pitch = glm::degrees(std::asin(std::clamp(glm::dot(fwd, up), -1.0, 1.0)));
+        fl.roll = glm::degrees(std::atan2(-glm::dot(right, up), glm::dot(top, up)));
+        fl.heading = glm::length(flat) > 1e-6 ? std::fmod(glm::degrees(std::atan2(glm::dot(flat, east), glm::dot(flat, north))) + 360.0, 360.0) : 0;
+        fl.altitude = glm::length(mo.pos - b.pos) - b.radius - b.sea;
+        fl.clearance = m.clearance;
+        fl.vertical_speed = glm::dot(mo.vel, up);
+        fl.speed = glm::length(mo.vel);
+        fl.airspeed = m.f.airspeed, fl.aoa = m.f.aoa_deg, fl.q = m.f.q_pa, fl.mass = m.f.mass.mass_kg;
+        fl.thrust = glm::length(sys.snapshot().thrust);
+        const dvec3 seat_eye = m.helms.empty() ? m.comp.lod[0].bounds.mid() : seat(m.helms[0]).eyes;
+        fl.g = -craft::felt(m.f, mo, m.air, seat_eye, 0).y / 9.80665;
+        double cap = 0, have = 0;
+        for (size_t i = 0; i < m.def->components.size(); ++i) {
+            const auto& t = m.def->type_of(m.def->components[i]);
+            if (t.family == "tank" && t.tags.count("contents") && t.tags.at("contents") == "propellant") {
+                const double cp = m.def->components[i].cap(t, "capacity_kg");
+                cap += cp, have += cp * sys.state().fill(*m.def, int(i));
+            }
+        }
+        fl.propellant = cap > 0 ? have / cap : 0;
+        fl.outside_pa = m.env.pressure_pa;
+        fl.seated = piloted;
+        fl.weight_on_wheels = parked_;
+        for (double l : m.gear_load) fl.weight_on_wheels |= l > 0;
+        m.panel->step(sys, fl, dt);
+        for (auto& e : m.panel->take_events()) events.push_back(std::move(e));
+        if (events.size() > 256) events.erase(events.begin(), events.end() - 256);
+    }
     m.body->sync(sys.state());
     step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+}
+
+const Panel* Vessel::panel() const { return m_->panel.get(); }
+Panel* Vessel::panel() { return m_->panel.get(); }
+const Flight& Vessel::flight() const { return m_->flight; }
+std::optional<double> Vessel::commanded(const std::string& input) const {
+    return m_->panel ? m_->panel->command(m_->sys->state(), input) : std::nullopt;
+}
+std::string Vessel::run_procedure(const std::string& id) {
+    if (!m_->panel) return "NO_PANEL";
+    const int p = m_->def->find("procedure", id);
+    if (p < 0) return "NO_PROCEDURE";
+    return m_->panel->run(*m_->sys, m_->flight, p);
+}
+
+std::vector<VesselLamp> Vessel::lamps(double between) const {
+    std::vector<VesselLamp> out;
+    if (!m_->panel) return out;
+    const ShipFrame fr = frame_between(between);
+    const Definition& d = *m_->def;
+    for (size_t i = 0; i < d.indicators.size(); ++i) {
+        const Indicator& x = d.indicators[i];
+        out.push_back({fr.to_world(x.at), fr.rot * x.normal, x.size, glm::vec3(x.colour), m_->panel->lamp(int(i)), int(i)});
+    }
+    return out;
+}
+
+std::vector<VesselScreen> Vessel::screens(double between) const {
+    std::vector<VesselScreen> out;
+    if (!m_->panel) return out;
+    const ShipFrame fr = frame_between(between);
+    const Definition& d = *m_->def;
+    for (size_t i = 0; i < d.displays.size(); ++i) {
+        const Display& x = d.displays[i];
+        out.push_back({int(i), fr.to_world(x.at), fr.rot * x.right, fr.rot * x.up, m_->panel->powered(int(i))});
+    }
+    return out;
 }
 
 std::string Vessel::take_arrival() {
@@ -779,6 +867,33 @@ Vessel::Use Vessel::reach(const dvec3& eye, const dvec3& look, bool outside) con
         best.hint = text;
         return best;
     }
+    // Cockpit controls: the one whose touch sphere the look passes through first, within arm's length.
+    if (m.panel) {
+        double at_t = 1.2;
+        int pick = -1;
+        const int room = room_at(d, eye, 0.3);
+        for (size_t i = 0; i < d.controls.size(); ++i) {
+            const Control& c = d.controls[i];
+            if (c.compartment >= 0 && room >= 0 && c.compartment != room) continue;
+            const dvec3 to = c.at - eye;
+            const double t = glm::dot(to, look);
+            if (t <= 0 || t > at_t) continue;
+            const double miss = glm::length(to - look * t);
+            if (miss <= std::max(c.reach, 0.012)) at_t = t, pick = int(i);
+        }
+        if (pick >= 0) {
+            const Control& c = d.controls[size_t(pick)];
+            const int pos = m.panel->position(st, pick), n = int(c.positions.size());
+            const bool guarded = c.kind == "guarded" && !m.panel->guard(st, pick) && pos == c.initial;
+            const int next = c.momentary ? (c.initial == 0 ? 1 : 0) : n == 2 ? 1 - pos : c.kind == "rotary" ? (pos + 1) % n : std::min(pos + 1, n - 1);
+            if (guarded) snprintf(text, sizeof text, "%s: %s, guarded   E  lift the guard", c.id.c_str(), c.positions[size_t(pos)].c_str());
+            else if (c.momentary) snprintf(text, sizeof text, "%s   E  press", c.id.c_str());
+            else snprintf(text, sizeof text, "%s: %s   E  %s%s", c.id.c_str(), c.positions[size_t(pos)].c_str(), c.positions[size_t(next)].c_str(),
+                          n > 2 ? "   Shift+E  back" : "");
+            best = {Use::Control, pick, text};
+            return best;
+        }
+    }
     // Openings: their aperture's middle within reach and looked at.
     for (size_t i = 0; i < d.openings.size(); ++i) {
         const Opening& o = d.openings[i];
@@ -878,8 +993,11 @@ std::string Vessel::use(const Use& u) {
         if (!why.empty()) return o.id + ": " + why;
         return o.id + (share < 0.5 ? " opening" : " shutting");
     }
+    if (u.kind == Use::Control && m.panel) return m.panel->operate(*m.sys, m.flight, u.index, u.dir);
     if (u.kind == Use::Part) {
         const Component& k = d.components[size_t(u.index)];
+        if (m.panel && m.panel->owner(u.index) >= 0)   // worked from its switch, not by hand at the part
+            return k.id + " is switched from the cockpit (" + d.controls[size_t(m.panel->owner(u.index))].id + ")";
         const bool on = m.sys->state().components.at(k.id).on;
         const std::string why = m.sys->set_on(k.id, !on);
         return why.empty() ? k.id + (on ? " switched off" : " switched on") : k.id + ": " + why;
@@ -1003,6 +1121,17 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
         sets.insert(file);
         ds.required += req;
     };
+    // A shared mesh at an asset's own place (definition assets[].at, rot), posed by its joint: switch levers, needles.
+    auto instance = [&](int ai, const std::string& file, float g, bool req, bool held) {
+        const AssetRef& a = d.assets[size_t(ai)];
+        dvec3 at = a.at;
+        dquat rot = a.rot;
+        if (a.joint >= 0) at = poses[size_t(a.joint)].apply(at), rot = poses[size_t(a.joint)].rot * rot;
+        VesselPiece p{file, key_of("inst:" + a.id), fr.to_world(at), fr.rot * rot, g, req};
+        p.hold = held;
+        out.push_back(p);
+        if (!held) sets.insert(file), ds.required += req;
+    };
     auto part = [&](int ci, float g, bool req) {
         const Component& k = d.components[size_t(ci)];
         auto it = m.types.find(d.types[size_t(k.type)].id);
@@ -1044,6 +1173,8 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
         const bool req = dd <= 30;
         if (auto it = m.rooms.find(room.id); it != m.rooms.end())
             for (const auto& f : it->second) put(f, "room:" + room.id + ":" + f, dvec3(0), dquat(1, 0, 0, 0), glow, req);
+        if (auto it = m.instances.find(room.id); it != m.instances.end())
+            for (const auto& [ai, f] : it->second) instance(ai, f, glow, req, false);
         for (size_t ci = 0; ci < d.components.size(); ++ci)
             if (d.components[ci].compartment == r) part(int(ci), glow, req);
     }
@@ -1082,6 +1213,9 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
         for (const auto& room : d.compartments)
             if (auto it = m.rooms.find(room.id); it != m.rooms.end())
                 for (const auto& f : it->second) hold(f, "room:" + room.id + ":" + f, dvec3(0), dquat(1, 0, 0, 0));
+        for (const auto& [room, list] : m.instances)
+            for (const auto& [ai, f] : list)
+                if (!shown.count(key_of("inst:" + d.assets[size_t(ai)].id))) instance(ai, f, 0, false, true);
         for (size_t ci = 0; ci < d.components.size(); ++ci) {
             const Component& k = d.components[ci];
             auto it = m.types.find(d.types[size_t(k.type)].id);

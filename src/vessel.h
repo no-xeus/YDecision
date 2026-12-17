@@ -15,6 +15,7 @@
 // stand-ins, component boxes and door leaves. It shows scale, layout and streaming; it is not production art.
 #include "craft/damage.h"
 #include "craft/flight.h"
+#include "craft/panel.h"
 #include "craft/runtime.h"
 #include "craft_jolt.h"
 #include "vegetation.h"
@@ -32,6 +33,14 @@ struct VesselPiece {                // one asset instance to draw
     float glow = 0;                 // > 0: inside, lit by the cabin lamps
     bool required = false;          // visible and near: must be drawn
     bool hold = false;              // not drawn: kept on the card for a sudden view (Prop::hold)
+};
+
+// Cockpit panels (craft/panel.h) as the game draws them: a lit lamp, and a screen's corners and what it shows.
+struct VesselLamp { glm::dvec3 pos{0}, normal{0, 0, 1}; double size = 0.01; glm::vec3 colour{1}; double lit = 0; int indicator = -1; };
+struct VesselScreen {
+    int display = -1;
+    glm::dvec3 centre{0}, right{0}, up{0};   // world, half extents
+    bool powered = false;
 };
 
 struct VesselFlame { glm::dvec3 pos{0}; glm::dquat rot{1, 0, 0, 0}; glm::vec3 half{0}; double burn = 0; };
@@ -118,9 +127,10 @@ public:
 
     // What a person at `eye` looking along `look` (both ship axes) can use.
     struct Use {
-        enum Kind { None, Seat, Bed, Opening, Exit, Part, Region } kind = None;
-        int index = -1;                             // component, opening or damage region
+        enum Kind { None, Seat, Bed, Opening, Exit, Part, Region, Control } kind = None;
+        int index = -1;                             // component, opening, damage region or cockpit control
         std::string hint;                           // what E (and R) would do, for the screen
+        int dir = 1;                                // a control: +1 forward (E), -1 back
     };
     Use reach(const glm::dvec3& eye, const glm::dvec3& look, bool outside = false) const;
     // E on it: open or shut, switch on or off. Returns what happened, for the screen.
@@ -148,6 +158,18 @@ public:
     // `between`: the moment drawn, 0..1 between the last two steps (Sim::blend), so the ship and the person agree.
     std::vector<VesselPiece> pieces(const glm::dvec3& eye, double fov_y, double screen_h, double between = 1) const;
     std::vector<VesselFlame> flames(double between = 1) const;
+    std::vector<VesselLamp> lamps(double between = 1) const;      // every indicator, lit or not
+    std::vector<VesselScreen> screens(double between = 1) const;  // every display surface
+
+    // Cockpit panels (craft/panel.h): controls, gauges, lamps, screens and procedures. Null when the ship has none.
+    const craft::Panel* panel() const;
+    craft::Panel* panel();
+    const craft::Flight& flight() const;            // what the panel read at the last step
+    // A pilot input a control commands (Effect kind "command": flap 0..1, assist 0 or 1), if one does.
+    std::optional<double> commanded(const std::string& input) const;
+    // Runs a procedure by id (assisted start-up and shut-down). "" started, or why not.
+    std::string run_procedure(const std::string& id);
+    std::vector<craft::Panel::Event> events;        // what the panel did, gathered over steps (sound, the screen); the game takes them
     std::vector<VesselMark> marks(double between = 1) const;
     // Held: every other piece of the ship, while the eye is within HOLD_M of its hull, kept on the card (not drawn), so
     // a sudden view (a cut, a turn, a jump of the camera) finds what it requires drawable at once.

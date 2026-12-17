@@ -1,0 +1,178 @@
+{
+ "format": "ydship/1",
+ "id": "test_panel",
+ "name": "Cockpit panel fixture (SDK Cockpit panels)",
+ "preset": "test",
+ "provenance": "Spacecraft SDK cockpit-panel fixture for the MSF-33 P4/P5 work: a battery, a bus, an avionics computer and an auxiliary power unit worked from switches, with lamps, a gauge, a screen and start-up and shut-down procedures. Not a design.",
+ "role": "panel_test",
+ "environment": "both",
+ "size_class": "micro",
+ "dimensions": {"length": 4, "width": 2, "height": 2},
+ "crew": {"min": 1, "max": 1},
+ "types": [
+  {"id": "p_seat", "family": "seat", "mass_kg": 30, "size": [0.6, 1.0, 0.7], "capabilities": {"helm": true}},
+  {
+   "id": "p_battery",
+   "family": "battery",
+   "mass_kg": 20,
+   "size": [0.3, 0.2, 0.3],
+   "capabilities": {"capacity_j": 3.6e6, "max_power_w": 4000, "efficiency": 0.9},
+   "ports": [{"id": "p", "network": "power", "dir": "both"}]
+  },
+  {
+   "id": "p_bus",
+   "family": "distributor",
+   "mass_kg": 4,
+   "size": [0.2, 0.1, 0.2],
+   "capabilities": {"max_power_w": 6000},
+   "ports": [{"id": "p", "network": "power", "dir": "both"}]
+  },
+  {
+   "id": "p_avionics",
+   "family": "computer",
+   "mass_kg": 6,
+   "size": [0.3, 0.15, 0.3],
+   "power_w": 300,
+   "idle_w": 300,
+   "ports": [{"id": "p", "network": "power", "dir": "in"}]
+  },
+  {
+   "id": "p_apu",
+   "family": "reactor",
+   "mass_kg": 60,
+   "size": [0.5, 0.4, 0.6],
+   "capabilities": {"output_w": 5000, "efficiency": 0.3, "fuel_kg_per_j": 2.2e-8, "start_s": 4, "min_share": 0.2},
+   "ports": [{"id": "p", "network": "power", "dir": "out"}, {"id": "fuel", "network": "reactor_fuel", "dir": "in"}]
+  },
+  {
+   "id": "p_fuel",
+   "family": "tank",
+   "mass_kg": 5,
+   "size": [0.3, 0.3, 0.4],
+   "capabilities": {"capacity_kg": 20, "contents": "reactor_fuel"},
+   "ports": [{"id": "out", "network": "reactor_fuel", "dir": "out"}]
+  }
+ ],
+ "compartments": [{"id": "cockpit", "kind": "cockpit", "walkable": false, "volumes": [{"min": [-0.8, 0, -1.8], "max": [0.8, 1.6, 0.4]}]}],
+ "openings": [
+  {"id": "canopy", "kind": "hatch", "between": ["cockpit", "exterior"], "at": [0, 1.6, -0.7], "size": {"width": 1, "height": 1.2}, "glazed": true}
+ ],
+ "components": [
+  {"id": "helm", "type": "p_seat", "at": [0, 0, -0.6], "compartment": "cockpit"},
+  {"id": "battery", "type": "p_battery", "at": [0.5, 0, 0.1], "compartment": "cockpit"},
+  {"id": "bus", "type": "p_bus", "at": [0.5, 0.3, 0.1], "compartment": "cockpit"},
+  {"id": "avionics", "type": "p_avionics", "at": [-0.5, 0, 0.1], "compartment": "cockpit"},
+  {"id": "apu", "type": "p_apu", "at": [0, -0.6, 1.0]},
+  {"id": "apu_fuel", "type": "p_fuel", "at": [0, -0.6, 1.6]}
+ ],
+ "connections": [
+  {"id": "battery_bus", "network": "power", "from": "battery.p", "to": "bus.p"},
+  {"id": "apu_bus", "network": "power", "from": "apu.p", "to": "bus.p"},
+  {"id": "bus_avionics", "network": "power", "from": "bus.p", "to": "avionics.p"},
+  {"id": "apu_feed", "network": "reactor_fuel", "from": "apu_fuel.out", "to": "apu.fuel"}
+ ],
+ "controls": [
+  {"id": "battery_master", "kind": "toggle", "at": [0.3, 0.9, -1.2], "positions": ["OFF", "ON"], "effects": [{"kind": "part", "name": "battery"}]},
+  {
+   "id": "bus_tie",
+   "kind": "breaker",
+   "at": [0.35, 0.9, -1.2],
+   "positions": ["OUT", "IN"],
+   "initial": 1,
+   "effects": [{"kind": "part", "name": "bus"}]
+  },
+  {"id": "avionics_power", "kind": "toggle", "at": [0.4, 0.9, -1.2], "positions": ["OFF", "ON"], "effects": [{"kind": "part", "name": "avionics"}]},
+  {
+   "id": "apu_start",
+   "kind": "guarded",
+   "at": [0.45, 0.9, -1.2],
+   "positions": ["OFF", "RUN"],
+   "enable": "powered:avionics",
+   "effects": [{"kind": "part", "name": "apu"}]
+  },
+  {"id": "lamp_test", "kind": "button", "at": [0.5, 0.9, -1.2], "positions": ["OFF", "TEST"], "effects": [{"kind": "switch", "name": "lamp_test"}]},
+  {
+   "id": "auto_start",
+   "kind": "button",
+   "at": [0.55, 0.9, -1.2],
+   "positions": ["OFF", "PRESS"],
+   "effects": [{"kind": "procedure", "name": "startup"}]
+  },
+  {"id": "page", "kind": "rotary", "at": [-0.3, 0.9, -1.2], "positions": ["SYS", "CHECK", "FLT"]}
+ ],
+ "joints": [
+  {
+   "id": "battery_master_lever",
+   "kind": "hinge",
+   "at": [0.3, 0.9, -1.2],
+   "axis": [1, 0, 0],
+   "limits": [-25, 25],
+   "rest": -20,
+   "gain": 40,
+   "shows": "battery_master"
+  },
+  {
+   "id": "apu_start_guard",
+   "kind": "hinge",
+   "at": [0.45, 0.91, -1.19],
+   "axis": [1, 0, 0],
+   "limits": [0, 100],
+   "rest": 0,
+   "gain": 95,
+   "shows": "apu_start.guard"
+  },
+  {
+   "id": "apu_needle",
+   "kind": "hinge",
+   "at": [0, 1.0, -1.3],
+   "axis": [0, 0, 1],
+   "limits": [-270, 0],
+   "rest": 0,
+   "reads": {"value": "level:apu", "scale": [[0, 0], [1, -270]], "power": "powered:avionics", "off": 0, "rate": 90}
+  }
+ ],
+ "indicators": [
+  {"id": "bus_lamp", "at": [0.3, 0.95, -1.2], "colour": [0.2, 1.0, 0.3], "when": "powered:avionics | switch:lamp_test", "power": "served_w>0"},
+  {
+   "id": "apu_ready",
+   "at": [0.45, 0.95, -1.2],
+   "colour": [0.2, 1.0, 0.3],
+   "when": "working:apu & level:apu>=0.99 | switch:lamp_test",
+   "power": "served_w>0"
+  },
+  {"id": "low_battery", "at": [0.5, 0.95, -1.2], "colour": [1.0, 0.5, 0.0], "when": "battery<0.2 | switch:lamp_test", "power": "on:battery"}
+ ],
+ "displays": [
+  {
+   "id": "mfd",
+   "kind": "mfd",
+   "at": [0, 1.0, -1.3],
+   "right": [0.09, 0, 0],
+   "up": [0, 0.09, 0.02],
+   "pixels": [256, 256],
+   "power": "powered:avionics",
+   "pages": ["systems", "checklist", "flight"],
+   "page_control": "page"
+  }
+ ],
+ "procedures": [
+  {
+   "id": "startup",
+   "name": "Start-up",
+   "steps": [
+    {"text": "Battery master on", "control": "battery_master", "position": 1, "done": "on:battery"},
+    {"text": "Avionics on", "control": "avionics_power", "position": 1, "needs": "on:battery", "done": "powered:avionics"},
+    {"text": "APU start", "control": "apu_start", "position": 1, "needs": "powered:avionics", "done": "working:apu & level:apu>=0.99", "wait_s": 8}
+   ]
+  },
+  {
+   "id": "shutdown",
+   "name": "Shut-down",
+   "steps": [
+    {"text": "APU off", "control": "apu_start", "position": 0, "done": "!on:apu"},
+    {"text": "Avionics off", "control": "avionics_power", "position": 0, "done": "!on:avionics"},
+    {"text": "Battery master off", "control": "battery_master", "position": 0, "done": "!on:battery"}
+   ]
+  }
+ ]
+}

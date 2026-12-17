@@ -125,7 +125,7 @@ target_compile_options(yd PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(yd PRIVATE sim thirdparty yda)
 
 # The spacecraft SDK (Documentation/SpacecraftSDK.md): definitions, state and ship simulation, no graphics, no Jolt.
-add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp src/craft/layout.cpp src/craft/network.cpp src/craft/systems.cpp src/craft/flight.cpp src/craft/joints.cpp src/craft/damage.cpp src/craft/compile.cpp src/craft/runtime.cpp src/craft/plan.cpp)
+add_library(craft STATIC src/craft/json.cpp src/craft/schema.cpp src/craft/def.cpp src/craft/state.cpp src/craft/layout.cpp src/craft/network.cpp src/craft/systems.cpp src/craft/flight.cpp src/craft/joints.cpp src/craft/damage.cpp src/craft/compile.cpp src/craft/runtime.cpp src/craft/plan.cpp src/craft/panel.cpp)
 target_include_directories(craft PUBLIC src)
 target_compile_options(craft PRIVATE -Wall -Wextra -Wno-missing-field-initializers -O2)
 target_link_libraries(craft PUBLIC glm::glm)
@@ -253,6 +253,11 @@ target_link_libraries(articulation_test PRIVATE sim)
 target_compile_options(articulation_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_compile_definitions(articulation_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
 add_test(NAME craft_articulation COMMAND articulation_test)
+add_executable(panel_test tests/panel_test.cpp)
+target_link_libraries(panel_test PRIVATE craft)
+target_compile_options(panel_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_definitions(panel_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
+add_test(NAME craft_panel COMMAND panel_test)
 # The MSF-33 study's generated definition (tools/build_msf33.py, recipes and definition only, no bake): 0 warnings,
 # control joints at their stops, standing on its posed wheels, gear interlock and retraction.
 # The MSF-33 cockpit layout (P3): nose seen over the coaming, reach, panel instruments apart, seat on the design eye.

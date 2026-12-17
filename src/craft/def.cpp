@@ -2,6 +2,7 @@
 #include "layout.h"
 #include "network.h"
 #include "joints.h"
+#include "panel.h"
 #include "state.h"
 
 #include <algorithm>
@@ -73,6 +74,10 @@ int Definition::find(const std::string& kind, const std::string& id_) const {
     if (kind == "structure") return in(structure);
     if (kind == "asset") return in(assets);
     if (kind == "mount") return in(mounts);
+    if (kind == "control") return in(controls);
+    if (kind == "indicator") return in(indicators);
+    if (kind == "display") return in(displays);
+    if (kind == "procedure") return in(procedures);
     return -1;
 }
 
@@ -305,6 +310,14 @@ struct Loader {
                 }
                 j.tolerance = num(f->get("tolerance"), 0);
             }
+            if (auto r = s.get("reads")) {
+                j.reads = text(r->get("value"));
+                j.power = text(r->get("power"));
+                for (const auto& q : items(*r, "scale"))
+                    if (q.items.size() == 2) j.scale.push_back({q.items[0].n, q.items[1].n});
+                j.off = num(r->get("off"), j.rest);
+                j.rate = num(r->get("rate"), 0);
+            }
             d.joints.push_back(j);
         }
         for (const auto& s : items(root, "mounts")) d.mounts.push_back({text(s.get("id")), text(s.get("kind")), v3(s.get("at")), euler(s.get("rot"))});
@@ -326,6 +339,54 @@ struct Loader {
             DamageRegion r{text(s.get("id")), box(s.get("box"))};
             for (const auto& l : items(s, "layers")) r.layers.push_back({text(l.get("kind")), text(l.get("material")), num(l.get("thickness_m"))});
             d.regions.push_back(r);
+        }
+        for (const auto& s : items(root, "controls")) {
+            Control c{text(s.get("id")), text(s.get("kind"))};
+            c.at = v3(s.get("at"));
+            c.reach = num(s.get("reach"), 0.03);
+            for (const auto& p : items(s, "positions")) c.positions.push_back(p.s);
+            c.initial = int(num(s.get("initial"), 0));
+            c.momentary = flag(s.get("momentary"), c.kind == "button");
+            c.enable = text(s.get("enable"));
+            for (const auto& e : items(s, "effects")) {
+                Effect f{text(e.get("kind")), text(e.get("name"))};
+                for (const auto& w : items(e, "when")) f.when.push_back(int(w.n));
+                if (f.when.empty()) for (int k = 1; k < int(c.positions.size()); ++k) f.when.push_back(k);
+                c.effects.push_back(f);
+            }
+            d.controls.push_back(c);
+        }
+        for (const auto& s : items(root, "indicators")) {
+            Indicator x{text(s.get("id")), text(s.get("label"))};
+            x.at = v3(s.get("at"));
+            x.normal = v3(s.get("normal"), dvec3(0, 0, 1));
+            if (glm::length(x.normal) > 0) x.normal = glm::normalize(x.normal);
+            x.size = num(s.get("size"), 0.01);
+            x.colour = v3(s.get("colour"), dvec3(1, 0.6, 0.1));
+            x.when = text(s.get("when"));
+            x.power = text(s.get("power"));
+            d.indicators.push_back(x);
+        }
+        for (const auto& s : items(root, "displays")) {
+            Display x{text(s.get("id")), text(s.get("kind"))};
+            x.at = v3(s.get("at")), x.right = v3(s.get("right")), x.up = v3(s.get("up"));
+            const auto& px = items(s, "pixels");
+            if (px.size() == 2) x.pixels_w = int(px[0].n), x.pixels_h = int(px[1].n);
+            x.power = text(s.get("power"));
+            for (const auto& p : items(s, "pages")) x.pages.push_back(p.s);
+            d.displays.push_back(x);
+        }
+        for (const auto& s : items(root, "procedures")) {
+            Procedure p{text(s.get("id")), text(s.get("name"))};
+            for (const auto& t : items(s, "steps")) {
+                ProcedureStep st{text(t.get("text"))};
+                st.position = int(num(t.get("position"), 1));
+                st.needs = text(t.get("needs"));
+                st.done = text(t.get("done"));
+                st.wait_s = num(t.get("wait_s"), 10);
+                p.steps.push_back(st);
+            }
+            d.procedures.push_back(p);
         }
         for (const auto& s : items(root, "assets")) {
             AssetRef a{text(s.get("id")), (fs::path(base) / text(s.get("file"))).lexically_normal().string(), text(s.get("role"), "exterior")};
@@ -381,6 +442,50 @@ struct Loader {
             d.joints[i].parent = idx(js[i].get("parent"), "joint");
             d.joints[i].actuator = idx(js[i].get("actuator"), "component");
             if (auto f = js[i].get("follows")) d.joints[i].follows = idx(f->get("joint"), "joint");
+            if (const std::string sh = text(js[i].get("shows")); !sh.empty()) {
+                const bool guard = sh.ends_with(".guard");
+                const std::string cid = guard ? sh.substr(0, sh.size() - 6) : sh;
+                d.joints[i].shows = lookup("control", cid);
+                d.joints[i].shows_guard = guard;
+                if (d.joints[i].shows < 0)
+                    walk.add("PANEL_REF", "joints[" + std::to_string(i) + "].shows", "no control '" + cid + "'", js[i].get("shows"));
+            }
+        }
+        const auto& ctl = items(root, "controls");
+        for (size_t i = 0; i < ctl.size() && i < d.controls.size(); ++i) {
+            Control& c = d.controls[i];
+            c.compartment = idx(ctl[i].get("compartment"), "compartment");
+            const std::string path = "controls[" + std::to_string(i) + "]";
+            if (c.initial >= int(c.positions.size())) walk.add("PANEL_POSITION", path + ".initial", "position " + std::to_string(c.initial) + " of " + std::to_string(c.positions.size()), ctl[i].get("initial"));
+            for (size_t k = 0; k < c.effects.size(); ++k) {
+                Effect& f = c.effects[k];
+                const std::string ep = path + ".effects[" + std::to_string(k) + "]";
+                if (f.kind == "part") f.target = lookup("component", f.name);
+                if (f.kind == "procedure") f.target = lookup("procedure", f.name);
+                if (f.kind == "command" && f.name != "flap" && f.name != "assist")
+                    walk.add("PANEL_REF", ep + ".name", "no pilot input '" + f.name + "' (flap, assist)", nullptr);
+                if ((f.kind == "part" || f.kind == "procedure") && f.target < 0) walk.add("PANEL_REF", ep + ".name", "no " + std::string(f.kind == "part" ? "component" : "procedure") + " '" + f.name + "'", nullptr);
+                for (int w : f.when)
+                    if (w < 0 || w >= int(c.positions.size())) walk.add("PANEL_POSITION", ep + ".when", "position " + std::to_string(w) + " of " + std::to_string(c.positions.size()), nullptr);
+            }
+        }
+        const auto& ind = items(root, "indicators");
+        for (size_t i = 0; i < ind.size() && i < d.indicators.size(); ++i) d.indicators[i].compartment = idx(ind[i].get("compartment"), "compartment");
+        const auto& dsp = items(root, "displays");
+        for (size_t i = 0; i < dsp.size() && i < d.displays.size(); ++i) {
+            d.displays[i].compartment = idx(dsp[i].get("compartment"), "compartment");
+            d.displays[i].page_control = idx(dsp[i].get("page_control"), "control");
+        }
+        const auto& prc = items(root, "procedures");
+        for (size_t i = 0; i < prc.size() && i < d.procedures.size(); ++i) {
+            const auto& st = items(prc[i], "steps");
+            for (size_t k = 0; k < st.size() && k < d.procedures[i].steps.size(); ++k) {
+                ProcedureStep& s = d.procedures[i].steps[k];
+                s.control = idx(st[k].get("control"), "control");
+                if (s.control >= 0 && s.position >= int(d.controls[size_t(s.control)].positions.size()))
+                    walk.add("PANEL_POSITION", "procedures[" + std::to_string(i) + "].steps[" + std::to_string(k) + "].position",
+                             "position " + std::to_string(s.position) + " of control '" + d.controls[size_t(s.control)].id + "'", st[k].get("position"));
+            }
         }
         const auto& ms = items(root, "mounts");
         for (size_t i = 0; i < ms.size() && i < d.mounts.size(); ++i) d.mounts[i].compartment = idx(ms[i].get("compartment"), "compartment");
@@ -452,6 +557,13 @@ struct Loader {
             d.assets[i].sector = idx(as[i].get("sector"), "sector");
             d.assets[i].joint = idx(as[i].get("joint"), "joint");
         }
+        for (const auto& t : d.types)
+            if (auto dv = t.tags.find("driven_by"); dv != t.tags.end()) {
+                const int e = lookup("component", dv->second);
+                if (e < 0) out.push_back({"UNRESOLVED", "types." + t.id + ".capabilities.driven_by", "no component '" + dv->second + "'", walk.file, 0, 0, true});
+                else if (d.components[size_t(e)].type >= 0 && d.type_of(d.components[size_t(e)]).family != "thruster")
+                    out.push_back({"UNRESOLVED", "types." + t.id + ".capabilities.driven_by", "'" + dv->second + "' is not a thruster", walk.file, 0, 0, true});
+            }
         for (const auto& t : d.types)
             for (const auto& c : t.covers)
                 if (lookup("compartment", c) < 0) out.push_back({"UNRESOLVED", "types." + t.id + ".capabilities.covers", "no compartment '" + c + "'", walk.file, 0, 0, true});
@@ -593,6 +705,7 @@ Loaded load_text(const std::string& text, const std::string& path) {
     if (!l.errors()) check_layout(l.d, r.diagnostics);
     if (!l.errors()) check_networks(l.d, r.diagnostics);
     if (!l.errors()) check_joints(l.d, r.diagnostics);
+    if (!l.errors()) check_panel(l.d, r.diagnostics);
     if (!l.errors()) r.def = std::move(l.d);
     return r;
 }

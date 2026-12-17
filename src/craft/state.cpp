@@ -1,5 +1,6 @@
 #include "state.h"
 #include "joints.h"
+#include "panel.h"
 
 #include <algorithm>
 
@@ -44,6 +45,12 @@ State fresh(const Definition& d, double fill) {
         const double v = o.normally == "open" || o.kind == "stair" || o.kind == "ladder" || o.kind == "lift" || o.kind == "vent" ? 1 : 0;
         s.openings[o.id] = {v, v};
     }
+    // Cockpit controls as built: each at its initial position, and the parts and switches they own set by them (a ship
+    // with controls is delivered cold and dark when its controls say so).
+    for (const auto& c : d.controls) s.controls[c.id] = c.initial;
+    apply_controls(d, s);
+    for (const auto& c : d.components)
+        if (d.type_of(c).family == "reactor" && !s.components[c.id].on) s.components[c.id].level = 0;
     return s;
 }
 
@@ -61,6 +68,11 @@ std::string save(const State& s) {
     w.key("switches").begin_object();
     for (const auto& [k, v] : s.switches) w.field(k, v);
     w.end_object();
+    if (!s.controls.empty()) {
+        w.key("controls").begin_object();
+        for (const auto& [k, v] : s.controls) w.field(k, double(v));
+        w.end_object();
+    }
     w.key("compartments").begin_object();
     for (const auto& [k, g] : s.compartments)
         w.key(k).begin_object().field("o2_kg", g.o2_kg).field("n2_kg", g.n2_kg).field("co2_kg", g.co2_kg).field("water_kg", g.water_kg).field("temp_k", g.temp_k).end_object();
@@ -177,6 +189,8 @@ std::optional<State> read_state(const Definition& d, const std::string& text, st
         }
     if (auto c = root.get("switches"))
         for (const auto& [k, b] : c->members) s.switches[k] = b.b;
+    if (auto c = root.get("controls"))
+        for (const auto& [k, n] : c->members) s.controls[k] = int(n.n);
     if (auto c = root.get("compartments"))
         for (const auto& [k, g] : c->members) {
             const int ci = d.find("compartment", k);

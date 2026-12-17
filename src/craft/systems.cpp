@@ -265,6 +265,20 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
     std::vector<double> avail(N, 0), floor_w(N, 0);
     for (size_t i = 0; i < N; ++i) {
         if (fam(i) != "reactor") continue;
+        if (auto dv = T[i]->tags.find("driven_by"); dv != T[i]->tags.end()) {
+            // A generator on an engine's shaft: as much as the engine turns, up to full at its idle; no fuel of its own.
+            const int e = d_.find("component", dv->second);
+            State::Part& p = *part_[i];
+            double turn = 0;
+            if (e >= 0) {
+                const double idle = cap(size_t(e), "idle_share", 0), lv = part_[size_t(e)]->level;
+                turn = idle > 0 ? std::clamp(lv / idle, 0.0, 1.0) : std::clamp(lv, 0.0, 1.0);
+            }
+            p.level = p.on && alive(i) ? turn : 0;
+            avail[i] = cap(i, "output_w") * p.level * p.condition * derate(i);
+            floor_w[i] = 0;
+            continue;
+        }
         const bool needs_fuel = cap(i, "fuel_kg_per_j") > 0;
         const bool fuelled = !needs_fuel || !fuel_tanks(i).empty();
         State::Part& p = *part_[i];
@@ -297,7 +311,8 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         if (!part_[i]->on || !alive(i)) continue;
         if (t.max_temp_k > 0 && part_[i]->temp_k >= t.max_temp_k) continue;   // tripped hot
         double a = 1;
-        if (fam(i) == "thruster") a = std::max(part_[i]->level, command[i]);
+        if (fam(i) == "thruster")   // an engine with an idle draws its starter's full power until lit, then its idle draw
+            a = cap(i, "idle_share", 0) > 0 ? (part_[i]->level < cap(i, "idle_share", 0) ? 1 : 0) : std::max(part_[i]->level, command[i]);
         else if (fam(i) == "gravity_generator") a = s_.switches["gravity"] ? 1 : 0;
         else if (fam(i) == "oxygen_recycler") a = s_.switches["oxygen_recycling"] ? 1 : 0;
         else if (fam(i) == "actuator") a = driving[i];
@@ -370,6 +385,7 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         if (fam(i) == "reactor") {
             const double gen = reactor_gen[i], eff = cap(i, "efficiency", 1);
             P[i].output = gen;
+            P[i].generated_w = gen;
             P[i].powered = avail[i] > 0;
             const double thermal = gen / eff;
             P[i].heat_w += thermal - gen;
@@ -400,6 +416,7 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
                 P[i].heat_w += in * (1 - eff);
             }
             P[i].output = batt_flow[i];
+            P[i].generated_w = std::max(0.0, batt_flow[i]);
             P[i].powered = true;
         }
         if (part_[i]->on && alive(i) && draw[i] > 0 && !powered[i]) snap_.alerts.push_back({"POWER_SHED", d_.components[i].id, 0, "no power"});
@@ -429,9 +446,18 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
             if (cmd > 0 && !fed) snap_.alerts.push_back({"NO_PROPELLANT", d_.components[i].id, 0, "no propellant reaches it"});
             cmd = 0;
         }
-        const double spool = cap(i, "spool_s", 0);
-        p.level = spool > 0 ? p.level + (cmd - p.level) * std::min(1.0, dt / spool) : cmd;
-        if (cmd == 0 && p.level < 1e-4) p.level = 0;
+        const double spool = cap(i, "spool_s", 0), idle = cap(i, "idle_share", 0);
+        if (idle > 0 && ok) {
+            // Lit from on: the starter brings it to idle over start_s (throttle ignored); then it spools above idle.
+            if (p.level < idle) p.level = std::min(idle, p.level + idle * dt / std::max(cap(i, "start_s", 0), 1e-6));
+            else {
+                const double want = std::max(cmd, idle);
+                p.level = spool > 0 ? p.level + (want - p.level) * std::min(1.0, dt / spool) : want;
+            }
+        } else {
+            p.level = spool > 0 ? p.level + (cmd - p.level) * std::min(1.0, dt / spool) : cmd;
+            if (cmd == 0 && p.level < 1e-4) p.level = 0;
+        }
         if (!ok) p.level = 0;
         mdot[i] = cap(i, "thrust_n") * p.level * p.condition * derate(i) / cap(i, "exhaust_velocity_m_s", 1);
         want[pr[i]] += mdot[i];
