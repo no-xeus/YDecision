@@ -1541,8 +1541,30 @@ static void craft_inspect(const Options& o, const World& world) {
             v->helm.stick = dvec3(0), v->helm.throttle = 0, v->helm.assist = true;
             run(0.3);
             scene("cockpit_centred", shoulder, "hands off: stick centred, throttle idle");
+            if (v->panel() && d.find("procedure", "startup") >= 0) {
+                // The start-up from the seat, assisted (the STARTUP button), pictured on the way and once flight ready.
+                const auto panel_view = looking(eye, eye + dvec3(0, -0.42, -0.72));
+                scene("cockpit_unpowered", panel_view, "cold and dark: displays, gauges and lamps unpowered");
+                const int start = d.find("control", "assisted_start");
+                const std::string said = start >= 0 ? v->use({Vessel::Use::Control, start, ""}) : v->run_procedure("startup");
+                run(14);
+                scene("cockpit_startup", panel_view, "14 s into the assisted start-up (" + said + "): " + v->panel()->running().status);
+                for (int k = 0; k < 400 && v->panel()->running().active; ++k) run(1);
+                const std::string state = v->panel()->running().status;
+                scene("cockpit_powered", panel_view, "flight ready: " + state);
+                scene("cockpit_powered_port", looking(eye, eye + dvec3(-0.55, -0.75, -0.30)), "port console powered: " + state);
+                scene("cockpit_powered_starboard", looking(eye, eye + dvec3(0.55, -0.75, -0.30)), "starboard console powered: " + state);
+                scene("cockpit_hud", looking(eye, eye + dvec3(0, -0.05, -1)), "through the combiner from the design eye");
+                const int mfd = d.find("display", "mfd_starboard");
+                if (mfd >= 0) {
+                    const dvec3 at = d.displays[size_t(mfd)].at, n = glm::normalize(glm::cross(d.displays[size_t(mfd)].right, d.displays[size_t(mfd)].up));
+                    scene("cockpit_mfd_starboard", looking(at + n * 0.32, at), "starboard MFD close up: engine page");
+                }
+            }
         }
     }
+    // A ship with a panel flies only once started (hydraulics for the gear): if the seated route did not, now.
+    if (const std::string why = v->ready(world); !why.empty()) printf("  start-up stopped: %s\n", why.c_str());
     // 4. In the air: the gear retracts, its doors shut behind it.
     {
         const craft::ShipFrame f = v->frame();
@@ -1564,6 +1586,22 @@ static void craft_inspect(const Options& o, const World& world) {
         if (helm >= 0) {
             const dvec3 eye = v->seat(helm).eyes;
             scene("cockpit_gear_up", looking(eye, eye + dvec3(-0.34, -0.80, -0.62)), "gear handle up, in the air");
+            // 5. At night (the planet's far side from the sun, which is at the origin), flood lights up; then in orbit.
+            if (v->panel()) {
+                const dvec3 dark = glm::normalize(planet.pos), along = glm::normalize(glm::cross(dark, dvec3(0, 1, 0)));
+                v->set_above(world, planet.pos + dark * (planet.radius + planet.height(dark)), along, 400, 0);
+                const int flood = d.find("control", "flood_lights");
+                if (flood >= 0) v->use({Vessel::Use::Control, flood, ""}), v->use({Vessel::Use::Control, flood, ""});
+                run(1);
+                scene("cockpit_night", looking(eye, eye + dvec3(0, -0.42, -0.72)), "night, 400 m up, flood lights bright, displays auto-dimmed");
+                scene("cockpit_night_hud", looking(eye, eye + dvec3(0, -0.05, -1)), "night: the head-up symbology over the dark");
+                scene("night_outside", outside(0.75, 0.16, L), "night, from outside");
+                const dvec3 lit = glm::normalize(-planet.pos);
+                v->put_in_orbit(world, planet.pos + lit * planet.radius, glm::normalize(glm::cross(lit, dvec3(0, 1, 0))), 150e3);
+                run(1);
+                scene("orbit_outside", outside(0.75, 0.16, L), "in orbit, 150 km, sunlit side");
+                scene("orbit_cockpit", looking(eye, eye + dvec3(0, -0.30, -0.80)), "in orbit: vacuum pages, wheels for attitude");
+            }
         }
     }
     fclose(out);

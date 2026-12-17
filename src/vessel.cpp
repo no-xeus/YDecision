@@ -1177,8 +1177,25 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
     }
     // Rooms the eye sees through open portals, with what is in them and the leaves of their openings.
     std::set<int> rooms(v.rooms.begin(), v.rooms.end());
+    // A glazed room (an opening of it is glazed) is lit by the world through its glass; the lighting parts in it
+    // (furnishings whose use is "lighting", working) add their lamps. Other rooms keep the cabin-lamp model.
+    auto room_glow = [&](int r) {
+        bool glazed = false;
+        for (const auto& o : d.openings) glazed |= o.glazed && (o.between[0] == r || o.between[1] == r);
+        if (!glazed) return glow;
+        float lit = 0;
+        const auto& sn = m.sys->snapshot();
+        for (size_t ci = 0; ci < d.components.size(); ++ci) {
+            const auto& t = d.type_of(d.components[ci]);
+            if (d.components[ci].compartment == r && t.family == "furnishing" && t.tags.count("use") && t.tags.at("use") == "lighting" &&
+                ci < sn.parts.size() && sn.parts[ci].working)
+                lit += 0.3f;
+        }
+        return -std::min(lit, 1.0f) - 1e-4f;   // never 0: 0 would read as outside
+    };
     for (int r : v.rooms) {
         const auto& room = d.compartments[size_t(r)];
+        const float glow = room_glow(r);
         double dd = 1e30;
         for (const Box& b : room.volumes) dd = std::min(dd, dist(b, eye));
         const bool req = dd <= 30;

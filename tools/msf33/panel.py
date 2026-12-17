@@ -212,12 +212,17 @@ def piece_recipes():
            "knob": _only_moving(c.rotary(ORIGIN, "knob", 0, 0, big=True)),
            "small_knob": _only_moving(c.rotary(ORIGIN, "knob", 0, 0)),
            "cap": _only_moving(c.button(ORIGIN, "cap", 0, 0)),
-           "breaker": _lift(_only_moving(c.breaker(ORIGIN, "breaker", 0, 0)), POP)}
+           # The button and its plunger, which runs back into the breaker body behind the panel (unseen, but it is
+           # what moves; it also keeps the piece over the asset checker's one-centimetre floor).
+           "breaker": _lift(_only_moving(c.breaker(ORIGIN, "breaker", 0, 0)), POP)
+                      + [ORIGIN.stud("breaker_plunger", 0, 0, 0.0028, 0.018, "metal", seg=8, out=-0.016)]}
     for colour in ("red", "amber"):
         rec["cap_" + colour] = [dict(p, material=colour) for p in rec["cap"]]
     for d in sorted({g[3] for g in c.GAUGES}):
         r = d / 2
-        rec[f"needle_{int(round(d * 1000))}"] = [ORIGIN.part("needle", "box", 0, 0.33 * r, 0.0121, "ivory", size=[0.0028, 0.66 * r, 0.0009])]
+        # The needle on its spindle, which runs back through the dial into the movement.
+        rec[f"needle_{int(round(d * 1000))}"] = [ORIGIN.part("needle", "box", 0, 0.33 * r, 0.0121, "ivory", size=[0.0028, 0.66 * r, 0.0009]),
+                                                ORIGIN.stud("spindle", 0, 0, 0.0012, 0.026, "metal", seg=6, out=-0.014)]
     return rec
 
 

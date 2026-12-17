@@ -259,3 +259,86 @@ Reproduce the package, its checks and the engine evidence with:
 cmake --build build -j12 && python3 -B tools/build_msf33.py --views --close-ups --check-fit
 ./build/yd --validate --craft-inspect build/inspect --craft-only msf33_study
 ```
+
+## P4/P5 · instruments, panel and onboard systems · 2026-12-17
+
+Commits:
+* 577b1d7: SDK cockpit panels.
+* ca442ad: cockpit displays, panel content, onboard systems.
+* The next commit after ca442ad: shared switch pieces, glazed-room lighting, night and orbit captures, evidence.
+
+The SDK contract is in SpacecraftSDK.md, "Cockpit panels". Every value below is provisional (Decisions.md).
+
+**Done.**
+* **Systems** (`tools/msf33/systems.py`):
+  * Power: battery, APU with its own tank, and two shaft generators driven by the engines.
+  * Buses: main, essential and avionics, with 16 breakers.
+  * Fuel: boost pumps, cut-off valves and a crossfeed.
+  * Hydraulics: one pump for every flight surface and gear leg.
+  * Coolant loop to a radiator; air handler and O2 recycler; two reaction wheels; computers, displays and lamps.
+  * Validated with 0 errors and 0 warnings, including component overlap and joint sweeps.
+* **Panel** (`tools/msf33/panel.py`):
+  * About 40 controls on their consoles: toggles, guarded switches, rotaries, buttons, levers and breakers. Each has a touch sphere and a power owner.
+  * 24 lamps and annunciators with a lamp test; 16 gauge needles reading truthful state, slewed and dead when unpowered.
+  * Two MFDs with four pages each (port: flight, nav, checklist, alerts; starboard: engine, systems, checklist, alerts) and a conformal head-up page.
+  * A 23-step start-up (about 73 s assisted) and a 21-step shut-down, runnable by hand or assisted (ASSIST START, guarded MASTER OFF).
+* **Moving pieces.** 102 of them are drawn from 9 shared meshes (lever, guard, knob, small knob, three caps, breaker, needles by dial size), each posed by its own joint. They are no longer baked into the console mesh.
+* **In the engine, not ImGui:**
+  * pages are painted on the CPU into a screen atlas and drawn as emissive surfaces on the MFD faces;
+  * the combiner adds light only;
+  * lit lamps glow on their lenses;
+  * the screens dim automatically with daylight.
+  * The cockpit is a glazed room: lit by the sun and sky, with its panel and flood lamps added on top (before this, the whole cabin was lit by lamps alone and looked dark under a sunlit canopy).
+* **Interaction.** E / Shift+E on foot, click / right-click seated. An orbit spawn and the benches start the ship through `Vessel::ready`; a ground spawn is cold and dark.
+
+**Validation** (measured). CTest passes 50/50.
+* `msf33_systems`:
+  * cold and dark; the gear refused on the ground; surfaces dead without hydraulics;
+  * the assisted start reaches flight ready, with three displays lit, needles moving and surfaces following the stick;
+  * a main bus failure starves the engines (boost pumps unpowered); after repair, start-up is no longer done and it relights;
+  * master off and restart;
+  * an APU without fuel fails at "APU start" and resumes after refuel;
+  * a flat battery fails at "Essential bus on";
+  * a manual start on the battery alone is shed (POWER_SHED) and lights with the APU;
+  * tanks off flame out; a breaker owns its computer.
+* `cockpit_displays`: pages, rotary paging, checklist progress, sky above ground, blank when off.
+* `craft_panel`: the SDK contract, 56 checks.
+* `msf33_definition`: articulation with the start-up first.
+
+**Engine evidence.** `./build/yd --validate --craft-inspect build/inspect_p4 --craft-only msf33_study`, RADV, **0 validation messages**. Pictures are in `Documentation/evidence/msf33/p4/`:
+* `p4_cockpit_unpowered.png`: cold and dark under daylight;
+* `p4_cockpit_startup.png`: 14 s in, waiting for the APU;
+* `p4_cockpit_powered*.png`: flight ready, both consoles;
+* `p4_cockpit_hud.png`;
+* `p4_cockpit_mfd_starboard.png`: engine page close up, legible;
+* `p4_cockpit_night*.png`: flood lamps, dimmed screens, HUD over the dark;
+* `p4_orbit_cockpit.png`: in orbit, VAC mode;
+* `p4_craft_inspect.jsonl`.
+
+Card times from this run, single samples on RADV:
+* cockpit 2.4–5.1 ms, at 145–149k triangles and 10–27 draws;
+* outside 2.5–3.9 ms at 42k triangles;
+* residency 43.3 MiB with the cockpit streamed.
+
+These are measurements, not budgets. The screen atlas adds one draw of up to 8 quads and at most 8 tile copies (512² RGBA) a frame, made only when a page changes (20 Hz in play).
+
+**Limitations seen or known.**
+* **No sound system.** Procedures and panels produce events (`Vessel::events`), but nothing plays them.
+* **Not modelled:** the channel, coolant mode, cabin temperature and meter-select selectors move and pose, but drive nothing.
+* The SDK does not pressurise a cabin from a source. Boost pumps have no suction feed (unpowered pumps pass nothing).
+* At night the exterior is unlit (no landing or nav light cast). STALL shows on the HUD when the ship is put in the air at zero airspeed, which is truthful.
+* The offline `render_views` sheets do not draw dressing `instances`, so switch pieces are missing from the offline views (the engine draws them).
+* No seated body in third person.
+* The HUD symbology is thin at this capture size. The boresight and flight-path marker are small, and a velocity marker is only drawn above 5 m/s.
+
+**Continuation (P6, P7).**
+1. P6 route: `./build/yd --validate --craft-bench build/bench_msf33 --craft-only msf33_study` runs the catalog ship as an aircraft: placed, started via `ready()`, boarded, flown, both camera views. Then extend `craft_bench` with: a cold ground start by hand from the panel; canopy, board and seat; climb out to vacuum; return, land, shut down and exit. Record FPS/TPS pictures at each stage.
+2. P7: production PBR materials (panel paint, worn metal, rubber, glass); daylight, hangar, night and orbit lighting captures; LOD and texture budgets, draw calls, VRAM, CPU/GPU frame times, load and incremental compile times. Keep measurements apart from estimates.
+3. Draw dressing instances in `tools/msf33/render_views` (or the shared renderer) so the offline sheets show the switch pieces.
+
+Reproduce:
+
+```sh
+cmake --build build -j12 && python3 -B tools/build_msf33.py && (cd build && ctest)
+./build/yd --validate --craft-inspect build/inspect_p4 --craft-only msf33_study
+```

@@ -385,7 +385,7 @@ void CraftPlay::flames(const Sim& sim, std::vector<Thing>& out) const {
         const dvec3 axis = glm::cross(dvec3(0, 0, 1), n);
         const double sa = glm::length(axis);
         const glm::dquat q = sa > 1e-9 ? glm::angleAxis(std::atan2(sa, n.z), axis / sa) : n.z > 0 ? glm::dquat(1, 0, 0, 0) : glm::dquat(0, 1, 0, 0);
-        out.push_back({Thing::Lamp, 0, l.pos + n * 0.0012, q, glm::vec3(float(l.size), float(l.size), 0.0006f), l.colour * float(0.9 * l.lit), 0});
+        out.push_back({Thing::Lamp, 0, l.pos + n * 0.0012, q, glm::vec3(float(l.size), float(l.size), 0.0006f), l.colour * float(2.5 * l.lit), 0});
     }
 }
 
@@ -398,11 +398,15 @@ void CraftPlay::screens(const Sim& sim, const World& w, double now, std::vector<
         painted_ = now, ++version_;
         for (size_t i = 0; i < ds.size(); ++i) lit_[i] = displays::paint(*v, w, int(i), canvases_[i]);
     }
+    // How much daylight the ship is in: the sun is at the world's origin.
+    const dvec3 at = v->frame().pos, up = glm::normalize(at - w.nearest(at).pos);
+    const double day = glm::smoothstep(-0.1, 0.25, glm::dot(up, glm::normalize(-at)));
     for (const VesselScreen& s : v->screens(sim.blend())) {
         if (s.display < 0 || !lit_[size_t(s.display)]) continue;   // dark: its own glass shows
         const Canvas& c = canvases_[size_t(s.display)];
         const bool hud = ds[size_t(s.display)].kind == "hud";
-        out.push_back({c.px.data(), c.w, c.h, version_, s.centre, s.right, s.up, hud, hud ? 1.4f : 0.8f});
+        // Automatic brightness, as such units have: bright enough to read against a sunlit outside, dim at night.
+        out.push_back({c.px.data(), c.w, c.h, version_, s.centre, s.right, s.up, hud, hud ? float(glm::mix(0.6, 7.0, day)) : float(glm::mix(0.3, 0.85, day))});
     }
 }
 

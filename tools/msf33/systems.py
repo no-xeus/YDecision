@@ -76,8 +76,7 @@ def _grid(i, row=4):
 
 
 AVIONICS = ["fcc", "nav", "dsp_port", "dsp_starboard", "hud_unit", "instruments", "warning_panel", "radio", "exciter",
-            "bus_essential", "bus_avionics", "air_handler", "o2_recycler", "coolant_pump", "coolant_pump_b", "panel_lamps",
-            "flood_lamps", "bus_main"]
+            "bus_essential", "bus_avionics", "air_handler", "o2_recycler", "coolant_pump", "coolant_pump_b", "bus_main"]
 TYPE_OF = {"fcc": "msf_fcc", "nav": "msf_nav", "dsp_port": "msf_display_unit", "dsp_starboard": "msf_display_unit", "hud_unit": "msf_hud_unit",
            "instruments": "msf_instruments", "warning_panel": "msf_warning_panel", "radio": "msf_radio", "exciter": "msf_exciter",
            "bus_essential": "msf_bus", "bus_avionics": "msf_bus", "bus_main": "msf_bus", "air_handler": "msf_air_handler",
@@ -147,6 +146,9 @@ def install(ship):
         {"id": "radiator", "type": "msf_radiator", "at": [0.0, 0.50, 3.2]},
         {"id": "rw_a", "type": "msf_reaction_wheels", "at": [-0.4, -0.40, 0.6]},
         {"id": "rw_b", "type": "msf_reaction_wheels", "at": [0.4, -0.40, 0.6]},
+        # The cockpit's own lamps (they light the glazed room in the game: Vessel::pieces), aft on the canopy sills.
+        {"id": "panel_lamps", "type": "msf_lamps", "at": [-0.62, 0.42, -3.45], "compartment": "cockpit"},
+        {"id": "flood_lamps", "type": "msf_lamps", "at": [0.62, 0.42, -3.45], "compartment": "cockpit"},
         {"id": "nav_lights", "type": "msf_lamps", "at": [0.0, 0.62, 6.6]},
         {"id": "beacon", "type": "msf_lamps", "at": [0.0, 0.62, 1.0]},
     ]

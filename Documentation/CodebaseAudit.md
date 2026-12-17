@@ -225,4 +225,25 @@ P3 behaviour changes for every SDK ship:
 
 The MSF-33 cockpit is generated: 27 assets. The Blender fit check also sweeps every cockpit control, and every moving exterior piece, against the fixed cockpit.
 
-No save format changed: follower and inceptor values are ordinary joint values. See [MSF33Study.md](MSF33Study.md) for reproduction and results.
+No save format changed: follower and inceptor values are ordinary joint values.
+
+### MSF-33 cockpit panels and systems (P4/P5)
+
+**Panels and systems.**
+* Cockpit panels are SDK data: `src/craft/panel.*`, checked by `check_panel`, with saved control positions in `ydship-state/1` under `controls`, written only when present.
+* Engines with `idle_share` need power only to start; `driven_by` shaft generators are new.
+* Ships that use neither are unchanged. The fixtures, the legacy ship and saves pass as before.
+
+**Instruments** are drawn in the scene, not by ImGui:
+* `src/cockpit_displays.*` paints the pages on the CPU, in the `sim` library and testable without Vulkan;
+* `src/screens.*` and `shaders/screen.*` draw the atlas in the first pass after the assets.
+
+**Lighting.**
+* Rooms with a glazed opening are lit by sun and sky plus their working lighting parts (asset `glow` < 0).
+* Other rooms keep the cabin-lamp model.
+* This changes how the interiors of glazed SDK ships look: the MSF-33 cockpit; the benchmark fixtures have no glazed openings.
+
+**Risks.**
+* The screen atlas holds 8 displays a frame.
+* Pages are repainted on the CPU at 20 Hz in play.
+* No audio plays the panel's events. See [MSF33Study.md](MSF33Study.md) for reproduction and results.

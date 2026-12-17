@@ -828,3 +828,62 @@ Not yet:
 * Inceptors take the pilot's command only. Trim positions, force feel and a throttle held where it was left are not modelled.
 * Door and latch actuators are manual linkages. Powered hydraulic or electric drives come with the systems work (P5).
 * Glazing is one sheet per asset, sorted only by pass. Overlapping panes are not depth-sorted against each other.
+
+## Cockpit panels (MSF-33 P4/P5, 2026-12-17)
+
+What a pilot operates and reads, as definition data checked like the rest of the ship (`src/craft/panel.{h,cpp}`).
+It is reusable by any ship; fixture `craft/ships/test_panel.ship.json`, tests `craft_panel`, `cockpit_displays`, `msf33_systems`.
+
+**Definition.**
+* `controls[]`: each has an id, a kind and a touch sphere `at`/`reach`, in a `compartment`.
+  * Kinds: toggle, guarded, rotary, button, breaker, lever.
+  * Fields: `positions`, `initial` and `momentary` (buttons by default).
+  * `enable` is an expression. It gates only moves away from the initial position, so a part can always be switched off.
+  * `effects[]` with a `when` position list:
+    * `part`: the component is on only while every owning effect holds (a switch in series with its breaker);
+    * `switch`: a systems switch;
+    * `procedure`: a momentary press starts it, or stops it while it runs;
+    * `command`: `flap` or `assist`, read through `Vessel::commanded`.
+* `indicators[]`: lamps with `when` and `power` expressions.
+* `displays[]`: kinds mfd, hud and panel. Each has a centre with right/up half extents, `pixels`, `power`, `pages` and a `page_control`.
+* `procedures[]`: steps with `text`, an optional `control`/`position`, and `needs`, `done` and `wait_s`.
+* Joints can `shows` a control's position (`id` or `id.guard`): value = rest + gain × position.
+* Joints can `reads` a gauge: `value` expression, increasing `scale` (value to degrees or metres), `power`, `off` and `rate` (slew).
+* Codes: PANEL_EXPR, PANEL_REF, PANEL_POSITION and PANEL_OWNER (a panel-posed joint cannot also be driven), plus FOLLOW_SCHEDULE.
+
+**Expressions.**
+* `|` of `&` terms; each term is `[!]name[:subject][op number]`.
+* Component values: on, powered, working, level, temp, fill, condition, output, draw, generated.
+* Room values: pressure, room_temp, o2, co2.
+* Other subjects: joint, open/shut, control/guard, switch, alert (a count by code), running/done (procedures).
+* Ship values: generated_w, demand_w, served_w, battery_w, battery, alerts, time, clock_s, clock_m.
+* Flight values from the game's last step (`craft::Flight`): airspeed, altitude, clearance, vertical_speed, heading, pitch, roll, aoa, g, q, mass, thrust, propellant, outside_pa, speed, seated, weight_on_wheels.
+
+**State.** `ydship-state/1` gains `controls` (positions and guards), written only when non-empty, so ships without a panel save byte-identically.
+
+**Procedures.** An assisted run (`Panel::run`):
+* skips steps already done;
+* waits for each step's needs, and fails after `wait_s` with "<text>: <term> not met";
+* operates the step's control, at most one every `pace_s` (0.6 s);
+* waits for `done`, failing with "... not reached";
+* reports "<name> complete".
+
+A step also counts as done when a later step on the same control is done and that later step was reached (the step before it is done too). For example, "APU start" is satisfied by "APU off" once the generators are on, but not by a cold APU that is merely off. `Vessel::ready()` runs `startup` to the end: the game uses it for an orbit spawn and the benches, and a ground spawn stays cold and dark.
+
+**Systems changes that came with it.**
+* Thrusters gain `idle_share` (once lit, they run at this level with the throttle closed) and `start_s`.
+* An engine with an idle draws its full `power_w` (the starter) until lit, then only `idle_w`. Once lit it needs no power to keep running.
+* Reactors gain `driven_by` (a thruster): a shaft generator giving output × min(1, level / idle_share), with no fuel of its own.
+* `Snapshot::Part::generated_w`.
+* `Systems::set_fill` (refuel, tests).
+
+**In the game (not ImGui).**
+* `src/cockpit_displays.{h,cpp}` paints display pages on the CPU from the ship's state, the panel and the last Flight.
+  * Pages: flight, engine, systems, checklist, nav, alerts.
+  * `hud` is conformal: the horizon, pitch ladder, flight-path marker and boresight are projected from the design eye (the helm seat's eyes) through the combiner plane.
+* `src/screens.{h,cpp}` (shaders `screen.vert/frag`) copies the pictures into a 2048×1024 sRGB atlas of 512² tiles, only when they change. It draws them as emissive quads on their surfaces in the opaque pass. Screens cover what is behind them; the combiner only adds light (alpha 0).
+* Lit lamps are thin emissive boxes on their lens (`Thing::Lamp`).
+* Pages repaint at 20 Hz in play. The benches repaint by simulated time.
+* At the helm of a ship with a panel the ImGui overlay shows only the crosshair, the mouse stick's ring, the control hint and the keys.
+* Controls: E / Shift+E on foot, click / right-click while seated (`CraftPlay::click`).
+* Shared meshes: the dressing's `instances` (`{asset id: {file, room}}`) draw one file at many `assets[].at/rot`, each posed by its own joint (switch levers, guards, knobs, caps, breakers, needles).

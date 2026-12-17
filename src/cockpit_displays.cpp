@@ -498,7 +498,7 @@ void hud(Page& p, int index) {
         const Joint& jt = p.d.joints[size_t(j)];
         throttle = jt.gain != 0 ? (p.st.joints.at(jt.id) - jt.rest) / jt.gain : 0;
     }
-    c.text(W - 4 * s, H - 20 * s, fmt("THR %.0f%%", std::clamp(throttle, 0.0, 1.0) * 100), s * 0.9f, G, 1);
+    c.text(W - 4 * s, H - 20 * s, fmt("THR %.0f%%", std::clamp(throttle, 0.0, 1.0) * 100 + 0.0), s * 0.9f, G, 1);
     const auto rd = p.v.readings(p.w);
     bool down = !rd.gear.empty();
     for (const auto& g : rd.gear) down &= g.down > 0.99;

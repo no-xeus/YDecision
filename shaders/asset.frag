@@ -116,6 +116,11 @@ void main() {
         float facing = 0.55 + 0.45 * max(dot(n, up), 0);   // lamps overhead: floors brightest, ceilings by bounce
         vec3 lamp = vec3(1.0, 0.86, 0.68) * a.glow;
         result = (dull * lamp * facing + tint * mirror * lamp * 0.35) * ao;
+    } else if (a.glow < 0) {
+        // A glazed room (a cockpit under its canopy): sun and sky reach it as outside; its own lamps add to them.
+        float facing = 0.55 + 0.45 * max(dot(n, up), 0);
+        vec3 lamp = vec3(1.0, 0.86, 0.68) * -a.glow;
+        result += (dull * lamp * facing + tint * mirror * lamp * 0.35) * ao;
     }
     vec3 left = vec3(1), air = far > 30 ? through_air(-v, far, 4, left) : vec3(0);
     if (OPEN == 2) {
