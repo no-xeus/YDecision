@@ -1,0 +1,351 @@
+"""MSF-33 airframe: the editable geometry source of the aircraft's exterior, in native yd-asset recipes.
+
+The planform numbers follow the supplied three-view (kept outside the repository, see Documentation/MSF33Study.md): nose
+at z -9, nozzles at +8.9, span 14.1 m, nacelles at x +-3.1, a clipped wing whose leading edge sweeps aft and whose
+trailing edge sweeps forward, inward-canted fins and small ventral fins. Ship axes: x starboard, y up, z aft. Metres.
+
+Everything here is parametric: change a table below and rebuild (tools/build_msf33.py). Articulated pieces (control
+surfaces, canopy, gear, doors) are their own recipes, authored about their hinge so the SDK joint can turn them.
+"""
+import math
+from geom import curve, r3, airfoil_ring, surface_section, unit, cross, sub, add, mul, lerp, smooth
+
+# ---------------------------------------------------------------- the body: radome, forward fuselage, centre, tail
+# Stations (z): core half-width, core top, belly, chine half-span, chine height, spine rise, spine half-width
+Z_NOSE, Z_RADOME, Z_TAIL = -9.0, -6.6, 8.9
+CORE_W = curve([(-9.0, 0.03), (-8.6, 0.24), (-8.0, 0.43), (-7.2, 0.60), (-6.6, 0.69), (-5.8, 0.78), (-5.0, 0.84),
+                (-4.0, 0.88), (-3.0, 0.90), (-1.0, 0.92), (1.0, 0.92), (3.0, 0.90), (5.0, 0.84), (6.6, 0.70), (7.6, 0.54),
+                (8.4, 0.34), (8.9, 0.14)])
+CORE_TOP = curve([(-9.0, 0.02), (-8.6, 0.12), (-8.0, 0.21), (-7.2, 0.28), (-6.6, 0.31), (-5.9, 0.36), (-5.3, 0.42),
+                  (-4.4, 0.45), (-3.4, 0.47), (-2.4, 0.50), (-1.0, 0.52), (1.0, 0.52), (3.0, 0.48), (5.0, 0.42), (6.6, 0.34),
+                  (7.6, 0.27), (8.4, 0.19), (8.9, 0.10)])
+BELLY = curve([(-9.0, -0.02), (-8.6, -0.13), (-8.0, -0.25), (-7.2, -0.39), (-6.6, -0.48), (-5.8, -0.60), (-5.0, -0.69),
+               (-4.0, -0.74), (-3.0, -0.76), (-1.0, -0.77), (1.0, -0.76), (3.0, -0.72), (5.0, -0.64), (6.6, -0.52),
+               (7.6, -0.40), (8.4, -0.26), (8.9, -0.10)])
+CHINE = curve([(-9.0, 0.04), (-8.6, 0.31), (-8.0, 0.55), (-7.2, 0.79), (-6.6, 0.93), (-5.8, 1.08), (-5.0, 1.20),
+               (-4.0, 1.33), (-3.0, 1.48), (-2.0, 1.72), (-1.0, 2.08), (0.0, 2.45), (1.0, 2.70), (3.0, 2.80), (5.0, 2.78),
+               (6.3, 2.55), (7.0, 1.55), (7.8, 0.82), (8.4, 0.46), (8.9, 0.18)])
+CHINE_Y = curve([(-9.0, 0.0), (-7.0, -0.02), (-4.0, -0.03), (0.0, -0.03), (6.0, -0.02), (8.9, 0.0)])
+# The dorsal spine: rises behind the canopy, runs aft narrowing to the tail.
+SPINE = curve([(-9.0, 0.0), (-3.4, 0.0), (-2.92, 0.50), (-2.4, 0.47), (-2.0, 0.44), (-0.5, 0.32), (2.0, 0.24), (5.0, 0.16), (7.2, 0.08), (8.9, 0.0)])
+SPINE_W = curve([(-9.0, 0.30), (-2.7, 0.42), (0.0, 0.34), (5.0, 0.26), (8.9, 0.12)])
+CHINE_EDGE_DEG = 1.2     # half-angle of the chine edge seen from the hull centre: thickness grows with span
+SEG = 176                # hull angular samples (multiple of 4)
+
+
+FILLET_UP = curve([(-9.0, 0.30), (-6.6, 0.30), (-4.0, 0.26), (-2.0, 0.30), (0.0, 0.40), (3.0, 0.46), (6.6, 0.44), (8.9, 0.30)])
+FILLET_LO = curve([(-9.0, 0.30), (-6.6, 0.34), (-4.0, 0.32), (-1.0, 0.36), (3.0, 0.40), (6.6, 0.40), (8.9, 0.30)])
+
+
+def _relax(ys, k=6):
+    ys = list(ys)
+    for _ in range(k):
+        ys = [ys[0]] + [0.25 * ys[i - 1] + 0.5 * ys[i] + 0.25 * ys[i + 1] for i in range(1, len(ys) - 1)] + [ys[-1]]
+    return ys
+
+
+def body_section(z):
+    """Explicit section points of the body at z, star-shaped about (0, chine height): a core with a narrow dorsal
+    spine, blended by concave fillets into thin lateral chines; flat belly."""
+    w, top, belly, c, yc = CORE_W(z), CORE_TOP(z), BELLY(z), CHINE(z), CHINE_Y(z)
+    sp, sw = SPINE(z), SPINE_W(z)
+    c = max(c, w * 1.08)
+    half_t = math.tan(math.radians(CHINE_EDGE_DEG)) * c
+    H, D = top - yc, yc - belly
+    n = 44
+    xs = [c * (0.5 - 0.5 * math.cos(math.pi * i / n)) for i in range(n + 1)]
+    up, lo = [], []
+    for x in xs:
+        q = (x - w) / max(c - w, 1e-6)
+        core = yc + H * max(0.0, 1 - (x / w) ** 2.4) ** (1 / 2.4) if x < w else -1e9
+        if x < sw: core += sp * (0.5 + 0.5 * math.cos(math.pi * x / sw)) ** 1.4
+        fil = yc + half_t + (FILLET_UP(z) * H - half_t) * max(0.0, 1 - max(q, 0) ) ** 1.3 if x >= w * 0.6 else -1e9
+        up.append(max(core, fil, yc + half_t))
+        core_l = yc - D * max(0.0, 1 - (x / (w * 1.05)) ** 3.4) ** (1 / 3.4) if x < w * 1.05 else 1e9
+        fl = yc - half_t - (FILLET_LO(z) * D - half_t) * max(0.0, 1 - max((x - w * 1.05) / max(c - w * 1.05, 1e-6), 0)) ** 1.6 if x >= w * 0.6 else 1e9
+        lo.append(min(core_l, fl, yc - half_t))
+    up, lo = _relax(up), _relax(lo)
+    up[-1], lo[-1] = yc + half_t, yc - half_t
+    star = [(xs[i], up[i]) for i in range(n + 1)] + [(c + half_t * 0.4, yc)] + [(xs[i], lo[i]) for i in range(n, -1, -1)]
+    port = [(-x, y) for (x, y) in reversed(star[1:-1])]
+    return [r3(p, 4) for p in star + port], yc
+
+
+def ray_hit(pts, yc, theta_deg):
+    """Where the ray from (0, yc) at theta (0 up, 90 starboard) leaves the section polygon."""
+    t = math.radians(theta_deg)
+    d = (math.sin(t), math.cos(t))
+    best = None
+    n = len(pts)
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        e = (b[0] - a[0], b[1] - a[1])
+        den = d[0] * e[1] - d[1] * e[0]
+        if abs(den) < 1e-12: continue
+        w = (a[0], a[1] - yc)
+        s_ = (w[0] * e[1] - w[1] * e[0]) / den
+        u = (w[0] * d[1] - w[1] * d[0]) / den
+        if s_ > 1e-9 and -1e-9 <= u <= 1 + 1e-9 and (best is None or s_ < best): best = s_
+    return (d[0] * best, yc + d[1] * best)
+
+
+def body_point(z, theta):
+    pts, yc = body_section(z)
+    x, y = ray_hit(pts, yc, theta)
+    return [x, y, z]
+
+
+# Angles of the body's sharp chine edges and of the cutouts, sampled exactly.
+EDGE = CHINE_EDGE_DEG
+BODY_THETA = [90 - EDGE, 90, 90 + EDGE, 270 - EDGE, 270, 270 + EDGE]
+CANOPY_THETA = 50.0                     # the cockpit opening reaches this far round from the top
+CANOPY_Z = (-5.78, -2.92)
+WINDSCREEN_Z = -4.98                    # the fixed windscreen ahead, the hinged canopy behind
+NOSE_BAY = dict(z=(-7.08, -5.46), theta=(152.0, 208.0))
+BODY_STATIONS = sorted(set([round(Z_NOSE + 0.05, 3), -8.8, -8.4, -8.0] + [round(-7.6 + 0.3 * i, 3) for i in range(56)] + [Z_RADOME, Z_TAIL]))
+BODY_STATIONS = [z for z in BODY_STATIONS if Z_NOSE < z <= Z_TAIL]
+
+
+def body_hull():
+    st = [{"z": z, "section": {"points": [p for p in body_section(z)[0]], "y": round(body_section(z)[1], 4)}} for z in BODY_STATIONS]
+    return {
+        "stations": st, "seg": SEG, "step": 0.3, "theta": BODY_THETA,
+        "layers": [{"kind": "structure", "thickness": 0.012}, {"kind": "finish", "thickness": 0.004}],
+        "cutouts": [
+            {"name": "cockpit", "z": list(CANOPY_Z), "theta": [-CANOPY_THETA, CANOPY_THETA]},
+            {"name": "nose_gear_bay", "z": list(NOSE_BAY['z']), "theta": list(NOSE_BAY['theta'])},
+        ],
+        # Panel lines: the radome joint, the avionics bay, behind the cockpit, the tank bay and the engine bay.
+        "seams": {"z": [Z_RADOME, -6.05, -2.4, -0.6, 2.7, 4.6, 6.4], "theta": [90 - 14, 270 + 14, 180 - 35, 180 + 35],
+                  "width": 0.010, "depth": 0.003},
+        "caps": True,
+    }
+
+
+# ---------------------------------------------------------------- nacelles (starboard; the recipe mirrors)
+NAC_X, NAC_Y = 3.1, -0.05
+NACELLE = [  # z, width, top, bottom, exponent top, exponent bottom
+    (-1.05, 0.14, 0.06, 0.07, 2.0, 2.0), (-0.45, 0.86, 0.27, 0.33, 2.2, 2.6), (0.4, 1.58, 0.47, 0.58, 2.4, 3.0),
+    (1.4, 1.98, 0.58, 0.71, 2.5, 3.3), (2.6, 2.10, 0.62, 0.75, 2.6, 3.4), (5.2, 2.10, 0.62, 0.75, 2.6, 3.4),
+    (6.5, 1.88, 0.62, 0.70, 2.3, 2.8), (7.05, 1.52, 0.70, 0.70, 2.05, 2.1), (7.25, 1.44, 0.72, 0.72, 2.0, 2.0)]
+MAIN_BAY = dict(z=(1.02, 2.96), theta=(186.0, 232.0))     # inboard of the nacelle belly (starboard numbering)
+
+
+def nacelle_hull():
+    st = [{"z": z, "section": {"width": w, "top": t, "bottom": b, "x": NAC_X, "y": NAC_Y, "exponent_top": et, "exponent_bottom": eb}}
+          for (z, w, t, b, et, eb) in NACELLE]
+    return {"stations": st, "seg": 96, "step": 0.25,
+            "layers": [{"kind": "structure", "thickness": 0.01}, {"kind": "finish", "thickness": 0.004}],
+            "cutouts": [{"name": "main_gear_bay", "z": list(MAIN_BAY['z']), "theta": list(MAIN_BAY['theta'])}],
+            "seams": {"z": [1.0, 3.0, 3.75, 5.3, 6.55], "theta": [90, 0], "width": 0.010, "depth": 0.003},
+            "caps": True}
+
+
+# ---------------------------------------------------------------- the wing (starboard)
+WING_ROOT_X, WING_TIP_X = 3.55, 7.05
+def wing_le(x): return 1.25 + (x - WING_ROOT_X) * 0.415
+def wing_te(x): return 6.85 - (x - WING_ROOT_X) * 1.03
+def wing_y(x): return 0.04 + (x - WING_ROOT_X) * 0.012
+def wing_t(x): return lerp(0.062, 0.040, (x - WING_ROOT_X) / (WING_TIP_X - WING_ROOT_X))
+HINGE = 0.72            # chord fraction of the control surfaces' hinge
+GAP = 0.016             # hinge gap, chord fraction
+FLAP_X = (4.22, 5.30)
+AILERON_X = (5.42, 6.62)
+RING = 22
+
+
+def wing_section(x, a=0.0, b=1.0):
+    le, te = [x, wing_y(x), wing_le(x)], [x, wing_y(x), wing_te(x)]
+    return surface_section(le, te, [0, 1, 0], airfoil_ring(RING, wing_t(x), a, b))
+
+
+def wing_fixed():
+    secs = []
+    for x, b in ((WING_ROOT_X, 1), (FLAP_X[0] - 0.012, 1), (FLAP_X[0], HINGE), (FLAP_X[1], HINGE), (FLAP_X[1] + 0.012, 1),
+                 (AILERON_X[0] - 0.012, 1), (AILERON_X[0], HINGE), (AILERON_X[1], HINGE), (AILERON_X[1] + 0.012, 1),
+                 (WING_TIP_X - 0.25, 1), (WING_TIP_X, 1)):
+        secs.append(wing_section(x, 0.0, b))
+    return secs
+
+
+def control_surface(x0, x1, n=4):
+    """Loft sections of a wing control surface and its hinge line (two points, ship axes): the hinge runs through the
+    centre of the surface's round nose."""
+    from geom import thickness
+    xs = [lerp(x0 + 0.006, x1 - 0.006, i / (n - 1)) for i in range(n)]
+    secs = [wing_section(x, HINGE + GAP, 1.0) for x in xs]
+    def at(x):
+        f = HINGE + GAP + thickness(HINGE + GAP, wing_t(x))
+        return [x, wing_y(x), lerp(wing_le(x), wing_te(x), f)]
+    return secs, [at(x0), at(x1)]
+
+
+# ---------------------------------------------------------------- the canted fins and ventral fins (starboard)
+FIN_ROOT = ([3.02, 0.44, 3.62], [3.02, 0.44, 7.08])     # leading, trailing at the root (inside the nacelle top)
+FIN_TIP = ([1.86, 2.52, 6.02], [1.86, 2.52, 7.16])
+FIN_T = (0.055, 0.042)
+RUDDER = dict(span=(0.16, 0.86), hinge=0.70)
+VENTRAL_ROOT = ([3.10, -0.58, 3.86], [3.10, -0.58, 6.72])
+VENTRAL_TIP = ([3.30, -1.06, 5.58], [3.30, -1.06, 6.36])
+
+
+def fin_frame(root, tip):
+    span = sub([(tip[0][i] + tip[1][i]) / 2 for i in range(3)], [(root[0][i] + root[1][i]) / 2 for i in range(3)])
+    normal = unit(cross([0, 0, 1], span))      # thickness direction, outboard of the fin plane
+    return normal
+
+
+def fin_section(root, tip, s, t, a=0.0, b=1.0):
+    le = [lerp(root[0][i], tip[0][i], s) for i in range(3)]
+    te = [lerp(root[1][i], tip[1][i], s) for i in range(3)]
+    return surface_section(le, te, fin_frame(root, tip), airfoil_ring(RING, lerp(t[0], t[1], s), a, b))
+
+
+def fin_fixed():
+    r0, r1 = RUDDER['span']
+    h = RUDDER['hinge']
+    stations = ((0.0, 1), (r0 - 0.008, 1), (r0, h), (r1, h), (r1 + 0.008, 1), (0.96, 1), (1.0, 1))
+    return [fin_section(FIN_ROOT, FIN_TIP, s, FIN_T, 0.0, b) for (s, b) in stations]
+
+
+def rudder():
+    r0, r1 = RUDDER['span']
+    h = RUDDER['hinge'] + GAP
+    secs = [fin_section(FIN_ROOT, FIN_TIP, lerp(r0 + 0.006, r1 - 0.006, i / 3), FIN_T, h, 1.0) for i in range(4)]
+    def at(s):
+        le = [lerp(FIN_ROOT[0][i], FIN_TIP[0][i], s) for i in range(3)]
+        te = [lerp(FIN_ROOT[1][i], FIN_TIP[1][i], s) for i in range(3)]
+        return [lerp(le[i], te[i], h) for i in range(3)]
+    return secs, [at(r0), at(r1)]
+
+
+def ventral():
+    return [fin_section(VENTRAL_ROOT, VENTRAL_TIP, s, (0.05, 0.035)) for s in (0.0, 0.55, 0.92, 1.0)]
+
+
+# ---------------------------------------------------------------- the beaver tail and its pitch flaps (starboard)
+TAIL_ROOT_X, TAIL_OUT_X = 0.30, 2.25
+def tail_le(x): return 5.90 + x * 0.10
+def tail_te(x): return 8.62 - (x - TAIL_ROOT_X) * 0.30
+def tail_y(x): return -0.02
+TAIL_HINGE = 7.48
+TAIL_FLAP_X = (0.52, 1.98)
+
+
+def tail_section(x, a=0.0, b=1.0):
+    le, te = [x, tail_y(x), tail_le(x)], [x, tail_y(x), tail_te(x)]
+    return surface_section(le, te, [0, 1, 0], airfoil_ring(RING, 0.05, a, b))
+
+
+def tail_frac(x): return (TAIL_HINGE - tail_le(x)) / (tail_te(x) - tail_le(x))
+
+
+def tail_fixed():
+    out = []
+    for x, cut in ((TAIL_ROOT_X, False), (TAIL_FLAP_X[0] - 0.012, False), (TAIL_FLAP_X[0], True), (TAIL_FLAP_X[1], True),
+                   (TAIL_FLAP_X[1] + 0.012, False), (TAIL_OUT_X, False)):
+        out.append(tail_section(x, 0.0, tail_frac(x) if cut else 1.0))
+    return out
+
+
+def tail_flap():
+    xs = [lerp(TAIL_FLAP_X[0] + 0.006, TAIL_FLAP_X[1] - 0.006, i / 3) for i in range(4)]
+    secs = [tail_section(x, tail_frac(x) + GAP, 1.0) for x in xs]
+    hinge = [[x, tail_y(x), TAIL_HINGE + 0.02] for x in TAIL_FLAP_X]
+    return secs, hinge
+
+
+# ---------------------------------------------------------------- nozzles (starboard)
+NOZZLE_Z = 7.22
+NOZZLE_R = 0.70
+PETALS = 16
+
+
+def nozzle_parts():
+    """Shroud, convergent-divergent petals with seals between, the dark throat, flame-holder rings and tail cone."""
+    c = [NAC_X, NAC_Y]
+    parts = [
+        dict(name="nozzle_shroud", shape="lathe", at=[c[0], c[1], NOZZLE_Z], rot=[90, 0, 0], seg=48, material="heat_metal",
+             profile=[[0.700, 0.0], [0.712, 0.06], [0.705, 0.20], [0.680, 0.27], [0.630, 0.29], [0.610, 0.24], [0.612, 0.0]]),
+        dict(name="nozzle_throat", shape="lathe", at=[c[0], c[1], NOZZLE_Z - 0.35], rot=[90, 0, 0], seg=48, material="soot",
+             profile=[[0.620, 0.0], [0.560, 0.20], [0.470, 0.45], [0.440, 0.55], [0.452, 0.62]]),
+        dict(name="flame_cone", shape="lathe", at=[c[0], c[1], NOZZLE_Z - 0.40], rot=[90, 0, 0], seg=32, material="heat_metal",
+             profile=[[0.0, 0.62], [0.08, 0.58], [0.16, 0.44], [0.20, 0.24], [0.20, 0.0]]),
+    ]
+    for k, rr in enumerate((0.36, 0.25)):
+        ring = [[c[0] + rr * math.cos(2 * math.pi * i / 24), c[1] + rr * math.sin(2 * math.pi * i / 24), NOZZLE_Z - 0.05 - 0.04 * k] for i in range(25)]
+        parts.append(dict(name="flame_holder_%d" % k, shape="tube", path=[r3(p) for p in ring], radius=0.018, seg=6, material="heat_metal"))
+    # petals: thin curved plates from the shroud lip aft, slightly convergent then divergent
+    for i in range(PETALS):
+        a0 = 2 * math.pi * (i + 0.04) / PETALS; a1 = 2 * math.pi * (i + 0.96) / PETALS
+        secs = []
+        for (z, r) in ((NOZZLE_Z + 0.22, 0.640), (NOZZLE_Z + 0.42, 0.600), (NOZZLE_Z + 0.70, 0.585)):
+            ring = []
+            for j in range(5):
+                a = lerp(a0, a1, j / 4); ring.append(r3([c[0] + (r + 0.022) * math.sin(a), c[1] + (r + 0.022) * math.cos(a), z]))
+            for j in range(4, -1, -1):
+                a = lerp(a0, a1, j / 4); ring.append(r3([c[0] + r * math.sin(a), c[1] + r * math.cos(a), z]))
+            secs.append(ring)
+        parts.append(dict(name="petal_%d" % i, shape="loft", sections=secs, material="heat_metal", smooth=25))
+        am = 2 * math.pi * i / PETALS     # the seal under each petal joint
+        parts.append(dict(name="petal_seal_%d" % i, shape="tube", material="soot", radius=0.012, seg=5,
+                          path=[r3([c[0] + 0.615 * math.sin(am), c[1] + 0.615 * math.cos(am), NOZZLE_Z + 0.24]),
+                                r3([c[0] + 0.575 * math.sin(am), c[1] + 0.575 * math.cos(am), NOZZLE_Z + 0.68])]))
+    # actuator rods round the shroud (visible mechanism)
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        parts.append(dict(name="nozzle_actuator_%d" % i, shape="tube", material="metal", radius=0.022, seg=8,
+                          path=[r3([c[0] + 0.69 * math.sin(a), c[1] + 0.69 * math.cos(a), NOZZLE_Z - 0.20]),
+                                r3([c[0] + 0.665 * math.sin(a), c[1] + 0.665 * math.cos(a), NOZZLE_Z + 0.45])]))
+    return parts
+
+
+# ---------------------------------------------------------------- the canopy surface
+CANOPY_TOP = curve([(CANOPY_Z[0], 0.36), (-5.45, 0.80), (-5.0, 1.08), (-4.5, 1.24), (-4.0, 1.30), (-3.5, 1.27),
+                    (-3.2, 1.18), (CANOPY_Z[1], 1.02)])
+CANOPY_EXP = 2.5
+
+
+def canopy_point(z, u, lift=0.0):
+    """The canopy surface at z and u in -1..1 across (port to starboard): an arch from the cockpit opening's edges,
+    blended at both ends into the body's own surface so the bubble rises out of the nose and sinks into the spine."""
+    pts, yc = body_section(z)
+    th = u * CANOPY_THETA
+    bx, by = ray_hit(pts, yc, th)
+    sx, sy = ray_hit(pts, yc, CANOPY_THETA)
+    phi = u * math.pi / 2
+    s = math.sin(phi); co = math.cos(phi)
+    ax = sx * math.copysign(abs(s) ** (2 / CANOPY_EXP), s)
+    ay = sy + (CANOPY_TOP(z) - sy) * abs(co) ** (2 / CANOPY_EXP)
+    k = smooth((z - CANOPY_Z[0]) / 0.42) * smooth((CANOPY_Z[1] - z) / 0.30)
+    x, y = lerp(bx, ax, k), lerp(by, ay, k)
+    if lift:
+        n = canopy_normal(z, u)
+        return [x + n[0] * lift, y + n[1] * lift, z + n[2] * lift]
+    return [x, y, z]
+
+
+def canopy_normal(z, u, e=1e-3):
+    a = canopy_point(z, min(u + e, 1)); b = canopy_point(z, max(u - e, -1))
+    c = canopy_point(min(z + e, CANOPY_Z[1]), u); d = canopy_point(max(z - e, CANOPY_Z[0]), u)
+    n = unit(cross(sub(a, b), sub(c, d)))
+    return n if n[1] >= 0 or abs(u) > 0.9 else mul(n, -1)
+
+
+def band(z0, z1, u0, u1, out=0.035, inn=0.0, nz=6, nu=6):
+    """A frame member lying on the canopy surface over z0..z1 and u0..u1, `out` metres proud and `inn` below it."""
+    secs = []
+    for i in range(nz):
+        z = lerp(z0, z1, i / (nz - 1))
+        ring = [r3(canopy_point(z, lerp(u0, u1, j / (nu - 1)), out)) for j in range(nu)]
+        ring += [r3(canopy_point(z, lerp(u1, u0, j / (nu - 1)), -inn)) for j in range(nu)]
+        secs.append(ring)
+    return secs
+
+
+def glass_sheet(z0, z1, u0, u1, lift=0.012, nz=10, nu=14):
+    secs = []
+    for i in range(nz):
+        z = lerp(z0, z1, i / (nz - 1))
+        secs.append([r3(canopy_point(z, lerp(u0, u1, j / (nu - 1)), lift)) for j in range(nu)])
+    return secs

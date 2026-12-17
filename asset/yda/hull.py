@@ -14,7 +14,9 @@ outside and the inside always meet. Frames are ribs inside the innermost layer; 
    "cutouts": [{"name": "window", "z": [-8.6, -7.4], "theta": [60, 100]}, {"name": "hatch", "side": "port", "z": [...], "y": [0, 2]}],
    "frames": [{"z": -6, "depth": 0.12, "width": 0.08}], "frame_step": 1.0,
    "seams": {"z": [-6, -1, 4], "theta": [90, 270], "width": 0.012, "depth": 0.004},
-   "panel": 1.8, "caps": true}
+   "panel": 1.8, "caps": true, "theta": [89, 90, 91]}
+
+"theta" adds sample angles to the uniform grid (sharp chines and edges at a constant angle stay sharp).
 
 Section keys: width, height (full, metres), y (centre height), x (centre offset), exponent (2 ellipse .. 8 boxy; also
 exponent_top, exponent_bottom), or the halves port, starboard, top, bottom; or points [[x, y], ...] (star-shaped about
@@ -137,6 +139,9 @@ class Hull:
         # Angles: uniform, plus every cutout and seam bound, exactly.
         th = list(np.linspace(0, 360, seg, endpoint=False))
         for c in self.cutouts: th += list(c['theta'])
+        extra = spec.get('theta', [])   # extra sample angles: sharp edges (chines, wing roots) stay sharp
+        if not isinstance(extra, list) or not all(isinstance(t, (int, float)) for t in extra): _err('theta: a list of extra angles in degrees')
+        th += [float(t) for t in extra]
         for t in seams.get('theta', []):
             dt = np.degrees(self.seam_w / max(self._size_at(self.z.mean()), 0.1))
             th += [t - dt / 2, t, t + dt / 2]
