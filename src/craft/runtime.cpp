@@ -37,7 +37,8 @@ View visible(const Definition& d, const State& s, const dvec3& eye, int max_dept
         for (int r : front)
             for (size_t oi = 0; oi < d.openings.size(); ++oi) {
                 const Opening& o = d.openings[oi];
-                if ((o.between[0] != r && o.between[1] != r) || open_of(s, o) < min_open) continue;
+                // Shut glazing (a canopy, a window) still lets the eye through.
+                if ((o.between[0] != r && o.between[1] != r) || (open_of(s, o) < min_open && !o.glazed)) continue;
                 const int other = o.between[0] == r ? o.between[1] : o.between[0];
                 if (other == -1 || !seen.insert(other).second) continue;
                 v.portals.push_back(int(oi));

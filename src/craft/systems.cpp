@@ -139,6 +139,7 @@ std::string Systems::command(const std::string& id, bool open, bool force) {
 std::string Systems::command_joint(const std::string& id, double v) {
     const int j = d_.find("joint", id);
     if (j < 0) return "NO_JOINT";
+    if (d_.joints[size_t(j)].follows >= 0) return "FOLLOWS";
     s_.joint_targets[id] = std::clamp(v, d_.joints[size_t(j)].lo, d_.joints[size_t(j)].hi);
     return "";
 }
@@ -831,6 +832,23 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         }
         return "";
     };
+    auto value = [&](int j) { const auto it = s_.joints.find(d_.joints[size_t(j)].id); return it == s_.joints.end() ? d_.joints[size_t(j)].rest : it->second; };
+    // Dependent joints: set each follower's target from where its leader is about to be; true when all stand there.
+    // A follower that cannot get there (failed or unpowered drive, blocked) holds its leader with JOINT_WAIT.
+    auto followers_ready = [&](int lead, double next) {
+        bool ready = true;
+        for (size_t f = 0; f < d_.joints.size(); ++f) {
+            const Joint& fj = d_.joints[f];
+            if (fj.follows != lead) continue;
+            const double want = scheduled(fj, next);
+            s_.joint_targets[fj.id] = want;
+            if (std::abs(value(int(f)) - want) <= follow_tolerance(fj)) continue;
+            ready = false;
+            if (!drive(d_, s_, snap_, int(f), true).ok)
+                snap_.alerts.push_back({"JOINT_WAIT", d_.joints[size_t(lead)].id, 0, "waits for " + fj.id});
+        }
+        return ready;
+    };
     for (size_t k = 0; k < d_.openings.size(); ++k) {
         const Opening& o = d_.openings[k];
         auto& st = s_.openings[o.id];
@@ -859,6 +877,7 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         if (next < st.pos) if (std::string w = in_doorway(d_, s_, int(k), obstacles); !w.empty()) why = w + " in the doorway";
         if (why.empty() && j >= 0) why = blocked(j, joint_value(d_.joints[size_t(j)], st.pos), joint_value(d_.joints[size_t(j)], next), dr);
         if (!why.empty()) { snap_.alerts.push_back({"JOINT_BLOCKED", o.id, 0, why}); continue; }
+        if (j >= 0 && !followers_ready(j, joint_value(d_.joints[size_t(j)], next))) continue;
         st.pos = next;
         if (j >= 0) s_.joints[d_.joints[size_t(j)].id] = joint_value(d_.joints[size_t(j)], st.pos);
     }
@@ -868,17 +887,25 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         const double cmd = jt.control == "pitch" ? ctl.pitch : jt.control == "roll" ? ctl.roll : jt.control == "yaw" ? ctl.yaw : ctl.flap;
         s_.joint_targets[jt.id] = control_target(jt, cmd);
     }
-    // Joints of their own: move toward their commanded position.
-    for (size_t j = 0; j < d_.joints.size(); ++j) {
+    // Joints of their own: move toward their commanded position. Leaders go first, so a follower takes the target its
+    // leader set this step; a leader steps only once its followers stand where the schedule puts them at that step.
+    std::vector<size_t> chain;
+    for (size_t j = 0; j < d_.joints.size(); ++j) if (d_.joints[j].follows < 0) chain.push_back(j);
+    for (size_t k = 0; k < chain.size(); ++k)
+        for (size_t j = 0; j < d_.joints.size(); ++j)
+            if (d_.joints[j].follows == int(chain[k])) chain.push_back(j);
+    for (size_t j : chain) {
         const Joint& jt = d_.joints[j];
+        if (jt.follows >= 0 && !s_.joint_targets.count(jt.id)) s_.joint_targets[jt.id] = scheduled(jt, value(jt.follows));
         auto tg = s_.joint_targets.find(jt.id);
         if (bound[j] || tg == s_.joint_targets.end()) continue;
-        double& v = s_.joints[jt.id];
+        double& v = s_.joints.try_emplace(jt.id, jt.rest).first->second;
         if (v == tg->second) continue;
         const Drive dr = drive(d_, s_, snap_, int(j), true);
         if (!dr.ok) { snap_.alerts.push_back({"JOINT_STUCK", jt.id, 0, dr.why}); continue; }
         const double next = v < tg->second ? std::min(tg->second, v + dr.rate * dt) : std::max(tg->second, v - dr.rate * dt);
         if (std::string why = blocked(int(j), v, next, dr); !why.empty()) { snap_.alerts.push_back({"JOINT_BLOCKED", jt.id, 0, why}); continue; }
+        if (!followers_ready(int(j), next)) continue;
         v = next;
     }
 

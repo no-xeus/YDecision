@@ -16,6 +16,7 @@ ship to fly, land and walk about in, air, clouds and shadows of mountains, custo
     ./build/yd --asset-diverse <folder> # distinct assets against instances, mesh shadows against boxes; `asset/yd-asset inspect <folder>`
     ./build/yd --shots <folder> --only combined   # the benchmark assets in the eight weather scenes, with frame-time tails
     ./build/yd --craft-bench <folder> [--craft-only <ship>]   # the four SDK benchmark ships in the engine: captures and timings
+    ./build/yd --craft-inspect <folder> --craft-only <ship>   # one catalog ship parked: exterior, bays, canopy, helm and gear captures with joint state
 
 Needs clang or gcc, CMake, glslc and SDL3; the other libraries are fetched at the versions in `CMakeLists.txt`.
 `--validate` checks every Vulkan call and needs the package `Vulkan-ValidationLayers`.

@@ -146,7 +146,10 @@ def check(path):
         if die.any(): r.grade('ALBEDO_RANGE', float(((lum[die] < 0.012) | (lum[die] > 0.85)).mean()), 0.005, 0.03,
                               'dielectric albedo outside 0.012-0.85 linear (charcoal to fresh snow)')
         if met.any(): r.grade('METAL_ALBEDO', float((lum[met] < 0.4).mean()), 0.01, 0.05, 'metal reflectance below 0.4 linear')
-        r.grade('ROUGHNESS', float((orm[..., 1][mask] < 0.05).mean()), 0.02, 0.2, 'mirror-smooth texels; real surfaces rarely are')
+        if a['meta'].get('surface', {}).get('kind') == 'glazing':   # glass is the smooth surface; it is drawn see-through
+            r.grade('ROUGHNESS', float((orm[..., 1][mask] > 0.3).mean()), 0.02, 0.2, 'glazing rougher than 0.3 reads as frosted')
+        else:
+            r.grade('ROUGHNESS', float((orm[..., 1][mask] < 0.05).mean()), 0.02, 0.2, 'mirror-smooth texels; real surfaces rarely are')
         z = np.sqrt(np.clip(1 - (nm ** 2).sum(-1), 0, 1))
         r.grade('NORMAL_MAP', float(z[mask].mean()), 0.75, 0.5, 'normal map leans hard: wrong space or exaggerated relief', higher_is_worse=False)
     # ---- collision

@@ -40,6 +40,7 @@ are generated, PNG is an LFS type, and AGENTS.md asks for bakes to be staged sep
 | Container | `export` | `.yda`, ordered coarse to fine for streaming |
 | Checks | `validate` | 25 checks, see below. Exit status 1 on any failure |
 | Preview | `preview` | CPU render of the compressed data: three views, the LOD strip, texture sheets with UVs, and collision |
+| Views | `views FILE@at@rot... --focus X,Y,Z@SPAN` | Ortho and three-quarter sheets of placed files; `--focus` frames a close-up (`under34` and `under_rear34` look from below) |
 
 ## Recipes
 
@@ -56,6 +57,13 @@ are generated, PNG is an LFS type, and AGENTS.md asks for bakes to be staged sep
   Rust `coverage` is the fraction of open surface that rusts.
 * **Textures**: `atlas` (unique UVs, baked occlusion and wear) or `trim` (horizontal strips per material, u repeats,
   one sheet shared by a whole kit). Trim noise tiles along u, and occlusion goes into vertex colour.
+* **Surface** (MSF-33 P2): `"surface": {"kind": "glazing", "opacity": 0.08}` makes the whole asset see-through glass.
+  The metadata carries it (opaque files are unchanged, byte for byte), and the game draws such assets after the opaque
+  scene in their own blended pass (`Assets::draw_glazed`, asset.frag `OPEN 2`). That pass writes no depth and casts no
+  shadow. It reflects sun, sky and cabin lamps by Schlick Fresnel (f0 0.04), lets a little albedo tint scatter, and
+  stops `opacity` of the light behind it face on, more at grazing angles. There is no refraction and no coloured
+  transmission. Put glazing in an asset of its own: a recipe is opaque or glass, never part of each. `yd-asset views`
+  composites the front-most glazing the same way.
 
 **Spacecraft hulls.** `"shape": "hull"` builds layered hulls from editable cross-sections, with exact cutouts, reveals,
 frames and seams; recipes name a hull once under `"hulls"` and parts emit views of it. See `yda/hull.py` and
@@ -222,7 +230,7 @@ Each check passes, warns or fails, and the report gives the value and limit. To 
 | LOD_CHAIN | Ratios must fall. Seam-heavy UVs limit reduction: fewer charts |
 | TEXTURES | Writer bug |
 | ALBEDO_RANGE, METAL_ALBEDO | Use presets, or keep custom albedo within physical ranges |
-| ROUGHNESS | Nothing real is a mirror. Raise `rough` |
+| ROUGHNESS | Nothing real is a mirror. Raise `rough`. Glazing is the exception: there it fails above 0.3 (frosted) |
 | NORMAL_MAP | Height amplitudes too large for their scale |
 | COLLISION, COLLISION_FIT | More hulls (`decompose`), per-part proxies, or `collide` on the parts that matter |
 | SCALE, PIVOT | Units are metres. Props stand on y = 0 at their middle |

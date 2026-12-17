@@ -72,17 +72,22 @@ def main(argv=None):
     h.add_argument('--every', type=float, help='one ring per this many metres instead of every grid row')
     vw = sub.add_parser('views', help='orthographic and three-quarter inspection sheet of built files placed together')
     vw.add_argument('file', nargs='+', help='FILE.yda[@x,y,z[@rx,ry,rz]]'); vw.add_argument('-o', '--out', required=True)
-    vw.add_argument('--size', type=int, default=512); vw.add_argument('--views', help='comma list of: ' + 'front,rear,top,bottom,left,right,front34,rear34')
+    vw.add_argument('--size', type=int, default=512); vw.add_argument('--views', help='comma list of: ' + 'front,rear,top,bottom,left,right,front34,rear34,under34,under_rear34')
     vw.add_argument('--flat', action='store_true', help='untextured grey'); vw.add_argument('--json', action='store_true')
     vw.add_argument('--reference', action='append', default=[], help='VIEW=PNG drawn under that view')
     vw.add_argument('--reference-span', type=float, help='metres across the reference picture (default: the sheet span)')
+    vw.add_argument('--focus', help='X,Y,Z@SPAN: frame SPAN metres round that point (close-ups)')
     a = ap.parse_args(argv)
     try:
         if a.cmd == 'views':
             from . import views
             items = [views.parse_item(f) for f in a.file]
             ref = dict(r.split('=', 1) for r in a.reference)
-            r = views.sheet(items, a.out, a.size, a.views.split(',') if a.views else None, a.flat, ref, a.reference_span)
+            focus = None
+            if a.focus:
+                c, sp = a.focus.split('@')
+                focus = ([float(v) for v in c.split(',')], float(sp))
+            r = views.sheet(items, a.out, a.size, a.views.split(',') if a.views else None, a.flat, ref, a.reference_span, focus)
             print(json.dumps(r) if a.json else '%s: %s m, %d triangles, %.4f m/px, views %s' % (r['out'], r['size_m'], r['triangles'], r['metres_per_pixel'], ','.join(r['views'])))
             return 0
         if a.cmd == 'hull':

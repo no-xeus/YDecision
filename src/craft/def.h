@@ -88,6 +88,7 @@ struct Opening {
     dvec3 at{0};
     double width = 0, height = 0;
     bool seals = true;
+    bool glazed = false;                 // see-through when shut (canopy, window): sight passes, air and people do not
     int joint = -1, drive = -1;
 };
 struct Joint {
@@ -98,6 +99,11 @@ struct Joint {
     int actuator = -1;
     std::string control;                 // "" or pitch, roll, yaw, flap: the flight control commands it
     double gain = 0;                     // joint units per unit command
+    // A dependent joint (gear door, canopy latch): its target is `schedule` read at its leader's position, and the
+    // leader waits until it stands within `tolerance` of the schedule at the leader's next step (Systems, joints.h).
+    int follows = -1;                    // leader joint index
+    std::vector<glm::dvec2> schedule;    // (leader value, own value), leader values increasing
+    double tolerance = 0;                // own units; 0: 2 deg for hinges, 0.01 m otherwise
 };
 struct Connection {
     std::string id, network;

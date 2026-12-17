@@ -15,7 +15,8 @@ A recipe is JSON. Required: id (snake_case), class, materials, parts. Everything
   "collision": {"mode": "hull", "max_hulls": 8, "max_points": 32},   # parts | box | hull | decompose | mesh | none
   "bake": {"ao": true, "highpoly": "auto"},                           # highpoly: auto (Blender if found) | blender | off
   "pivot": "bottom_center",                                           # bottom_center | origin
-  "sockets": [{"name": "top", "at": [0, 0.9, 0], "dir": [0, 1, 0]}], "grid": 0.5
+  "sockets": [{"name": "top", "at": [0, 0.9, 0], "dir": [0, 1, 0]}], "grid": 0.5,
+  "surface": {"kind": "glazing", "opacity": 0.08}                     # opaque (default) | glazing: drawn see-through
 }
 Part keys: shape + its parameters (see `yd-asset ops`), and the reserved keys above. "detail": "high" parts exist only in
 the high-poly source and reach the game through the baked normal map. "high" overrides parameters for the high-poly source.
@@ -54,6 +55,12 @@ def defaults(r):
     r.setdefault('pivot', 'origin' if r['class'] == 'kit' else 'bottom_center')
     r.setdefault('provenance', dict(source='procedural', author='yd-asset', licence='project'))
     r.setdefault('sockets', []); r.setdefault('description', '')
+    surf = dict(kind='opaque'); surf.update(r.get('surface', {})); r['surface'] = surf
+    if surf['kind'] not in ('opaque', 'glazing'): raise ValueError('surface.kind %r: opaque or glazing' % surf['kind'])
+    if surf['kind'] == 'glazing':
+        op = surf.setdefault('opacity', 0.08)
+        if not isinstance(op, (int, float)) or not 0 <= op <= 1: raise ValueError('surface.opacity %r: a number 0..1' % op)
+
     hulls = r.get('hulls', {})
     for i, p in enumerate(r['parts']):
         if p.get('shape') == 'hull' and 'of' in p:   # a part of a hull named once in "hulls"

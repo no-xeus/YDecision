@@ -33,6 +33,7 @@ struct Options {
     std::string asset_stream;           // folder for the streaming and lifecycle benchmark (many distinct assets)
     std::string craft_bench;            // folder for the SDK benchmark ships in the engine (pictures, craft_bench.jsonl)
     std::string craft_only;             // --craft-only: runs whose name starts so (e.g. bench_capital_400)
+    std::string craft_inspect;          // folder for one catalog ship's inspection pictures (--craft-only names it)
     std::string asset_assembly, assembly_out;   // an assembly manifest (.yds) and where its pictures go
     std::string asset_diverse;          // folder for distinct assets against instances of one, shadows from meshes or boxes
     VkExtent2D size{1600, 900};
@@ -1342,6 +1343,208 @@ static void asset_diverse(const Options& o, const World& world) {
                        percentile(card, 99), percentile(pass, 50), Gpu::complaints - complaints);
             }
     fclose(out);
+}
+
+// --craft-inspect DIR --craft-only ID: a catalog ship parked near the transit district, pictured by the engine for
+// art review. Exterior, gear bays and doors, the canopy shut and open, the helm view, and the gear retracting in
+// the air, each with its joint state and costs in craft_inspect.jsonl. No take-off search (see --craft-bench for flight).
+static void craft_inspect(const Options& o, const World& world) {
+    std::filesystem::create_directories(o.craft_inspect);
+    FILE* out = fopen((o.craft_inspect + "/craft_inspect.jsonl").c_str(), "w");
+    if (!out) throw std::runtime_error("cannot write in " + o.craft_inspect);
+    CraftPlay cp;
+    cp.ships = std::string(YD_CRAFT) + "/ships", cp.dressings = o.assets + "/craft";
+    const auto catalog = cp.catalog();
+    int which = -1;
+    for (size_t i = 0; i < catalog.size(); ++i) if (catalog[i].id == o.craft_only) which = int(i);
+    if (which < 0) throw std::runtime_error("craft inspect: no catalog ship '" + o.craft_only + "' (build its package first)");
+    Gpu gpu(nullptr, o.size, false, o.validate);
+    Renderer r(gpu, world);
+    r.hurry();
+    Assets& as = r.assets();
+    const int complaints = Gpu::complaints;
+    Sim sim(world);
+    Ecology eco(world.bodies[0].radius);
+    Vegetation veg(world, &eco);
+    cp.vegetation = &veg;
+    const auto spots = places(world);
+    Camera stand = spots[7].cam;
+    const Body& planet = world.nearest(stand.pos);
+    // Open ground (grass, savanna, sand, stone) with no trunk within 35 m, searched outwards from the transit district,
+    // so nothing stands between the cameras and the ship.
+    const dvec3 home = glm::normalize(stand.pos - planet.pos), east = glm::normalize(glm::cross(dvec3(0, 1, 0), home)), north = glm::cross(home, east);
+    auto open = [&](const dvec3& dir) {
+        const Biomes b = planet.biomes(dir);
+        auto clear = [](Biome k) { return k == Biome::Grassland || k == Biome::Savanna || k == Biome::Sand || k == Biome::Stony; };
+        return clear(b.a) && (b.blend < 0.05 || clear(b.b)) && planet.height(dir) > 20;
+    };
+    // The clearest of the first 40 open places: fewest solid trunks within 35 m of the ship.
+    std::string where;
+    size_t best = SIZE_MAX;
+    Camera best_stand = stand;
+    int tried = 0;
+    for (int ring = 0; ring < 60 && tried < 40 && best > 0; ++ring)
+        for (int k = 0; k < 8 * std::max(ring, 1) && tried < 40 && best > 0; ++k) {
+            const double a = 6.2831853 * k / (8 * std::max(ring, 1)), rr = ring * 1000.0 / planet.radius;
+            const dvec3 dir = glm::normalize(home + (east * std::cos(a) + north * std::sin(a)) * rr);
+            if (!open(dir)) continue;
+            ++tried;
+            const Camera c = camera_at(planet, level(planet, dir, 300), 1.7, north, 0.05);
+            size_t trunks = 0;
+            for (const Tree& t : veg.near(c.pos, 35)) trunks += t.solid();
+            if (trunks < best) {
+                best = trunks, best_stand = c;
+                char t[160];
+                snprintf(t, sizeof t, "open %s %d km from the transit district, %zu trunks within 35 m (of %d places)", biome_name(planet.biomes(dir).a), ring, trunks, tried);
+                where = t;
+            }
+        }
+    if (where.empty()) throw std::runtime_error("craft inspect: no open ground");
+    stand = best_stand;
+    sim.enter(stand.pos - glm::normalize(stand.pos - planet.pos) * Sim::EYES, stand.forward());
+    for (int i = 0; i < 60; ++i) sim.step();
+    if (!cp.spawn(sim, world, which, false, stand, 0)) throw std::runtime_error("craft inspect: " + cp.said);
+    printf("craft inspect: %s\n", where.c_str());
+    Vessel* v = sim.craft();
+    for (int i = 0; i < 240; ++i) sim.step();
+    const craft::Definition& d = v->def();
+    const craft::Box bounds = v->compiled().lod[0].bounds;
+    const double length = bounds.size().z;
+
+    auto joints_json = [&]() {
+        std::string s = "{";
+        for (const auto& j : d.joints) {
+            if (!j.control.empty()) continue;
+            const auto& st = v->systems().state().joints;
+            char t[96];
+            snprintf(t, sizeof t, "%s\"%s\":%.1f", s.size() > 1 ? "," : "", j.id.c_str(), st.count(j.id) ? st.at(j.id) : j.rest);
+            s += t;
+        }
+        return s + "}";
+    };
+    auto scene = [&](const std::string& label, auto&& view_of, const std::string& note = "") {
+        std::vector<double> fr, card;
+        int settled = 0, n = 0;
+        auto prev = Clock::now();
+        while (n < 1500) {
+            const Camera view = view_of();
+            Scene s{view, sim.things()};
+            s.ecology = &eco;
+            cp.marks(sim, s.things);
+            s.flames = sim.flames();
+            cp.flames(sim, s.flames);
+            s.ship = sim.ship();
+            cp.props(as, sim, view, gpu.size, s.props);
+            r.draw(s, [](VkCommandBuffer) {});
+            const auto now = Clock::now();
+            fr.push_back(std::chrono::duration<double, std::milli>(now - prev).count());
+            prev = now;
+            card.push_back(gpu.gpu_ms);
+            ++n;
+            const auto& a = as.stats;
+            const bool done = cp.frame.unready == 0 && !a.reading && !a.waiting && !a.fading && !r.stats.missing;
+            settled = done ? settled + 1 : 0;
+            if (n >= 6 && settled >= 12) break;
+        }
+        std::vector<uint8_t> rgba;
+        gpu.read_back(rgba);
+        const std::string png = d.id + "_" + label + ".png";
+        save_png(o.craft_inspect + "/" + png, gpu.size, rgba);
+        const auto& a = as.stats;
+        const auto [used, total] = gpu.budget();
+        fprintf(out, R"({"ship":"%s","scene":"%s","png":"%s","note":"%s","frames":%d,"frame_ms_p50":%.2f,"gpu_ms_p50":%.3f,"gpu_ms_p95":%.3f,"draws":%zu,"glazed_draws":%zu,"calls":%zu,"triangles":%zu,"shadow_draws":%zu,"resident_mib":%.1f,"device_mib":%.1f,"unready":%zu,"joints":%s,"validation_messages":%d})" "\n",
+                d.id.c_str(), label.c_str(), png.c_str(), note.c_str(), n, percentile(fr, 50), percentile(card, 50), percentile(card, 95), a.draws, a.glazed_draws, a.calls,
+                a.triangles, a.shadow_draws, (a.resident + a.retiring) / 1048576.0, used / 1048576.0, cp.frame.unready, joints_json().c_str(), Gpu::complaints - complaints);
+        fflush(out);
+        printf("  %-24s %4d frames, card %5.2f ms, %4zu draws (%zu glazed), %7zu triangles, %6.1f MiB  %s\n", label.c_str(), n, percentile(card, 50), a.draws,
+               a.glazed_draws, a.triangles, (a.resident + a.retiring) / 1048576.0, note.c_str());
+    };
+    auto outside = [&](double az, double el, double dist, dvec3 aim = dvec3(1e9)) {
+        return [=, &world, &sim]() {
+            const craft::ShipFrame f = v->frame_between(sim.blend());
+            const dvec3 at = aim.x > 1e8 ? bounds.mid() : aim;
+            const dvec3 dir(std::sin(az) * std::cos(el), std::sin(el), -std::cos(az) * std::cos(el));
+            Camera c;
+            c.pos = f.to_world(at + dir * dist);
+            const Body& b = world.nearest(c.pos);
+            if (const double h = b.altitude(c.pos); h < 0.6) c.pos += glm::normalize(c.pos - b.pos) * (0.6 - h);
+            const dvec3 up = glm::normalize(c.pos - b.pos);
+            c.look_along(f.to_world(at) - c.pos, up);
+            c.vel = f.vel;
+            return c;
+        };
+    };
+    auto looking = [&](dvec3 from, dvec3 at) {   // ship-local
+        return [=, &sim]() {
+            const craft::ShipFrame f = v->frame_between(sim.blend());
+            Camera c;
+            c.pos = f.to_world(from);
+            c.look_along(f.dir_to_world(at - from), f.dir_to_world(dvec3(0, 1, 0)));
+            c.vel = f.vel;
+            return c;
+        };
+    };
+    auto eyes = [&]() {
+        const Person me = sim.person();
+        Camera c;
+        c.pos = me.eyes, c.rot = me.rot, c.vel = me.vel;
+        return c;
+    };
+    auto run = [&](double seconds) { for (double t = 0; t < seconds; t += 1 / 60.0) sim.advance(1 / 60.0); };
+    const double L = std::max(14.0, length * 1.15);
+    // 1. Parked, from round about and below: silhouette, gear, open bay doors.
+    scene("front34", outside(0.75, 0.16, L));
+    scene("rear34", outside(2.45, 0.22, L));
+    scene("side", outside(1.5708, 0.03, L * 1.05));
+    scene("front", outside(0.0, 0.05, L));
+    scene("top", outside(0.6, 1.25, L * 1.1));
+    scene("nose_bay", looking(dvec3(1.7, -1.35, -5.0), dvec3(0, -0.95, -2.5)), "nose leg, well and doors, parked");
+    scene("main_bay", looking(dvec3(3.6, -1.45, -0.6), dvec3(1.7, -0.85, 1.7)), "starboard main leg, well and door, parked");
+    scene("canopy_shut", looking(dvec3(2.6, 1.9, -6.6), dvec3(0, 0.75, -4.2)), "glazing, frame, sill seals");
+    // 2. The canopy opened by hand from outside, as a player would (E at the opening).
+    const int canopy = [&] { for (size_t k = 0; k < d.openings.size(); ++k) if (d.openings[k].id == "canopy") return int(k); return -1; }();
+    if (canopy >= 0) {
+        const craft::ShipFrame f = v->frame();
+        const dvec3 out_at = v->outside_of(canopy);
+        sim.enter(f.to_world(out_at + dvec3(2.0, 0, 0)), f.dir_to_world(dvec3(-1, 0, 0)));
+        for (int i = 0; i < 30; ++i) sim.step();
+        std::string said = v->use({Vessel::Use::Opening, canopy, ""});
+        if (said.find("use again") != std::string::npos) said += "; " + v->use({Vessel::Use::Opening, canopy, ""});   // E twice: equalise
+        run(0.35);
+        scene("canopy_unlatching", looking(dvec3(1.7, 0.55, -4.9), dvec3(0.83, 0.17, -4.0)), "0.35 s after E: " + said);
+        run(2.0);
+        scene("canopy_open", looking(dvec3(2.6, 1.9, -6.6), dvec3(0, 0.75, -4.0)), "open by hand: " + said);
+        scene("canopy_open_side", outside(1.5708, 0.12, 9.0, dvec3(0, 0.8, -4.2)));
+        // 3. In the seat: the pilot's view with the canopy open, then shut.
+        sim.board_craft(canopy);
+        int helm = -1;
+        for (size_t i = 0; i < d.components.size() && helm < 0; ++i)
+            if (d.type_of(d.components[i]).family == "seat") helm = int(i);
+        if (helm >= 0) sim.sit_craft(helm);
+        for (int i = 0; i < 30; ++i) sim.step();
+        scene("helm_open", eyes, "seated, canopy open");
+        said = v->use({Vessel::Use::Opening, canopy, ""});
+        run(2.5);
+        scene("helm_shut", eyes, "seated, canopy shut and latched: " + said);
+    }
+    // 4. In the air: the gear retracts, its doors shut behind it.
+    {
+        const craft::ShipFrame f = v->frame();
+        const dvec3 ground = planet.pos + glm::normalize(f.pos - planet.pos) * (planet.radius + planet.height(glm::normalize(f.pos - planet.pos)));
+        v->set_above(world, ground, f.dir_to_world(dvec3(0, 0, -1)), 600, 0);
+        for (int i = 0; i < 10; ++i) sim.step();
+        const std::string said = v->gear(false);
+        const auto under = outside(0.9, -0.45, L * 0.8);
+        run(1.3);
+        scene("gear_retracting", under, "1.3 s after gear up " + said);
+        run(1.7);
+        scene("gear_doors_shutting", under, "3.0 s after gear up");
+        run(3.0);
+        scene("gear_up_under", under, "6 s after gear up, in the air");
+        scene("gear_up_side", outside(1.5708, -0.05, L * 1.05), "gear up, in the air");
+    }
+    fclose(out);
+    printf("craft inspect: %d validation messages\n", Gpu::complaints - complaints);
 }
 
 // ---- the SDK benchmark ships in the engine (Documentation/SpacecraftSDK.md, S10): each of the four test vessels placed
@@ -3003,6 +3206,7 @@ int main(int argc, char** argv) {
         else if (a == "--asset-stream" && next) o.asset_stream = argv[++i];
         else if (a == "--craft-bench" && next) o.craft_bench = argv[++i];
         else if (a == "--craft-only" && next) o.craft_only = argv[++i];
+        else if (a == "--craft-inspect" && next) o.craft_inspect = argv[++i];
         else if (a == "--asset-diverse" && next) o.asset_diverse = argv[++i];
         else if (a == "--asset-assembly" && i + 2 < argc) o.asset_assembly = argv[++i], o.assembly_out = argv[++i];
         else {
@@ -3015,6 +3219,7 @@ int main(int argc, char** argv) {
         if (!o.asset_bench.empty()) asset_bench(o, world);
         else if (!o.asset_stream.empty()) asset_stream(o, world);
         else if (!o.craft_bench.empty()) craft_bench(o, world);
+        else if (!o.craft_inspect.empty()) craft_inspect(o, world);
         else if (!o.asset_assembly.empty()) asset_assembly(o, world);
         else if (!o.asset_diverse.empty()) asset_diverse(o, world);
         else if (!o.shots.empty()) shots(o, world);

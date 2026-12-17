@@ -2,7 +2,7 @@
 A bespoke native SDK mesh study reconstructed from the supplied three-view concept, not a production or canon design. Reference image intentionally not committed. Confirm concept rights before distribution. All dimensions and runtime parameters are provisional; no real aerospace performance claims.
 
 ## Geometry
-18 m nose-to-tail, 14.1 m span (measured on the reference top view: 474 px span on 607 px length, 0.78), single seat. Ship axes x right, y up, -z forward. The supplied aircraft's clipped outer wing leading edges generally sweep aft, despite the earlier forward-sweep direction for another aircraft. A deep blended body between faceted trapezoid nacelles with blunt, swept intakes, a dorsal fairing behind the canopy, inward-canted fins and three gear legs are separate editable constructions. No downloaded model or textures. The dark canopy is deliberately open-framed; the native asset material path does not provide verified transparent glazing. The cockpit has actual mesh switches, pedals, seat, HUD frame and three static display housings. These are geometry studies, not operational switches or state displays.
+18 m nose-to-tail, 14.1 m span (measured on the reference top view: 474 px span on 607 px length, 0.78), single seat. Ship axes x right, y up, -z forward. The supplied aircraft's clipped outer wing leading edges generally sweep aft, despite the earlier forward-sweep direction for another aircraft. A deep blended body between faceted trapezoid nacelles with blunt, swept intakes, a dorsal fairing behind the canopy, inward-canted fins and three gear legs are separate editable constructions. No downloaded model or textures. Since P2 the canopy and windscreen are glazed with native see-through assets. The cockpit has actual mesh switches, pedals, seat, HUD frame and three static display housings. These are geometry studies, not operational switches or state displays (P3 and P4).
 
 ## Build and inspect
 
@@ -84,9 +84,64 @@ The SDK features are described in [SpacecraftSDK.md](SpacecraftSDK.md), under "A
   * gear doors;
   * canopy glazing.
 
-Continue with:
+## P2 · doors, canopy assembly, glazing · 2026-12-17
+
+The SDK features are described in [SpacecraftSDK.md](SpacecraftSDK.md) "Articulated assets" (dependent joints, glazed openings, `--craft-inspect`) and in [AssetAuthoring.md](AssetAuthoring.md) Recipes (`surface` glazing). On the MSF-33:
+
+* **Bay wells** (`tools/msf33/doors.py`, in the fixed shell). Thin walls stand on the hull's inner face just inside each cutout, with a roof over the stowed leg, in pale bay primer with wheel grime.
+  * The nose well's roof slopes with the stowed leg.
+  * Its front is a low shelf under the cockpit floor (y −0.47), whose underside reaches z −3.30. Its full-height bulkhead stands at z −3.285.
+* **Gear doors.** There are two nose doors, split on the centreline and hinged on the outer edges (88°), and one door per main bay, hinged outboard (95°).
+  * Each door is cut from the body's own surface: flush, with a 6 mm gap and a 10 mm panel. Two spars, three ribs and three hinge knuckles sit on its inner face. The mains stow only 38 mm above the skin, so the panel and its stiffeners take 22 mm.
+  * Each door is an SDK joint following its leg: open while the leg is down, open within the leg's first 2° when lowering, shut in its last 2° after retraction. Linkages run at 70°/s (provisional).
+  * The actuators stand outboard of the well walls; the SDK sweep check had found them in the legs' path inside the bays.
+* **Canopy assembly** (`tools/msf33/canopy.py`).
+  * Frame (as before) and glazing: canopy and windscreen sheets set into the frame members, opacity 0.10.
+  * Seals: rubber lips on both sills, and strips under the canopy rails that meet them.
+  * Hinge: knuckles on the aft bow, fixed lugs on the dorsal fairing.
+  * Latches: a latch on each sill, a shaft with two hooks over pins on the rail. The hooks are sized to the rail's inner face, which widens aft, and are kept outboard of the side consoles at x 0.79.
+  * Each latch follows the canopy hinge and clears within its first 1°, so a jammed latch keeps the canopy shut.
+  * The canopy opening is `glazed`, so a seated pilot keeps the canopy, nose and outside drawn. It seals, so opening it against a pressure difference asks for a second E (EQUALIZE). The engine run below saw this at one site: 102 kPa inside against 76 kPa outside.
+* **Moved for clearance.** The nose leg is 0.06 m further aft (wheel z −3.09) and the nose bay 0.14 m longer aft (to z −1.62), so the strut clears the new bulkhead and the stowed wheel stays in the well. The brace's top is 0.07 m further aft.
+
+Gear re-validated (Blender, against the exported fixed skin with the wells, and against each leg's doors posed by their schedule at every sampled angle):
+
+| Leg | Fold | Poses | Stowed vertical clearance | Doors | Nearest door vertex |
+|---|---|---|---|---|---|
+| Nose | 98° aft | 99 | 0.504 m | 2, clear at every pose | 0.259 m |
+| Port main | 87° forward | 88 | 0.038 m | 1, clear | 0.082 m |
+| Starboard main | 87° forward | 88 | 0.038 m | 1, clear | 0.073 m |
+
+* Wheel bottoms are at y −1.780 m.
+* The cockpit clears the shell, wells, canopy, latches, doors and control surfaces at rest.
+* The nearest-vertex distance is an upper bound on the gap. The BVH overlap test is the pass criterion.
+
+Validation and tests:
+* The package has 20 assets, all validating, with 18 joints. The definition and compiler report 0 errors and 0 warnings.
+* Warnings: OPEN_EDGES on the two glazing sheets, which are open surfaces by design; LOD_CHAIN on the 88-triangle latches; MANIFOLD 1e-5 on the shell.
+* Triangles per LOD: shell 104,200 / 52,099 / 26,050; canopy 1,816; each door 432; glazing 810 and 414; latches 88.
+* CTest 47/47. That includes `craft_articulation` (35 checks), `msf33_definition` (24) and `asset_py`, which has new `test_surface` and a glazing case in `test_views`.
+
+Rendered evidence (Vulkan, `./build/yd --validate --size 1600x900 --craft-inspect build/inspect_p2 --craft-only msf33_study`, RADV, 0 validation messages):
+* Pictures: `Documentation/evidence/msf33/p2/p2_engine_sheet.png` (16 views) and full-width `p2_canopy_shut.png`, `p2_nose_bay.png`, `p2_gear_doors_shutting.png`, `p2_helm_shut.png`.
+* Numbers per view: `p2_craft_inspect.jsonl`.
+* CPU close-ups: `p2_parked_nose_bay_cpu.png`, `p2_parked_main_bay_cpu.png`, `p2_canopy_open_canopy_cpu.png`, `p2_retracted_cpu.png`.
+
+Measured in that run, single samples on this machine:
+* Card time p50 is 2.5–7.8 ms a view: about 31k triangles in 20–21 draws outside, 107–116k in close views.
+* Two glazed draws whenever glazing is in view.
+* 16.2 MiB of asset residency.
+* The joint log confirms the sequencing in the engine. 0.35 s after E the latch is at 15.8° and the canopy still at 0°. 3.0 s after gear up the main leg is at 85.3° and its door at 69.3° and shutting. At 6 s the leg is stowed (87°) and the door at 0°.
+
+Seen in the captures, still to fix:
+* **Helm view (P3).** The seated eye looks straight into the top of the display housings, so the view over the nose is blocked. The eye point, seat height and coaming need the production cockpit.
+* **Capture placement.** The low main-bay camera is screened by grass and a shrub. The two last gear-up frames show the airframe nosing over: it was dropped at 600 m with no airspeed. Gear-up pictures belong in a flight run (P6).
+* **Glazing limits.** No refraction and no coloured transmission. Panes are not depth-sorted against each other, which suits this canopy, where they do not overlap in view.
+* **Mechanisms.** Door and latch drives are manual linkages until the systems work (P5). The gear mesh is still the eight-sided study strut and wheel.
+
+Continue with (P3, the production cockpit):
 
 ```sh
-cmake --build build -j12 && python3 -B tools/build_msf33.py --views --check-fit
-./build/yd --validate --craft-bench DIR --craft-only msf33_study
+cmake --build build -j12 && python3 -B tools/build_msf33.py --views --close-ups --check-fit
+./build/yd --validate --craft-inspect build/inspect --craft-only msf33_study
 ```

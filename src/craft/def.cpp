@@ -283,6 +283,7 @@ struct Loader {
             o.at = v3(s.get("at"));
             if (auto z = s.get("size")) o.width = num(z->get("width")), o.height = num(z->get("height"));
             o.seals = flag(s.get("seals"), o.kind != "vent");
+            o.glazed = flag(s.get("glazed"), false);
             o.passage = text(s.get("passage"), o.kind == "vent" ? "gas" : "people");
             d.openings.push_back(o);
         }
@@ -296,6 +297,13 @@ struct Loader {
             j.rest = num(s.get("rest"), j.lo);
             j.control = text(s.get("control"));
             j.gain = num(s.get("gain"), 0);
+            if (auto f = s.get("follows")) {
+                for (const auto& q : items(*f, "schedule")) {
+                    const auto& pair = q.items;
+                    if (pair.size() == 2) j.schedule.push_back({pair[0].n, pair[1].n});
+                }
+                j.tolerance = num(f->get("tolerance"), 0);
+            }
             d.joints.push_back(j);
         }
         for (const auto& s : items(root, "mounts")) d.mounts.push_back({text(s.get("id")), text(s.get("kind")), v3(s.get("at")), euler(s.get("rot"))});
@@ -371,6 +379,7 @@ struct Loader {
         for (size_t i = 0; i < js.size() && i < d.joints.size(); ++i) {
             d.joints[i].parent = idx(js[i].get("parent"), "joint");
             d.joints[i].actuator = idx(js[i].get("actuator"), "component");
+            if (auto f = js[i].get("follows")) d.joints[i].follows = idx(f->get("joint"), "joint");
         }
         const auto& ms = items(root, "mounts");
         for (size_t i = 0; i < ms.size() && i < d.mounts.size(); ++i) d.mounts[i].compartment = idx(ms[i].get("compartment"), "compartment");

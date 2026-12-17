@@ -210,4 +210,12 @@ other devices. Not merged into engine; that waits for review.
 
 ## MSF-33 study
 
-The native study package compiles and its 12 assets validate. The exported gear and cockpit fit checks use the rendered meshes. Compiler collision remains approximate and runtime ground contact still uses structural geometry. See [MSF33Study.md](MSF33Study.md) for reproduction and results.
+The native study package compiles and its 20 assets validate (P2: four gear doors, two canopy latches, two glazing assets and the bay wells in the shell). The exported gear and cockpit fit checks use the rendered meshes, and test every leg against its well and its doors posed by their schedule. The aircraft stands on its posed wheels (P1). Compiler collision is still approximate boxes.
+
+P2 behaviour changes for every SDK ship:
+* Dependent joints (`follows`) move from their leader's position, and a leader waits for them. `fresh()` starts each one at its schedule. `command_joint` refuses one (FOLLOWS).
+* Shut `glazed` openings pass sight in `visible()`, so a seated pilot keeps the exterior and canopy drawn.
+* `.yda` instances carry an `opacity` (68-byte instance data).
+* The renderer has one more pipeline, `asset_glazed_`, drawn after clouds with the legacy ship glass.
+
+No save format changed: follower values are ordinary joint values. See [MSF33Study.md](MSF33Study.md) for reproduction and results.

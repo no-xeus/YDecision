@@ -27,7 +27,10 @@ VIEWS = {
     'top': ((0, 1, 0), (0, 0, -1)), 'bottom': ((0, -1, 0), (0, 0, -1)),
     'left': ((-1, 0, 0), (0, 1, 0)), 'right': ((1, 0, 0), (0, 1, 0)),
     'front34': ((-0.75, 0.38, -0.62), None), 'rear34': ((0.72, 0.42, 0.62), None),
+    # From below, for gear, bays and doors (not in the default sheet).
+    'under34': ((-0.62, -0.42, -0.66), None), 'under_rear34': ((0.62, -0.42, 0.66), None),
 }
+DEFAULT = ['front', 'rear', 'top', 'bottom', 'left', 'right', 'front34', 'rear34']
 
 
 def _euler(r):
@@ -54,8 +57,12 @@ def _load(items, flat):
         P = R['P'] @ M.T + np.asarray(at, float)
         N = R['N'] @ M.T
         maps = None if flat else _maps(a, 512)
-        out.append(dict(P=P, N=N, I=R['I'], UV=R['UV0'], ao=R['colour'][:, 0].astype(float) / 255, maps=maps, tris=len(R['I'])))
-    return out
+        surf = a['meta'].get('surface', {})
+        glazed = surf.get('kind') == 'glazing'
+        out.append(dict(P=P, N=N, I=R['I'], UV=R['UV0'], ao=R['colour'][:, 0].astype(float) / 255, maps=maps, tris=len(R['I']),
+                        glazed=glazed, opacity=float(surf.get('opacity', 0.08)) if glazed else 1.0))
+    # Glazing goes last, laid over what is behind it.
+    return sorted(out, key=lambda m: m.get('glazed', False))
 
 
 def _basis(view):
@@ -82,6 +89,9 @@ def _render(meshes, view, mid, span, W, persp_dist=None):
             z = cz + span * 50
             sx = (cx / span + 0.5) * W; sy = (0.5 - cy / span) * W
         I = m['I']
+        if persp_dist:   # nothing at or behind the eye (close-ups stand inside the model's bounds)
+            I = I[(cz[I] > 0.05).all(1)]
+            if not len(I): continue
         tri = np.stack([sx, sy], 1)[I]
         e1, e2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
         keep = np.flatnonzero(np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) > 1e-9)   # both sides: kit sheets too
@@ -93,6 +103,29 @@ def _render(meshes, view, mid, span, W, persp_dist=None):
         d = (w * z[ti]).sum(1)
         nearer = d < depth[mask]
         if not nearer.any(): continue
+        if m.get('glazed'):
+            # Front-most glazing only (the CPU sheet does not sort layers), composited as the game does: reflection plus
+            # a little tint, stopping `opacity` of what is behind face on and more at grazing angles. No depth write.
+            N = at(m['N']); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+            N = np.where(np.sign((N @ f)[:, None]) > 0, -N, N)
+            fr = 0.04 + 0.96 * (1 - np.clip(-(N @ f), 0, 1)) ** 5
+            alpha = np.clip(m['opacity'] + (1 - m['opacity']) * fr, 0, 1)[:, None]
+            sky = np.array([0.40, 0.47, 0.60]) * (0.5 + 0.5 * N[:, 1:2])
+            h = SUN - f; h /= np.linalg.norm(h)
+            spec = np.clip(N @ h, 0, 1) ** 400 * 6
+            col = sky * fr[:, None] * 2.2 + spec[:, None] + np.array([0.02, 0.025, 0.03]) * alpha
+            ys, xs = np.nonzero(mask)
+            seen = np.zeros(len(ys), bool)
+            order = np.argsort(d)
+            _, first = np.unique((ys * W + xs)[order], return_index=True)
+            seen[order[first]] = True
+            sel = nearer & seen
+            ys, xs = ys[sel], xs[sel]
+            img[ys, xs] = img[ys, xs] * (1 - alpha[sel]) + col[sel]
+            glass_hit = hit.copy(); glass_hit[ys, xs] = True
+            depth[ys, xs] = np.where(hit[ys, xs], depth[ys, xs], d[sel])   # silhouette: where only glass is
+            hit = glass_hit
+            continue
         at = lambda A: np.einsum('nk,nkc->nc', w, A[ti])
         N = at(m['N']); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
         facing = np.sign((N @ f)[:, None]); N = np.where(facing > 0, -N, N)      # back faces lit as front
@@ -124,12 +157,15 @@ def _outline(depth, hit, step):
     return e
 
 
-def sheet(items, out, size=512, views=None, flat=False, reference=None, reference_span=None):
-    views = views or list(VIEWS)
+def sheet(items, out, size=512, views=None, flat=False, reference=None, reference_span=None, focus=None):
+    """focus: ((x, y, z), span metres) frames that region instead of the whole placement (close-ups)."""
+    views = views or list(DEFAULT)
     meshes = _load(items, flat)
     lo = np.min([m['P'].min(0) for m in meshes], 0); hi = np.max([m['P'].max(0) for m in meshes], 0)
     mid = (lo + hi) / 2
     span = float(np.max(hi - lo)) * 1.08
+    if focus is not None:
+        mid, span = np.asarray(focus[0], float), float(focus[1])
     tiles = []
     for v in views:
         persp = VIEWS[v][1] is None

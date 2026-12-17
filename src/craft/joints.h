@@ -25,6 +25,10 @@ bool moves_with(const Definition& d, int component, int joint);            // on
 double control_target(const Joint& j, double command);                      // rest + gain x command, within the limits
 bool controlled(const Definition& d, int component);
 
+// Dependent joints (Joint::follows): the follower's position for its leader at `leader` (piecewise linear in the
+// schedule, clamped at its ends), and how near it must be before the leader takes a step.
+double scheduled(const Joint& follower, double leader);
+double follow_tolerance(const Joint& j);   // fresh() starts every follower at its schedule; `rest` stays the authored pose
 double joint_value(const Joint& j, double open_share);                      // opening share -> joint position
 double open_share(const Joint& j, double value);
 
@@ -59,7 +63,9 @@ Removal removal(const Definition& d, const State& s, int component);
 // cannot carry the full mass), JOINT_REST (rest outside limits). Control joints: CONTROL_GAIN (no gain), CONTROL_SURFACE
 // (warn: moves no lifting surface), CONTROL_SENSE (a +1 command turns the ship the wrong way in forward flight: pitch
 // must raise the nose, roll roll right, yaw turn the nose right, flap add lift), CONTROL_SURFACE_TAG (a surface on a
-// control joint also carries its own control tag: say it once).
+// control joint also carries its own control tag: say it once). Dependent joints: FOLLOW_SCHEDULE (fewer than two
+// points, leader values not increasing, not spanning the leader's limits, own values outside its own limits), FOLLOW_CYCLE (it leads itself through a chain), FOLLOW_DRIVEN (it
+// also has a flight control or an opening: one source of its target).
 void check_joints(const Definition& d, std::vector<Diagnostic>& out);
 
 }  // namespace craft

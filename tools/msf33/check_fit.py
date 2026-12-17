@@ -36,6 +36,32 @@ def stowed_clearance(tree, points):
     return clearance
 
 
+def interp(table, x):
+    if x <= table[0][0]:
+        return table[0][1]
+    for (x0, y0), (x1, y1) in zip(table, table[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 > x0 else y1
+    return table[-1][1]
+
+
+def door_mesh(package, ship, joint):
+    """The mesh bound to `joint`, in ship space at the joint's rest (authored about its origin)."""
+    entry = next(a for a in ship["assets"] if a.get("joint") == joint["id"])
+    points, tris = mesh(package, entry["id"] + ".yda")
+    return points + np.asarray(entry["at"]), tris
+
+
+def gap(a, b):
+    """Nearest vertex distance between two point sets (an upper bound on the surfaces' gap)."""
+    from mathutils.kdtree import KDTree
+    tree = KDTree(len(b))
+    for i, p in enumerate(b):
+        tree.insert(p, i)
+    tree.balance()
+    return min(tree.find(p)[2] for p in a[::7])
+
+
 def check(package):
     ship = json.loads((package / "msf33_study.ship.json").read_text())
     dressing = json.loads((package / "dressing.json").read_text())
@@ -69,19 +95,31 @@ def check(package):
         lo, hi = joint["limits"]
         samples = math.ceil(hi - lo) + 1
         far = max((lo, hi), key=lambda value: abs(value - joint["rest"]))
+        # This leg's doors (dependent joints), posed by their schedule at each angle of the sweep.
+        own = [(j, door_mesh(package, ship, j)) for j in ship["joints"] if j.get("follows", {}).get("joint") == joint["id"]]
+        least = math.inf
         for angle in np.linspace(joint["rest"], far, samples):
             rotation = Matrix.Rotation(math.radians(angle - joint["rest"]), 3, joint["axis"])
             posed = (rest - pivot) @ np.asarray(rotation).T + pivot
             leg = BVHTree.FromPolygons(posed, faces, all_triangles=True)
             if skin.overlap(leg):
-                raise ValueError(f"{component['id']} intersects the fixed skin at {angle:g} degrees")
+                raise ValueError(f"{component['id']} intersects the fixed skin or its well at {angle:g} degrees")
+            for door, (points, tris) in own:
+                d = interp(door["follows"]["schedule"], angle) - door["rest"]
+                turn = np.asarray(Matrix.Rotation(math.radians(d), 3, door["axis"]))
+                p = (points - door["at"]) @ turn.T + door["at"]
+                if BVHTree.FromPolygons(p, tris, all_triangles=True).overlap(leg):
+                    raise ValueError(f"{component['id']} hits {door['id']} at leg {angle:g}, door {d:g} degrees")
+                least = min(least, gap(posed, p))
+        if own:
+            print(f"{component['id']}: {len(own)} door(s) clear the leg at all {samples} poses; nearest {least:.3f} m.")
         # Every leg stows inside the blended body (the mains between fuselage and nacelle).
         clearance = stowed_clearance(body, posed)
         if clearance <= 0:
             raise ValueError(f"{component['id']} protrudes from the hull when stowed ({clearance:.3f} m)")
         print(f"{component['id']} clears the fixed skin at {samples} poses. Wheel bottom {ground:.3f} m. "
               f"Minimum stowed vertical clearance {clearance:.3f} m.")
-    print("Cockpit clears the fixed shell, canopy and control surfaces at rest.")
+    print("Cockpit clears the fixed shell, wells, canopy, latches, doors and control surfaces at rest.")
 
 
 if __name__ == "__main__":

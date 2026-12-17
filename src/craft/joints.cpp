@@ -29,6 +29,19 @@ bool overlap(const Aabb& a, const Aabb& b, double slack = 0.01) {
 Aabb cargo_box(const State::Cargo& c) { return {c.at - dvec3(0.3, 0, 0.3), c.at + dvec3(0.3, 0.6, 0.3)}; }   // test preset: 0.6 m crate
 }  // namespace
 
+double scheduled(const Joint& f, double x) {
+    const auto& t = f.schedule;
+    if (t.empty()) return f.rest;
+    if (x <= t.front().x) return t.front().y;
+    for (size_t i = 1; i < t.size(); ++i)
+        if (x <= t[i].x) {
+            const double w = t[i].x - t[i - 1].x;
+            return w > 0 ? t[i - 1].y + (t[i].y - t[i - 1].y) * (x - t[i - 1].x) / w : t[i].y;
+        }
+    return t.back().y;
+}
+double follow_tolerance(const Joint& j) { return j.tolerance > 0 ? j.tolerance : hinge(j) ? 2.0 : 0.01; }
+
 double joint_value(const Joint& j, double share) { return j.rest + (far_limit(j) - j.rest) * std::clamp(share, 0.0, 1.0); }
 double open_share(const Joint& j, double v) {
     const double span = far_limit(j) - j.rest;
@@ -230,6 +243,24 @@ void check_joints(const Definition& d, std::vector<Diagnostic>& out) {
                 for (int p : reach(d, jt.actuator, "hydraulic")) pump |= d.type_of(d.components[size_t(p)]).family == "hydraulic_pump";
                 if (!pump) add("JOINT_SUPPLY", path, "hydraulic actuator '" + a.id + "' reaches no hydraulic pump", true);
             }
+        }
+        if (jt.follows >= 0) {
+            const Joint& lead = d.joints[size_t(jt.follows)];
+            const auto& t = jt.schedule;
+            bool ok = t.size() >= 2;
+            for (size_t i = 1; ok && i < t.size(); ++i) ok = t[i].x > t[i - 1].x;
+            const double slack = 1e-6;
+            if (ok) ok = t.front().x <= lead.lo + slack && t.back().x >= lead.hi - slack;
+            for (const auto& p : t) ok = ok && p.y >= jt.lo - slack && p.y <= jt.hi + slack;
+            if (!ok) add("FOLLOW_SCHEDULE", path, "schedule needs 2+ points, leader values increasing over '" + lead.id + "' limits, own values within its own", true);
+            int k = jt.follows;
+            for (size_t n = 0; k >= 0 && n <= d.joints.size(); ++n) {
+                if (k == int(j)) { add("FOLLOW_CYCLE", path, "leads itself", true); break; }
+                k = d.joints[size_t(k)].follows;
+            }
+            bool opened = false;
+            for (const auto& o : d.openings) opened |= o.joint == int(j);
+            if (!jt.control.empty() || opened) add("FOLLOW_DRIVEN", path, "a dependent joint takes no control or opening", true);
         }
         if (!jt.control.empty()) {
             if (jt.gain == 0) add("CONTROL_GAIN", path, "control '" + jt.control + "' with no gain", true);

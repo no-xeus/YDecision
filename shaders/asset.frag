@@ -8,7 +8,7 @@
 #include "clouds.glsl"
 #include "ship.glsl"
 #include "asset.glsl"
-layout(constant_id = 0) const int OPEN = 0;   // 1: sheets, seen from both sides
+layout(constant_id = 0) const int OPEN = 0;   // 1: sheets, seen from both sides; 2: glazing, blended over the scene
 layout(location = 0) in vec3 from_camera;
 layout(location = 1) in vec3 normal_in;
 layout(location = 2) in vec4 tangent_in;
@@ -52,7 +52,7 @@ void main() {
     }
     uint mode = asset_frame.mode;
     vec3 N = normalize(normal_in);
-    if (OPEN == 1 && !gl_FrontFacing) N = -N;
+    if (OPEN >= 1 && !gl_FrontFacing) N = -N;
     vec3 T = normalize(tangent_in.xyz - N * dot(N, tangent_in.xyz)), B = cross(N, T) * tangent_in.w;
     vec3 albedo = sample_slot(a.textures, 0, uv).rgb;
     vec2 nxy = sample_slot(a.textures, 1, uv).rg * 2 - 1;
@@ -118,5 +118,17 @@ void main() {
         result = (dull * lamp * facing + tint * mirror * lamp * 0.35) * ao;
     }
     vec3 left = vec3(1), air = far > 30 ? through_air(-v, far, 4, left) : vec3(0);
+    if (OPEN == 2) {
+        // Glazing (premultiplied over what is behind): a dielectric's reflection of sun, sky and cabin lamps, plus the
+        // little light its tinted body scatters. It stops `opacity` of the light behind it face on, more at grazing
+        // angles as reflection takes over (Schlick, f0 0.04). No refraction or coloured transmission.
+        float fr = 0.04 + (max(1 - rough, 0.04) - 0.04) * pow(1 - nv, 5);
+        vec3 refl = sunny * light * shine(n, v, sun, rough, 0.04) + fr * seen * shade;
+        if (lamps.w < 1) refl += fr * in_ship(from_camera, r).rgb * 0.8 * ao;
+        vec3 body = albedo * (sunny * light * max(dot(n, sun), 0) + low * shade) * a.opacity;
+        float alpha = clamp(a.opacity + (1 - a.opacity) * fr, 0, 1);
+        color = vec4((refl + body) * left + air * alpha, alpha);
+        return;
+    }
     color = vec4(result * left + air, 1);
 }

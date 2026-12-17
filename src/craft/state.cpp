@@ -1,4 +1,5 @@
 #include "state.h"
+#include "joints.h"
 
 #include <algorithm>
 
@@ -32,6 +33,11 @@ State fresh(const Definition& d, double fill) {
         s.compartments[c.id] = {m * 0.2314, m * (1 - 0.2314), m * 0.0006, 0, 293.15};
     }
     for (const auto& j : d.joints) s.joints[j.id] = j.rest;
+    // Dependent joints start where their schedule puts them at their leader's start (a gear door open with the gear
+    // down), leaders before followers.
+    for (size_t pass = 0; pass < d.joints.size(); ++pass)
+        for (const auto& j : d.joints)
+            if (j.follows >= 0) s.joints[j.id] = scheduled(j, s.joints[d.joints[size_t(j.follows)].id]);
     for (const auto& r : d.regions) s.damage[r.id] = std::vector<double>(r.layers.size(), 1.0);
     s.switches = {{"gravity", true}, {"oxygen_recycling", true}};
     for (const auto& o : d.openings) {

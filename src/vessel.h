@@ -98,8 +98,10 @@ public:
         struct Leg {                                // landing gear, from the joint state and the last step's contact
             std::string id;
             double down = 1;                        // 1 down, 0 up (share of its joint's travel from stowed)
-            bool locked = true, moving = false, stuck = false;
+            bool locked = true, moving = false, stuck = false;   // stuck: its drive failed, or a door it waits for did
             double compression_m = 0, travel_m = 0, load_n = 0;
+            double doors = 1;                       // least open share of the dependent joints that follow it (1: none)
+            std::string why;                        // JOINT_STUCK / JOINT_WAIT detail
         };
         std::vector<Leg> gear;
         bool weight_on_wheels = false;

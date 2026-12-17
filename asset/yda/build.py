@@ -299,7 +299,8 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
                      bver if blender is not None else 'cpu') if high_wanted else None
     tkey = cache.key('textures', lkey, hkey, r['materials'], r['texture'], r['bake'], imports, bool(pngs))
     ckey = cache.key('collision', lkey, r['collision'])
-    build_key = cache.key('textures:build', gkey, lkey, hkey, tkey, ckey, recipe_hash(recipe), VERSION, {k: r.get(k) for k in ('sockets', 'grid', 'description', 'provenance', 'class', 'id')})
+    build_key = cache.key('textures:build', gkey, lkey, hkey, tkey, ckey, recipe_hash(recipe), VERSION, {k: r.get(k) for k in ('sockets', 'grid', 'description', 'provenance', 'class', 'id')},
+                          *([r['surface']] if r['surface']['kind'] != 'opaque' else []))
     report_path = os.path.join(out_dir, r['id'] + '.report.json')
     if not force and cache.root and os.path.exists(path) and os.path.exists(report_path):
         try:
@@ -426,6 +427,7 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
         bake=dict(ao=r['bake']['ao'], highpoly=used_high, skipped_detail_parts=len(skipped),
                   coverage=None if high_maps is None else round(high_maps['coverage'], 4)),
         class_budget=spec.CLASSES[r['class']])
+    if r['surface']['kind'] != 'opaque': meta['surface'] = r['surface']   # opaque files stay as they were
     if sources_meta: meta['sources'] = sources_meta
     nbytes = export.write(path, meta, lods, enc, shapes)
     lap('write')

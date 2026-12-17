@@ -76,12 +76,15 @@ def install(ship, hinged):
     for rec_id, pivot, axis in hinged:
         name = rec_id.removeprefix("msf33_")
         joint = name + "_hinge"
-        if name == "canopy":
-            ship["joints"].append({"id": joint, "kind": "hinge", "at": pivot, "axis": axis,
-                                   "limits": [0, CANOPY_OPEN_DEG], "rest": 0})
+        if name.startswith("canopy"):      # the frame and its glazing turn on one hinge
+            joint = "canopy_hinge"
+            if not any(j["id"] == joint for j in ship["joints"]):
+                ship["joints"].append({"id": joint, "kind": "hinge", "at": pivot, "axis": axis,
+                                       "limits": [0, CANOPY_OPEN_DEG], "rest": 0})
             for o in ship["openings"]:
                 if o["id"] == "canopy":
                     o["joint"] = joint
+                    o["glazed"] = True     # the pilot sees out through it shut, and is seen
             bound[rec_id] = joint
             continue
         kind, side = name.split("_")

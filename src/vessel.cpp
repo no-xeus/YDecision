@@ -553,7 +553,13 @@ Vessel::Readings Vessel::readings(const World& w) const {
             leg.down = std::abs(up - jt.rest) > 1e-9 ? std::clamp((v - up) / (jt.rest - up), 0.0, 1.0) : 1;
             const auto tg = st.joint_targets.find(jt.id);
             leg.moving = tg != st.joint_targets.end() && tg->second != v;
-            for (const auto& a : sn.alerts) if (a.code == "JOINT_STUCK" && a.subject == jt.id) leg.stuck = true;
+            for (const auto& a : sn.alerts)
+                if ((a.code == "JOINT_STUCK" || a.code == "JOINT_WAIT") && a.subject == jt.id) leg.stuck = true, leg.why = a.detail;
+            for (const Joint& f : d.joints) {
+                if (f.follows != k.joint) continue;
+                const double fv = st.joints.count(f.id) ? st.joints.at(f.id) : f.rest;
+                leg.doors = std::min(leg.doors, open_share(f, fv));
+            }
         }
         leg.compression_m = g < m.gear_compression.size() ? m.gear_compression[g] : 0;
         leg.load_n = g < m.gear_load.size() ? m.gear_load[g] : 0;

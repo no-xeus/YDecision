@@ -14,7 +14,7 @@ def install(ship, gear):
     height = WHEEL_BOTTOM * STRETCH
     for part in gear["parts"]:
         if part["name"] == "brace":
-            part["path"][0][2] = -0.10
+            part["path"][0][2] = -0.03     # brace top aft of the nose well's shelf under the cockpit floor
         part.update(scale=[0.55, STRETCH, 1], at=[0, height, -WHEEL_Z])
     gear["description"] = "Twin wheelset and strut in ground-contact component coordinates."
     types = {t["id"]: t for t in ship["types"]}
@@ -25,7 +25,7 @@ def install(ship, gear):
     ship["joints"] = []
     for side, x in (("nose", 0), ("port", -MAIN_X), ("starboard", MAIN_X)):
         nose = side == "nose"
-        z = NOSE_BAY["z"][0] + 0.17 if nose else MAIN_BAY["z"][1] - 0.26
+        z = NOSE_BAY["z"][0] + 0.23 if nose else MAIN_BAY["z"][1] - 0.26   # nose strut clear of the well bulkhead
         name = "gear_" + side
         pivot = r3([x, GROUND + height, z])
         parts[name].update(at=r3([x, GROUND, z + WHEEL_Z]), joint=name + "_hinge")

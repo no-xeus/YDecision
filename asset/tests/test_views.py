@@ -42,5 +42,23 @@ class Views(unittest.TestCase):
             self.assertAlmostEqual((cols.max() - cols.min() + 1) * mpp, span / 2, delta=3 * mpp)
 
 
+    def test_glazing_shows_what_is_behind(self):
+        # A small grey cube behind a large glazed one, seen from the front: the far cube shows through the glass, dimmed
+        # only a little, and the glass adds the large cube to the silhouette without hiding it.
+        far = cube(0.5); far['P'] = far['P'] + [0, 0, 3.0]
+        glass = dict(cube(1.0), glazed=True, opacity=0.1)
+        views._load = lambda items, flat: [far, glass]
+        out = os.path.join(self.d, 'glass.png')
+        views.sheet([('x', [0, 0, 0], [0, 0, 0])], out, 128, ['front'], True, focus=([0, 0, 0], 3.0))
+        img = png.read(out)[..., :3].astype(float)
+        views._load = lambda items, flat: [far]
+        bare = os.path.join(self.d, 'bare.png')
+        views.sheet([('x', [0, 0, 0], [0, 0, 0])], bare, 128, ['front'], True, focus=([0, 0, 0], 3.0))
+        ref = png.read(bare)[..., :3].astype(float)
+        mid = img[60:68, 60:68].mean(), ref[60:68, 60:68].mean()
+        self.assertGreater(mid[1], 60)                       # the far cube is lit grey
+        self.assertGreater(mid[0], 0.6 * mid[1])             # and still seen through the glass
+
+
 if __name__ == '__main__':
     unittest.main()

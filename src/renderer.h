@@ -84,7 +84,7 @@ private:
     Portrait::Pipes head_{};
     Assets assets_;
     VkShaderModule asset_vert_, asset_frag_;
-    VkPipeline asset_closed_, asset_open_, asset_shade_;
+    VkPipeline asset_glazed_ = VK_NULL_HANDLE, asset_closed_, asset_open_, asset_shade_;
     VkShaderModule face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_;
     Buffer vertices_, index_;
     Buffer staging_[Gpu::FRAMES], patches_[Gpu::FRAMES], things_[Gpu::FRAMES];

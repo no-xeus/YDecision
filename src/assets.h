@@ -55,6 +55,9 @@ public:
     void update(VkCommandBuffer cmd, std::span<const Prop> props, const Camera& cam, VkExtent2D screen, const std::unordered_map<uint32_t, int>& shades);
     // Inside the scene pass: closed and open (kit) pipelines, both made with `layout`.
     void draw(VkCommandBuffer cmd, VkPipeline closed, VkPipeline open) const;
+    // After the opaque scene (with the other see-through things): glazing, with a blending pipeline made with `layout`
+    // that does not write depth (asset.frag, OPEN 2).
+    void draw_glazed(VkCommandBuffer cmd, VkPipeline glazed) const;
 
     // The assets' sun shadow map: a square 2 * reach wide round `middle` (world), seen along `sun` (towards the sun).
     // Set before update(); every prop within it throws a shadow from its mesh, also those out of view. reach 0: none.
@@ -83,6 +86,7 @@ public:
     struct Stats {
         size_t assets = 0, props = 0, visible = 0, culled = 0, fading = 0;
         size_t draws = 0, calls = 0, triangles = 0;  // indirect draws, vkCmd draw calls, triangles drawn
+        size_t glazed_draws = 0;                     // of them, see-through glazing
         size_t casters = 0, shadow_draws = 0, shadow_triangles = 0;   // into the shadow map; casters out of view included
         size_t casters_unseen = 0;
         uint64_t resident = 0, wanted = 0;           // bytes on the card, and what the assets in view would take
@@ -120,6 +124,8 @@ private:
         bool opened_once = false;
         std::vector<bool> evicted;                   // per group: it was on the card and went, so its return is a restore
         bool open_sided = false;                     // kit pieces are sheets, seen from both sides
+        bool glazed = false;                         // see-through glazing (metadata surface.kind)
+        float opacity = 1;                           // glazing: light stopped at normal incidence
         std::array<Mesh, yda::limit::LODS> meshes{};
         std::shared_ptr<Textures> textures;
         uint32_t resident = 0, target = 0, want = 0;
@@ -174,6 +180,6 @@ private:
     Buffer vertices_, indices_, ranges_;
     yda::Arena vertex_arena_, index_arena_, range_arena_;
     Buffer staging_[Gpu::FRAMES], instances_[Gpu::FRAMES], commands_[Gpu::FRAMES], frame_data_[Gpu::FRAMES];
-    uint32_t closed_draws_ = 0, open_draws_ = 0, shadow_draws_ = 0, shadow_first_ = 0;
+    uint32_t closed_draws_ = 0, open_draws_ = 0, glazed_draws_ = 0, shadow_draws_ = 0, shadow_first_ = 0;
     int drawn_frame_ = 0;
 };

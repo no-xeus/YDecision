@@ -176,6 +176,7 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
     asset_vert_ = gpu.shader(ASSET_VERT), asset_frag_ = gpu.shader(ASSET_FRAG);
     asset_closed_ = pipeline(asset_vert_, asset_frag_, HDR, true, VK_COMPARE_OP_GREATER, true, Over::None, 0, false, false, assets_.layout);
     asset_open_ = pipeline(asset_vert_, asset_frag_, HDR, true, VK_COMPARE_OP_GREATER, true, Over::None, 1, true, false, assets_.layout);   // kit sheets
+    asset_glazed_ = pipeline(asset_vert_, asset_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, Over::Pane, 2, true, false, assets_.layout);   // glazing
     asset_shade_ = pipeline(asset_vert_, VK_NULL_HANDLE, VK_FORMAT_UNDEFINED, true, VK_COMPARE_OP_GREATER, true, Over::None, 1, false, false, assets_.layout);   // the assets' shadow map
     sky_.show_props(assets_.map.view);
     clear_pipe_ = pipeline(thing_vert_, thing_frag_, HDR, true, VK_COMPARE_OP_GREATER, false, Over::Dim);
@@ -186,7 +187,7 @@ Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), str
 
 Renderer::~Renderer() {
     vkDeviceWaitIdle(gpu_.device);
-    for (VkPipeline p : {flora_pipe_, terrain_pipe_, thing_pipe_, clear_pipe_, water_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire, asset_closed_, asset_open_, asset_shade_}) vkDestroyPipeline(gpu_.device, p, nullptr);
+    for (VkPipeline p : {flora_pipe_, terrain_pipe_, thing_pipe_, clear_pipe_, water_pipe_, sky_pipe_, stone_pipe_, ship_pipe_, glass_pipe_, shade_pipe_, suit_pipe_, suit_shade_pipe_, clouds_pipe_, post_pipe_, head_.skin, head_.eyes, head_.hair, head_.skin_all, head_.eyes_all, head_.skin_near, head_.hair_near, head_.suit_near, head_.wire, asset_closed_, asset_open_, asset_glazed_, asset_shade_}) vkDestroyPipeline(gpu_.device, p, nullptr);
     for (VkShaderModule m : {flora_vert_, flora_frag_, terrain_vert_, terrain_frag_, ship_vert_, ship_frag_, suit_vert_, suit_frag_, full_vert_, stone_vert_, stone_frag_, water_frag_, sky_frag_, clouds_frag_, post_frag_, thing_vert_, thing_frag_, face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_, asset_vert_, asset_frag_}) vkDestroyShaderModule(gpu_.device, m, nullptr);
     for (Image* i : {&color_, &resolved_, &depth_, &seen_depth_}) gpu_.drop(*i);
     for (Buffer& b : staging_) gpu_.drop(b);
@@ -609,6 +610,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, glass_pipe_);
         hull_.draw_glass(cmd);
     }
+    assets_.draw_glazed(cmd, asset_glazed_);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, clear_pipe_);
     for (uint32_t i = shown.clear_first; i < shown.kinds.size(); ++i) draw_thing(i);
     vkCmdEndRendering(cmd);

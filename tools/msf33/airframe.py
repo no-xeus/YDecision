@@ -118,7 +118,7 @@ CANOPY_THETA = 79.0                     # the cockpit opening reaches this far r
 CANOPY_Z = (-5.78, -2.92)
 WINDSCREEN_Z = -4.98                    # the fixed windscreen ahead, the hinged canopy behind
 # Reference side view: the nose leg stands under the canopy's aft end (wheel near z -3.45; here -3.15, clear of the seat in its swing), not under the radome.
-NOSE_BAY = dict(z=(-3.38, -1.76), theta=(152.0, 208.0))
+NOSE_BAY = dict(z=(-3.38, -1.62), theta=(152.0, 208.0))   # P2: 0.14 m longer aft, the leg 0.06 m aft of the well bulkhead
 # Main legs: under the deep blended body between fuselage and nacelle (reference front view, track about +-1.7 m),
 # folding forward into the body. theta on the body hull (starboard; the port bay mirrors it).
 MAIN_X = 1.70

@@ -775,8 +775,37 @@ CPU evidence (`craft_articulation`, 26 checks):
 
 **Ship catalog in play.** `CraftPlay::catalog()` lists the four benchmark vessels, then every other ship with a built dressing folder. Its definition comes from `<dressing>/<id>.ship.json` if generated there, or else `craft/ships/<id>.ship.json`. The info panel offers each one (ground, orbit, resume), saves are by ship id, and `--craft-bench` runs catalog ships beyond the four as aircraft (`--craft-only ID`).
 
+**Dependent joints (P2).** A joint may carry `follows: {joint, schedule: [[leader, own], ...], tolerance}` (gear doors, canopy latches).
+* Its target is the schedule read at where its leader is about to be: piecewise linear, clamped, with leader values increasing over the leader's whole range.
+* Each step the leader moves only once every follower stands within `tolerance` of the schedule at that next value. The default tolerance is 2° or 0.01 m. So a door opens before its leg leaves the bay, and a latch clears before the canopy lifts, without any timers.
+* A follower that cannot get there (failed or unpowered drive, blocked) holds its leader and raises JOINT_WAIT naming it. `Readings::gear` then reports the leg stuck, with `why` and `doors`, the least open share of its dependents.
+* `rest` stays the authored pose. `fresh()` starts each follower at its schedule, so a door that is open with the gear down starts open. `command_joint` refuses a follower (FOLLOWS). A follower may itself lead.
+* Leaders bound to openings (a canopy) wait the same way.
+* Definition checks:
+  * FOLLOW_SCHEDULE: under two points, not increasing, short of the leader's limits, or own values outside its own limits;
+  * FOLLOW_CYCLE;
+  * FOLLOW_DRIVEN: a follower with a flight control or an opening.
+
+**Glazed openings (P2).** `openings[].glazed: true` marks an opening the eye sees through when shut, such as a canopy or a window. `visible()` passes through it, so from a sealed cockpit the exterior, the canopy and its glazing are still drawn. Air and people still do not pass, and pressure and the EQUALIZE interlock are unchanged. Glass itself is an asset whose recipe says `"surface": {"kind": "glazing"}` (AssetAuthoring.md, Recipes). It is drawn in its own blended pass after the opaque scene.
+
+**Inspecting a ship in the engine.** `./build/yd --craft-inspect DIR --craft-only ID [--validate]` parks one catalog ship on the clearest of 40 open places near the transit district and pictures it with the real renderer:
+* from round about and below;
+* gear bays and doors;
+* the canopy shut, unlatching and open, worked by E as a player would, twice where the pressure interlock asks;
+* the helm view with the canopy open and shut;
+* the gear retracting at 600 m.
+
+Each picture's line in `DIR/craft_inspect.jsonl` gives frames, card times, draws (glazed ones apart), triangles, residency, every non-control joint's value and Vulkan validation messages. It does no take-off search: use `--craft-bench` for flight.
+
+CPU evidence (`craft_articulation` 35 checks; `msf33_definition` 24, the generated ship among them):
+* A door following the fixture's nose leg is open before the leg has moved 2.5° and stays open, within its tolerance, while the leg swings.
+* It shuts once the leg is stowed.
+* With its actuator failed, the leg stays in its bay with JOINT_WAIT. Repaired, the leg comes down.
+* On the MSF-33: parked doors are open; 6 s after gear up every leg is stowed and every door shut. The canopy latches clear within its first 0.75° and are engaged once it is shut. The shut glazed canopy shows the outside from the cockpit.
+
 Not yet:
 * Strut compression is not drawn: the gear mesh is one piece.
-* Gear doors and dependent joints (P2).
 * Aerodynamic hinge moments on actuators.
 * Brakes and steering: wheels roll lengthwise only while the throttle is open, as before.
+* Door and latch actuators are manual linkages. Powered hydraulic or electric drives come with the systems work (P5).
+* Glazing is one sheet per asset, sorted only by pass. Overlapping panes are not depth-sorted against each other.

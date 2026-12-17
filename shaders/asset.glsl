@@ -19,6 +19,7 @@ struct AssetInstance {
     uint levels;         // finest texture level on the card
     int self;            // its own shadow box among the things, or -1
     float glow;          // > 0: inside a ship, lit by its cabin lamps at this strength instead of sun and sky
+    float opacity;       // glazing: light from behind stopped at normal incidence; else 1
 };
 layout(buffer_reference, scalar) readonly buffer AssetVertices { AssetVertex v[]; };
 layout(buffer_reference, scalar) readonly buffer AssetInstances { AssetInstance i[]; };

@@ -31,8 +31,9 @@ struct InstanceData {
     uint32_t levels;      // finest texture level on the card, for mode 5
     int32_t self;         // its own shadow box among the things, or -1
     float glow;           // > 0: inside a ship, lit by its cabin lamps at this strength instead of sun and sky
+    float opacity;        // glazing: share of the light from behind it stopped at normal incidence; else 1
 };
-static_assert(sizeof(InstanceData) == 64);
+static_assert(sizeof(InstanceData) == 68);
 struct FrameData {
     VkDeviceAddress vertices, instances, ranges;
     uint32_t mode;
@@ -269,6 +270,9 @@ void Assets::open_head(Entry& e, std::vector<uint8_t> b) {
     e.facts = std::move(facts);
     e.header = e.file->header();
     e.open_sided = yda::meta_string(e.file->meta(), "", "class") == "kit";
+    // Glazing (recipe "surface": {"kind": "glazing", ...}): drawn see-through after the opaque scene, throws no shadow.
+    e.glazed = yda::meta_string(e.file->meta(), "surface", "kind") == "glazing";
+    e.opacity = e.glazed ? float(std::clamp(yda::meta_number(e.file->meta(), "surface", "opacity").value_or(0.08), 0.0, 1.0)) : 1.f;
     if (!e.opened_once || !same) {
         // First opened, or the file changed while it was let go: costs and texture set anew.
         std::fill(std::begin(e.mesh_cost), std::end(e.mesh_cost), 0);
@@ -775,8 +779,9 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
         auto put = [&](uint32_t lod, float fade) {
             const Mesh& m = e.meshes[lod];
             if (!m.on) return;
-            const uint64_t key = uint64_t(e.open_sided) << 63 | uint64_t(p.asset) << 24 | lod << 16 | 0xffff;
-            const InstanceData d{at, p.scale, rot, 0xffffffffu, lod, tx_.set * 3, fade, p.id, levels, own == shades.end() ? -1 : own->second, p.glow};
+            const uint64_t pass = e.glazed ? 2 : e.open_sided ? 1 : 0;   // drawn in this order: closed, open, glazed
+            const uint64_t key = pass << 62 | uint64_t(p.asset) << 24 | lod << 16 | 0xffff;
+            const InstanceData d{at, p.scale, rot, 0xffffffffu, lod, tx_.set * 3, fade, p.id, levels, own == shades.end() ? -1 : own->second, p.glow, e.opacity};
             if (mode != 4) {
                 items.push_back({key, d});
                 return;
@@ -803,7 +808,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
     auto* inst = static_cast<InstanceData*>(instances_[f].mapped);
     auto* cmds = static_cast<VkDrawIndexedIndirectCommand*>(commands_[f].mapped);
     uint32_t n = 0;
-    closed_draws_ = open_draws_ = 0;
+    closed_draws_ = open_draws_ = glazed_draws_ = 0;
     stats.triangles = 0;
     for (size_t i = 0; i < items.size() && n < DRAWS;) {
         size_t j = i;
@@ -818,7 +823,8 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
             first += start, count = rg[2 * k] - start;
         }
         cmds[n++] = {count, uint32_t(j - i), first, int32_t(m.voff / 32), uint32_t(i)};
-        (items[i].key >> 63 ? open_draws_ : closed_draws_)++;
+        const uint64_t pass = items[i].key >> 62;
+        (pass == 2 ? glazed_draws_ : pass == 1 ? open_draws_ : closed_draws_)++;
         stats.triangles += size_t(count / 3) * (j - i);
         i = j;
     }
@@ -833,6 +839,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
             if (p.asset >= entries_.size() || p.hold) continue;
             Entry& e = entries_[p.asset];
             if (e.resident == 0 || !e.textures || (e.state != Entry::State::Open && e.state != Entry::State::Dormant)) continue;
+            if (e.glazed) continue;   // clear glazing lets the sun through
             const double r = e.header.radius * p.scale;
             const dvec3 d = p.pos - shadow.middle;
             if (std::abs(glm::dot(d, shadow.across)) > shadow.reach + r || std::abs(glm::dot(d, shadow.along)) > shadow.reach + r ||
@@ -844,7 +851,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
             while (lod + 1 < e.facts.lods && !e.meshes[lod].on) ++lod;
             if (!e.meshes[lod].on) continue;
             const InstanceData dd{vec3(p.pos - cam.pos), p.scale, vec4(float(p.rot.x), float(p.rot.y), float(p.rot.z), float(p.rot.w)), 0xffffffffu, lod,
-                                  e.textures->set * 3, 0, p.id, 0, -1, 0.f};
+                                  e.textures->set * 3, 0, p.id, 0, -1, 0.f, 1.f};
             cast.push_back({uint64_t(p.asset) << 24 | uint64_t(lod) << 16, dd});
             ++stats.casters;
             stats.casters_unseen += !seen_ids.count(p.id);
@@ -871,8 +878,9 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
     stats.assets = entries_.size();
     stats.props = props.size();
     stats.visible = seen.size();
-    stats.draws = closed_draws_ + open_draws_;
-    stats.calls = (closed_draws_ > 0) + (open_draws_ > 0);
+    stats.draws = closed_draws_ + open_draws_ + glazed_draws_;
+    stats.glazed_draws = glazed_draws_;
+    stats.calls = (closed_draws_ > 0) + (open_draws_ > 0) + (glazed_draws_ > 0);
     stats.reading = 0, stats.waiting = 0, stats.images = 0, stats.open = 0, stats.dormant = 0, stats.heads = 0, stats.shared = 0;
     std::unordered_map<const Textures*, size_t> users;
     for (const Entry& e : entries_) {
@@ -922,4 +930,13 @@ void Assets::draw(VkCommandBuffer cmd, VkPipeline closed, VkPipeline open) const
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, open);
         vkCmdDrawIndexedIndirect(cmd, commands_[drawn_frame_].buffer, closed_draws_ * STRIDE, open_draws_, STRIDE);
     }
+}
+
+void Assets::draw_glazed(VkCommandBuffer cmd, VkPipeline glazed) const {
+    if (glazed_draws_ == 0) return;
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &sets_[drawn_frame_], 0, nullptr);
+    vkCmdBindIndexBuffer(cmd, indices_.buffer, 0, VK_INDEX_TYPE_UINT32);
+    constexpr uint32_t STRIDE = sizeof(VkDrawIndexedIndirectCommand);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, glazed);
+    vkCmdDrawIndexedIndirect(cmd, commands_[drawn_frame_].buffer, (closed_draws_ + open_draws_) * STRIDE, glazed_draws_, STRIDE);
 }
