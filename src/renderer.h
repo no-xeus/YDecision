@@ -6,6 +6,7 @@
 #include "flora.h"
 #include "hull.h"
 #include "portrait.h"
+#include "screens.h"
 #include "sim.h"
 #include "sky.h"
 #include "suit.h"
@@ -25,6 +26,7 @@ struct Scene {
     const Ecology* ecology = nullptr;
     glm::dvec3 star{0};  // apparent light position in the static body frame
     std::vector<Prop> props;          // assets placed in the world; their shadow boxes come among the things, as Proxy
+    std::vector<ScreenView> screens;  // a ship's displays and head-up combiner, on their surfaces (src/screens.h)
 };
 
 class Renderer {
@@ -83,7 +85,9 @@ private:
     Portrait portrait_;
     Portrait::Pipes head_{};
     Assets assets_;
-    VkShaderModule asset_vert_, asset_frag_;
+    Screens screens_;
+    VkShaderModule asset_vert_, asset_frag_, screen_vert_, screen_frag_;
+    VkPipeline screen_pipe_ = VK_NULL_HANDLE;
     VkPipeline asset_glazed_ = VK_NULL_HANDLE, asset_closed_, asset_open_, asset_shade_;
     VkShaderModule face_vert_, face_frag_, eye_vert_, eye_frag_, hair_vert_, hair_frag_;
     Buffer vertices_, index_;

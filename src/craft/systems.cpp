@@ -94,6 +94,14 @@ std::string Systems::set_condition(const std::string& id, double c) {
     part_[size_t(i)]->condition = std::clamp(c, 0.0, 1.0);
     return "";
 }
+std::string Systems::set_fill(const std::string& id, double fill) {
+    const int i = d_.find("component", id);
+    if (i < 0) return "NO_COMPONENT";
+    const std::string& f = d_.type_of(d_.components[size_t(i)]).family;
+    if (f != "tank" && f != "battery") return "NOT_A_STORE";
+    part_[size_t(i)]->fill = std::clamp(fill, 0.0, 1.0);
+    return "";
+}
 std::string Systems::replace(const std::string& id, const std::string& serial) {
     const int i = d_.find("component", id);
     if (i < 0) return "NO_COMPONENT";
@@ -440,13 +448,15 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         State::Part& p = *part_[i];
         const bool fed = have[pr[i]] > 0;
         const bool hot = T[i]->max_temp_k > 0 && p.temp_k >= T[i]->max_temp_k;
-        const bool ok = p.on && alive(i) && fed && !hot && (T[i]->power_w <= 0 || powered[i]);
+        const double spool = cap(i, "spool_s", 0), idle = cap(i, "idle_share", 0);
+        // An engine with an idle needs power only for its starter: once lit it runs on its own (its shaft drives it).
+        const bool lit = idle > 0 && p.level >= idle * (1 - 1e-9);
+        const bool ok = p.on && alive(i) && fed && !hot && (T[i]->power_w <= 0 || powered[i] || lit);
         double cmd = command[i];
         if (!ok) {
             if (cmd > 0 && !fed) snap_.alerts.push_back({"NO_PROPELLANT", d_.components[i].id, 0, "no propellant reaches it"});
             cmd = 0;
         }
-        const double spool = cap(i, "spool_s", 0), idle = cap(i, "idle_share", 0);
         if (idle > 0 && ok) {
             // Lit from on: the starter brings it to idle over start_s (throttle ignored); then it spools above idle.
             if (p.level < idle) p.level = std::min(idle, p.level + idle * dt / std::max(cap(i, "start_s", 0), 1e-6));

@@ -464,7 +464,17 @@ void Panel::step(Systems& sys, const Flight& f, double dt) {
 
 // ---- procedures
 
-bool Panel::step_done(const Scope& at, int p, int k) const { return holds(at, done_[size_t(p)][size_t(k)]); }
+bool Panel::step_done(const Scope& at, int p, int k) const {
+    if (holds(at, done_[size_t(p)][size_t(k)])) return true;
+    // Superseded: a later step sets the same control again (APU start ... APU off) and is done, with the step before it
+    // done too (so the later step was reached, not merely true from the start: a cold APU is also off).
+    const auto& st = d_.procedures[size_t(p)].steps;
+    if (st[size_t(k)].control < 0) return false;
+    for (size_t j = size_t(k) + 1; j < st.size(); ++j)
+        if (st[j].control == st[size_t(k)].control)
+            return (j == size_t(k) + 1 || step_done(at, p, int(j) - 1)) && step_done(at, p, int(j));
+    return false;
+}
 int Panel::current(const Scope& at, int p) const {
     const int n = int(d_.procedures[size_t(p)].steps.size());
     for (int k = 0; k < n; ++k) if (!step_done(at, p, k)) return k;

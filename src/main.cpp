@@ -1435,6 +1435,7 @@ static void craft_inspect(const Options& o, const World& world) {
             cp.flames(sim, s.flames);
             s.ship = sim.ship();
             cp.props(as, sim, view, gpu.size, s.props);
+            cp.screens(sim, world, double(n), s.screens, 1e9);   // every frame a fresh picture
             r.draw(s, [](VkCommandBuffer) {});
             const auto now = Clock::now();
             fr.push_back(std::chrono::duration<double, std::milli>(now - prev).count());
@@ -1682,6 +1683,7 @@ static void craft_bench(const Options& o, const World& world) {
         }
         Vessel* v = sim.craft();
         for (int i = 0; i < 240; ++i) sim.step();   // two seconds: the systems see the air outside
+        if (const std::string why = v->ready(world); !why.empty()) throw std::runtime_error("craft bench: start-up stopped: " + why);
         const craft::Definition& d = v->def();
         const craft::Box bounds = v->compiled().lod[0].bounds;
         const double length = bounds.size().z;
@@ -1713,6 +1715,7 @@ static void craft_bench(const Options& o, const World& world) {
             cp.flames(sim, s.flames);
             s.ship = sim.ship();
             cp.props(as, sim, view, gpu.size, s.props);
+            cp.screens(sim, world, simt, s.screens);   // at the game's rate, by the simulated clock
             r.draw(s, [](VkCommandBuffer) {});
             if (cp.frame.unready) ++missing_frames, missing_pieces += cp.frame.unready, worst_missing = std::max(worst_missing, cp.frame.unready);
             const auto now = Clock::now();
@@ -2742,8 +2745,11 @@ static void play(const Options& o, World& world) {
             case SDL_EVENT_QUIT: run = false; break;
             case SDL_EVENT_WINDOW_FOCUS_LOST: hold(false); break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                if (held && sim.present() && sim.person().seated)
+                if (held && sim.present() && sim.person().seated) {
+                    if (sim.in_craft() && (e.button.button == SDL_BUTTON_LEFT || e.button.button == SDL_BUTTON_RIGHT))
+                        craft_play.click(sim, e.button.button == SDL_BUTTON_RIGHT, time);
                     break;
+                }
                 if (held && sim.present() && (gun || sim.held().id)) {
                     // Hands throw with the left button; the gun holds with it and throws with the right one.
                     const bool left = e.button.button == SDL_BUTTON_LEFT, right = e.button.button == SDL_BUTTON_RIGHT;
@@ -3188,6 +3194,7 @@ static void play(const Options& o, World& world) {
         Scene scene{view, std::move(visible), sim.present() && !me.seated ? &me : nullptr, std::move(flames), sim.ship(), extra, body, actors, site, {}, ecology.empty() ? nullptr : &ecology,
                     solar_trial ? apparent_star(world.bodies.front(),ecology.clock) : dvec3(0)};
         scene.props = std::move(props);
+        craft_play.screens(sim, world, time, scene.screens);
         if (!r.draw(scene, [](VkCommandBuffer cmd) { ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd); })) SDL_Delay(10);
     }
     save_ecology();

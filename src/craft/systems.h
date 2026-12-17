@@ -109,6 +109,7 @@ public:
     std::string breach(const std::string& id, const std::string& compartment, double area_m2);
     void seal(const std::string& breach_id);
     std::string set_condition(const std::string& component, double condition);
+    std::string set_fill(const std::string& component, double fill);   // a tank's or battery's share held (refuel, tests); NOT_A_STORE
     std::string replace(const std::string& component, const std::string& serial);   // new part in the same slot
     void set_occupants(const std::string& compartment, int n);
     // S7. Joints not bound to an opening (gear, vectored thrusters, cranes) move to a commanded position.

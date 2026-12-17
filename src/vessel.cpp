@@ -561,6 +561,17 @@ std::string Vessel::run_procedure(const std::string& id) {
     return m_->panel->run(*m_->sys, m_->flight, p);
 }
 
+std::string Vessel::ready(const World& w, double most_s) {
+    if (!m_->panel || m_->def->find("procedure", "startup") < 0) return "";
+    const int p = m_->def->find("procedure", "startup");
+    const craft::Scope at{*m_->def, m_->sys->state(), m_->sys->snapshot(), m_->flight, m_->panel.get()};
+    if (m_->panel->current(at, p) >= int(m_->def->procedures[size_t(p)].steps.size())) return "";
+    if (const std::string why = run_procedure("startup"); !why.empty()) return why;
+    for (int i = 0; i < int(most_s * 120) && m_->panel->running().active; ++i) step(w, 1.0 / 120);
+    const auto& r = m_->panel->running();
+    return r.finished && !r.failed ? "" : r.status.empty() ? "TIMEOUT" : r.status;
+}
+
 std::vector<VesselLamp> Vessel::lamps(double between) const {
     std::vector<VesselLamp> out;
     if (!m_->panel) return out;

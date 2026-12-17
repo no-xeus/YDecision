@@ -3,10 +3,12 @@
 #include "craft/joints.h"
 #include "travel.h"
 
+#include <SDL3/SDL_keyboard.h>
 #include <imgui.h>
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 
@@ -92,6 +94,10 @@ bool CraftPlay::spawn(Sim& sim, const World& w, int which, bool orbit, const Cam
         cleared = inside;
     }
     v->vegetation = vegetation;
+    // In orbit there is no walking up to it: it comes up ready to fly (its own start-up, run to the end). On the ground
+    // it stands cold and dark for the pilot to start.
+    std::string ready;
+    if (orbit) ready = v->ready(w);
     Vessel* h = v.get();
     sim.put_craft(std::move(v));
     which_ = which;
@@ -109,7 +115,8 @@ bool CraftPlay::spawn(Sim& sim, const World& w, int which, bool orbit, const Cam
         sim.board_craft(lock);
         if (seat >= 0) sim.sit_craft(seat);
     }
-    say(entry.label + (orbit ? " in orbit, you at the helm" : " on the ground beside you") +
+    if (!ready.empty()) say("start-up stopped: " + ready, now, 8);
+    else say(entry.label + (orbit ? " in orbit, you at the helm" : " on the ground beside you") +
         (cleared ? " (" + std::to_string(cleared) + " trees cleared for it)" : "") + ". Benchmark geometry, not final art.", now);
     return true;
 }
@@ -279,6 +286,12 @@ bool CraftPlay::key(Sim& sim, const World& w, SDL_Scancode k, bool& outside, dou
         }
         if (u.kind == Vessel::Use::Exit) { sim.leave_craft(u.index); say("outside", now, 2); return true; }
         if (u.kind == Vessel::Use::Opening || u.kind == Vessel::Use::Part) { say(v->use(u), now, 3); return true; }
+        if (u.kind == Vessel::Use::Control) {   // a cockpit switch: E forward, Shift+E back
+            Vessel::Use b = u;
+            b.dir = (SDL_GetModState() & SDL_KMOD_SHIFT) ? -1 : 1;
+            say(v->use(b), now, 3);
+            return true;
+        }
         return false;
     }
     if (k == SDL_SCANCODE_R && (u.kind == Vessel::Use::Part || u.kind == Vessel::Use::Region)) {
@@ -295,6 +308,16 @@ bool CraftPlay::key(Sim& sim, const World& w, SDL_Scancode k, bool& outside, dou
         return true;
     }
     return false;
+}
+
+bool CraftPlay::click(Sim& sim, bool back, double now) {
+    Vessel* v = sim.craft();
+    if (!v || !sim.present() || !sim.in_craft()) return false;
+    Vessel::Use u = v->reach(sim.craft_eyes(), sim.craft_look());
+    if (u.kind != Vessel::Use::Control) return false;
+    u.dir = back ? -1 : 1;
+    say(v->use(u), now, 3);
+    return true;
 }
 
 void CraftPlay::helm(Sim& sim, const bool* keys, const glm::dvec2& stick, double dt) {
@@ -355,6 +378,32 @@ void CraftPlay::flames(const Sim& sim, std::vector<Thing>& out) const {
         if (m.kind == VesselMark::Vent) out.push_back({Thing::Flame, 0, m.pos, m.rot, m.half, glm::vec3(0.55f, 0.6f, 0.65f) * float(0.3 + 0.6 * m.strength), 0});
         if (m.kind == VesselMark::Fault) out.push_back({Thing::Lamp, 0, m.pos, m.rot, m.half, glm::vec3(3.0f, 0.15f, 0.05f), 0});
     }
+    // Panel lamps and annunciators that are lit: a thin glowing disc over the lens (dark ones show the lens itself).
+    for (const VesselLamp& l : v->lamps(sim.blend())) {
+        if (l.lit <= 0.02) continue;
+        const dvec3 n = glm::normalize(l.normal);
+        const dvec3 axis = glm::cross(dvec3(0, 0, 1), n);
+        const double sa = glm::length(axis);
+        const glm::dquat q = sa > 1e-9 ? glm::angleAxis(std::atan2(sa, n.z), axis / sa) : n.z > 0 ? glm::dquat(1, 0, 0, 0) : glm::dquat(0, 1, 0, 0);
+        out.push_back({Thing::Lamp, 0, l.pos + n * 0.0012, q, glm::vec3(float(l.size), float(l.size), 0.0006f), l.colour * float(0.9 * l.lit), 0});
+    }
+}
+
+void CraftPlay::screens(const Sim& sim, const World& w, double now, std::vector<ScreenView>& out, double hz) {
+    const Vessel* v = sim.craft();
+    if (!v || !v->panel()) { canvases_.clear(), lit_.clear(), painted_for_ = nullptr; return; }
+    const auto& ds = v->def().displays;
+    if (painted_for_ != v || canvases_.size() != ds.size()) canvases_.assign(ds.size(), {}), lit_.assign(ds.size(), 0), painted_for_ = v, painted_ = -1e9;
+    if (now - painted_ >= 1 / hz || now < painted_) {
+        painted_ = now, ++version_;
+        for (size_t i = 0; i < ds.size(); ++i) lit_[i] = displays::paint(*v, w, int(i), canvases_[i]);
+    }
+    for (const VesselScreen& s : v->screens(sim.blend())) {
+        if (s.display < 0 || !lit_[size_t(s.display)]) continue;   // dark: its own glass shows
+        const Canvas& c = canvases_[size_t(s.display)];
+        const bool hud = ds[size_t(s.display)].kind == "hud";
+        out.push_back({c.px.data(), c.w, c.h, version_, s.centre, s.right, s.up, hud, hud ? 1.4f : 0.8f});
+    }
 }
 
 void CraftPlay::marks(const Sim& sim, std::vector<Thing>& out) const {
@@ -369,7 +418,16 @@ void CraftPlay::marks(const Sim& sim, std::vector<Thing>& out) const {
 
 std::string CraftPlay::hint(const Sim& sim) const {
     const Vessel* v = sim.craft();
-    if (!v || !sim.present() || sim.person().seated) return "";
+    if (!v || !sim.present()) return "";
+    if (sim.person().seated) {   // seated aboard: only the cockpit's controls, by the mouse (see click)
+        if (!sim.in_craft()) return "";
+        const auto u = v->reach(sim.craft_eyes(), sim.craft_look());
+        if (u.kind != Vessel::Use::Control) return "";
+        std::string h = u.hint;
+        for (auto [from, to] : {std::pair<const char*, const char*>{"Shift+E", "right-click"}, {"   E  ", "   click  "}})
+            if (const size_t at = h.find(from); at != std::string::npos) h.replace(at, std::strlen(from), to);
+        return h;
+    }
     if (!sim.in_craft()) {
         const Person me = sim.person();
         const auto u = v->reach(v->frame().to_local(me.eyes), glm::inverse(v->frame().rot) * (me.rot * dvec3(0, 0, -1)), true);
@@ -396,6 +454,29 @@ void CraftPlay::display(const World& w, const Sim& sim, const Camera& view, cons
         out = {float(x + q.x / -q.z * fl), float(y - q.y / -q.z * fl)};
         return true;
     };
+    char s[300];
+    auto line = [&](float px, float& py, ImU32 c, const char* text) {
+        const ImVec2 wide = ImGui::CalcTextSize(text);
+        d->AddRectFilled({px - 6, py - 2}, {px + wide.x + 6, py + wide.y + 1}, IM_COL32(0, 10, 16, 160));
+        d->AddText({px, py}, c, text);
+        py += ImGui::GetTextLineHeight() + 3;
+    };
+    if (v->panel()) {
+        // A ship with a cockpit panel (craft/panel.h): its instruments are its own displays, gauges and lamps in the
+        // scene (src/screens.h), so nothing here repeats them. Only aids to the hands: the crosshair that picks a
+        // control, the mouse stick's place, what a click would do, and the keys.
+        if (!outside) {
+            d->AddCircleFilled({x, y}, 2.5f, dim);
+            d->AddCircle({x, y}, 70, IM_COL32(150, 240, 255, 60));
+            d->AddCircleFilled({x + float(stick.x) * 70, y + float(stick.y) * 70}, 3, dim);
+        }
+        float py = y + 40;
+        if (const std::string h = hint(sim); !h.empty()) line(x - ImGui::CalcTextSize(h.c_str()).x / 2, py, on, h.c_str());
+        py = size.y - 70;
+        const char* keys = "W S: throttle  mouse: stick  Alt: look  click / right-click: cockpit control  A D: yaw  Q E: roll  L: gear  T: outside  X: stand up";
+        line(x - ImGui::CalcTextSize(keys).x / 2, py, dim, keys);
+        return;
+    }
     ImVec2 p;
     if (r.speed > 2 && spot(f.vel / r.speed, p)) {   // where it really goes, relative to the body it flies over
         d->AddCircle(p, 8, on, 0, 1.5f);
@@ -421,13 +502,6 @@ void CraftPlay::display(const World& w, const Sim& sim, const Camera& view, cons
         d->AddCircle({x, y}, 70, dim);
         d->AddCircleFilled({x + float(stick.x) * 70, y + float(stick.y) * 70}, 4, on);
     }
-    char s[300];
-    auto line = [&](float px, float& py, ImU32 c, const char* text) {
-        const ImVec2 wide = ImGui::CalcTextSize(text);
-        d->AddRectFilled({px - 6, py - 2}, {px + wide.x + 6, py + wide.y + 1}, IM_COL32(0, 10, 16, 160));
-        d->AddText({px, py}, c, text);
-        py += ImGui::GetTextLineHeight() + 3;
-    };
     float py = y - 90;
     const float left = x - 380;
     snprintf(s, sizeof s, "%.0f m/s   up %+.1f m/s", r.speed, r.vertical);

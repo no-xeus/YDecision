@@ -3,7 +3,9 @@
 // instruments, what a person aboard can use, and the ship's benchmark geometry handed to the asset stream as props.
 // The legacy craft (sim.cpp, hull.cpp) is untouched and keeps its own keys and display; an SDK ship stands beside it.
 #include "assets.h"
+#include "cockpit_displays.h"
 #include "camera.h"
+#include "screens.h"
 #include "sim.h"
 #include "vessel.h"
 
@@ -36,13 +38,18 @@ struct CraftPlay {
     void panel(Sim& sim, const World& w, const Camera& cam, double now);   // inside the info window
     // A key pressed. True when it was the ship's. `slept`: seconds the ship's time went on (sleep, work).
     bool key(Sim& sim, const World& w, SDL_Scancode k, bool& outside, double now, double& slept);
+    // A mouse button while seated aboard (the helm's keys are taken): left steps the cockpit control under the
+    // crosshair forward, right steps it back. False when no control is there.
+    bool click(Sim& sim, bool back, double now);
     // Every frame while at the helm: throttle held on W/S, yaw on A/D, roll on Q/E, the stick on the mouse.
     void helm(Sim& sim, const bool* keys, const glm::dvec2& stick, double dt);
     bool at_helm(const Sim& sim) const;
     Camera chase(const Sim& sim, const World& w) const;
 
     void props(Assets& as, const Sim& sim, const Camera& view, VkExtent2D screen, std::vector<Prop>& out);
-    void flames(const Sim& sim, std::vector<Thing>& out) const;   // thrusters, venting air, failed parts' lamps
+    void flames(const Sim& sim, std::vector<Thing>& out) const;   // thrusters, venting air, failed parts' lamps, lit panel lamps
+    // The ship's displays on their surfaces (src/screens.h), repainted from its state at most `hz` times a second.
+    void screens(const Sim& sim, const World& w, double now, std::vector<ScreenView>& out, double hz = 20);
     void marks(const Sim& sim, std::vector<Thing>& out) const;    // holes, scorch, patches: boxes among the things
     void display(const World& w, const Sim& sim, const Camera& view, const glm::dvec2& stick, bool outside) const;
     std::string hint(const Sim& sim) const;         // what E and R would do where one looks
@@ -52,6 +59,11 @@ struct CraftPlay {
 
 private:
     std::unordered_map<std::string, uint32_t> ids_;   // asset file -> Assets number
+    std::vector<Canvas> canvases_;                  // by display
+    std::vector<char> lit_;                         // by display: painted and powered
+    uint64_t version_ = 0;
+    double painted_ = -1e9;
+    const Vessel* painted_for_ = nullptr;
     int which_ = -1;
     std::vector<Entry> catalog_;
     std::string scanned_;                           // the dressings folder the catalog was made from

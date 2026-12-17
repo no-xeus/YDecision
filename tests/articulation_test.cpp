@@ -1,6 +1,7 @@
 // Articulated assets (Spacecraft SDK, MSF-33 P1): flight-control joints, joint-bound meshes and landing-gear ground
 // contact on the posed wheels. Fixture: craft/ships/test_articulated.ship.json (the 12 m test aircraft with its ailerons
 // on roll-commanded hinges, three hinged legs on manual actuators). CPU only; fresh in-memory instances.
+#include "craft/panel.h"
 #include "craft/flight.h"
 #include "craft/joints.h"
 #include "craft/runtime.h"
@@ -63,8 +64,17 @@ static void folding_gear(const std::string& path) {
     const Definition& d = *l.def;
     int controls = 0;
     for (const auto& j : d.joints) controls += !j.control.empty();
+    // A ship with a cockpit panel starts cold and dark: its own start-up brings up what moves the joints (hydraulics).
+    const int startup = d.find("procedure", "startup");
     {
         Systems sys(d, fresh(d, 1.0));
+        if (startup >= 0) {
+            Panel panel(d);
+            const Flight f;
+            check(panel.run(sys, f, startup).empty(), "the start-up procedure starts", 0);
+            for (int i = 0; i < 120 * 400 && panel.running().active; ++i) sys.step({}, Environment::sea_level()), panel.step(sys, f, 1.0 / 120);
+            check(panel.running().finished && !panel.running().failed, ("start-up: " + panel.running().status).c_str(), 0);
+        }
         Controls c;
         c.pitch = c.roll = c.yaw = c.flap = 1;
         for (int i = 0; i < 240; ++i) sys.step(c, Environment::sea_level());
@@ -83,6 +93,11 @@ static void folding_gear(const std::string& path) {
     if (!v) { printf("FAIL  cannot open: %s\n", why.c_str()); ++failed; return; }
     v->set_above(world, ground, north, 0.5, 0);
     for (int i = 0; i < 120 * 6; ++i) v->step(world, 1.0 / 120);
+    if (startup >= 0) {
+        check(v->run_procedure("startup").empty(), "aboard: the start-up runs", 0);
+        for (int i = 0; i < 120 * 400 && v->panel()->running().active; ++i) v->step(world, 1.0 / 120);
+        check(v->panel()->running().finished, ("aboard: " + v->panel()->running().status).c_str(), 0);
+    }
     auto r = v->readings(world);
     int locked = 0;
     for (const auto& g : r.gear) locked += g.locked && g.load_n > 0;

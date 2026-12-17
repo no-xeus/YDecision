@@ -169,6 +169,9 @@ public:
     std::optional<double> commanded(const std::string& input) const;
     // Runs a procedure by id (assisted start-up and shut-down). "" started, or why not.
     std::string run_procedure(const std::string& id);
+    // Brings the ship up through its own "startup" procedure (assisted), stepping itself, at most `most_s` ship seconds:
+    // for spawning a ship ready to fly and for benches. "" when it finished (or there is none), else why it stopped.
+    std::string ready(const World& w, double most_s = 600);
     std::vector<craft::Panel::Event> events;        // what the panel did, gathered over steps (sound, the screen); the game takes them
     std::vector<VesselMark> marks(double between = 1) const;
     // Held: every other piece of the ship, while the eye is within HOLD_M of its hull, kept on the card (not drawn), so

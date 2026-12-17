@@ -10,7 +10,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from msf33 import canopy, cockpit as pit, controls, doors
+from msf33 import canopy, cockpit as pit, controls, doors, panel, systems
 from msf33.gear import install
 from msf33.recipes import exterior, localise, recipe
 from msf33.reference import crops
@@ -146,6 +146,16 @@ def build(target, args):
     # The production cockpit (P3): fixed tub, glass and the moving controls, all drawn with the cockpit room.
     fixed, moving = pit.install(ship, provenance, local_parts, canopy.GLAZING)
     bound.update(moving)
+    # Onboard systems (P5): power, propellant, hydraulics, cooling, cabin, attitude, lights.
+    systems.install(ship)
+    # The cockpit panel (P4/P5): controls, lamps, gauges, displays, procedures, and the moving pieces drawn from shared
+    # recipes placed per instance (the dressing's "instances").
+    instances, piece_assets = {}, []
+    def piece_recipe(name, parts):
+        rec = pit.cockpit_recipe(name, parts, provenance, size=256, density=512)
+        jobs.append((rec, "interior"))
+        return f"recipes/{name}.json"
+    panel.install(ship, piece_recipe, piece_assets, instances)
     for rec in fixed:
         room.insert(0, rec["id"] + ".yda") if rec["id"] == "msf33_cockpit" else room.append(rec["id"] + ".yda")
         jobs.append((rec, "interior"))
@@ -156,29 +166,37 @@ def build(target, args):
         if rec["id"] in bound:
             entry.update(at=offsets[rec["id"] + ".yda"], joint=bound[rec["id"]])
         ship["assets"].append(entry)
+    ship["assets"] += piece_assets
     definition = target / SHIP.name
     write_json(definition, ship)
     compiled = target / "compiled"
     compiled.mkdir(exist_ok=True)
     craft = str(args.craft.resolve())
     # The study keeps its definition free of warnings as well as errors.
-    report = subprocess.run([craft, "validate", definition], check=True, capture_output=True, text=True).stdout
+    run = subprocess.run([craft, "validate", definition], capture_output=True, text=True)
+    report = run.stdout
     print(report.strip())
+    if run.returncode:
+        sys.exit(f"{definition.name}: yd-craft validate failed\n{run.stderr.strip()}")
     result = json.loads(report)
     if result["errors"] or result["warnings"]:
         sys.exit(f"{definition.name}: {result['errors']} errors, {result['warnings']} warnings")
     subprocess.run([craft, "compile", definition, compiled], check=True)
     if not args.definition_only:
+        baked = set()
         for entry in ship["assets"]:
+            if entry["file"] in baked:   # a shared piece: one bake for all its instances
+                continue
+            baked.add(entry["file"])
             cap = max(args.texture_max, args.cockpit_texture_max) if entry["id"] == "msf33_cockpit" else args.texture_max
             subprocess.run(ASSET + ["build", entry["file"], "-o", ".", "--texture-max",
                                     str(cap), "--no-blender", "--no-preview"], cwd=target, check=True)
-        subprocess.run(ASSET + ["validate"] + [target / (e["id"] + ".yda") for e in ship["assets"]], check=True)
+        subprocess.run(ASSET + ["validate"] + sorted({target / (Path(e["file"]).stem + ".yda") for e in ship["assets"]}), check=True)
     manifest = json.loads((compiled / f'{ship["id"]}.manifest.json').read_text())
     dressing = {"format": "ydship-dressing/1", "ship": ship["id"], "definition": manifest["definition"],
                 "rooms": {"cockpit": room}, "types": {"msf_gear": "msf33_gear.yda"}, "cockpit": "msf33_cockpit.controls.json",
                 "whole_exterior": whole, "standins": {ship["id"]: whole}, "offsets": offsets,
-                "exterior": {}, "leaves": {}, "sets": len(jobs), "benchmark": True}
+                "exterior": {}, "leaves": {}, "sets": len(jobs), "benchmark": True, "instances": instances}
     write_json(target / "dressing.json", dressing)
     (target / "msf33_cockpit.controls.json").write_text(json.dumps(pit.metadata(ship), indent=1) + "\n")
     if args.check_fit:

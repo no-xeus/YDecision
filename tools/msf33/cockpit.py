@@ -566,11 +566,11 @@ def canopy_lever():
 CONSOLE_LAYOUT = {
     # (panel index from the front) -> (title, [(kind, id), ...]) laid out in a grid on that 0.29 x 0.142 m panel.
     # Front to back; the throttle quadrant covers port panels 2 and 3.
-    ("port", 0): ("ENGINE START", [("guarded", "start_port"), ("guarded", "start_starboard"), ("toggle", "ignition"), ("lamp", "start_ready")]),
+    ("port", 0): ("ENGINE START", [("guarded", "start_port"), ("guarded", "start_starboard"), ("toggle", "ignition"), ("toggle", "apu"), ("lamp", "start_ready")]),
     ("port", 1): ("PROPELLANT", [("toggle", "pump_port"), ("toggle", "pump_starboard"), ("toggle", "crossfeed"), ("rotary", "tank_select")]),
     ("port", 2): ("THROTTLE", []),
     ("port", 3): ("THROTTLE", []),
-    ("port", 4): ("FLIGHT CONTROL", [("toggle", "hydraulics"), ("toggle", "control_augment"), ("rotary", "trim_mode"), ("lamp", "fcs_ready")]),
+    ("port", 4): ("FLIGHT CONTROL", [("toggle", "hydraulics"), ("toggle", "control_augment"), ("rotary", "flaps"), ("lamp", "fcs_ready")]),
     ("port", 5): ("RCS", [("guarded", "rcs_arm"), ("toggle", "rcs_mode"), ("lamp", "rcs_ready")]),
     ("port", 6): ("LIGHTS", [("rotary", "panel_lights"), ("rotary", "flood_lights"), ("toggle", "nav_lights"), ("toggle", "beacon")]),
     ("port", 7): ("COMMS", [("rotary", "volume"), ("rotary", "channel"), ("button", "ident")]),
@@ -578,11 +578,27 @@ CONSOLE_LAYOUT = {
     ("starboard", 1): ("DISTRIBUTION", [("toggle", "avionics_bus"), ("toggle", "essential_bus"), ("rotary", "meter_select")]),
     ("starboard", 2): ("COMPUTER", [("toggle", "flight_computer"), ("toggle", "nav_computer"), ("button", "align"), ("lamp", "computer_ready")]),
     ("starboard", 3): ("COOLING", [("toggle", "coolant_pump"), ("toggle", "radiator"), ("rotary", "coolant_mode"), ("lamp", "coolant_ok")]),
-    ("starboard", 4): ("ENVIRONMENT", [("toggle", "cabin_pressure"), ("rotary", "cabin_temp"), ("toggle", "oxygen"), ("lamp", "pressure_ok")]),
+    ("starboard", 4): ("ENVIRONMENT", [("toggle", "cabin_air"), ("rotary", "cabin_temp"), ("toggle", "oxygen"), ("lamp", "pressure_ok")]),
     ("starboard", 5): ("CIRCUIT BREAKERS", [("breakers", "breakers_a")]),
     ("starboard", 6): ("CIRCUIT BREAKERS", [("breakers", "breakers_b")]),
     ("starboard", 7): ("STARTUP", [("button", "assisted_start"), ("guarded", "master_off"), ("lamp", "flight_ready")]),
 }
+
+
+def breaker_grid():
+    return [(i, j) for i in range(4) for j in range(2)]
+
+
+def breaker_uv(i, j):
+    return -0.10 + i * 0.066, 0.012 - j * 0.036
+
+
+# Moving pieces (P4): drawn from shared recipes posed by their SDK joints, so they are left out of the fixed cockpit.
+MOVING_SUFFIX = ("_lever", "_guard", "_knob", "_pointer", "_cap", "_button")
+
+
+def moving_piece(name):
+    return name.endswith(MOVING_SUFFIX) or "_guard_side_" in name or "_needle_" in name
 
 
 def switch_fields():
@@ -594,9 +610,8 @@ def switch_fields():
         if not items:
             continue
         if items[0][0] == "breakers":
-            for i in range(4):
-                for j in range(3):
-                    parts += breaker(p, f"{items[0][1]}_{i}_{j}", -0.10 + i * 0.066, 0.022 - j * 0.032)
+            for i, j in breaker_grid():
+                parts += breaker(p, f"{items[0][1]}_{i}_{j}", *breaker_uv(i, j))
             entries.append((items[0][1], "breakers", p.at(0, 0, 0.01), 0.12))
             continue
         n = len(items)
@@ -671,9 +686,11 @@ def mounts():
 
 
 def parts():
-    """All fixed cockpit parts (ship space): tub, consoles, panel, coaming, HUD unit, seat, equipment, switch fields."""
+    """All fixed cockpit parts (ship space): tub, consoles, panel, coaming, HUD unit, seat, equipment, switch fields.
+    The moving pieces of switches, knobs, buttons, breakers and needles are not among them (msf33/panel.py)."""
     fields, _ = switch_fields()
-    return tub() + consoles() + panel() + coaming() + hud() + seat() + equipment() + fields + mounts()
+    every = tub() + consoles() + panel() + coaming() + hud() + seat() + equipment() + fields + mounts()
+    return [p for p in every if not moving_piece(p["name"])]
 
 
 def gauge_glasses():
