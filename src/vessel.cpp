@@ -58,6 +58,13 @@ struct Vessel::Impl {
     std::map<std::string, Leaf> leaves;
     std::map<std::string, dvec3> offsets;       // asset file -> its origin in ship axes (rooms, plating, stand-ins)
     std::vector<dvec3> feet;                        // lowest hull points that touch the ground, ship axes
+    std::map<std::string, int> joint_of;            // asset file -> the joint that poses it (definition assets[].joint)
+    std::vector<int> gear;                          // landing-gear components
+    std::vector<double> gear_compression, gear_load;
+    struct Contact { dvec3 p{0}; double k = 0, c = 0, travel = 0; int leg = -1; };
+    // What can touch the ground now, ship axes: locked-down wheels (posed by their joints) and the structure's feet.
+    std::vector<Contact> contacts(double share_k, double share_c) const;
+    bool locked(int component) const;
     std::vector<Box> hull;                          // what hits trees: structure and large outside parts, ship axes
     double radius = 1;                              // of the hull about the origin
     std::vector<Tree> trees;                        // near the ship at the last look
@@ -79,6 +86,30 @@ struct Vessel::Impl {
     State::Motion& motion() { return sys->state_for_flight().motion.value(); }
     const State::Motion& motion() const { return *sys->state().motion; }
 };
+
+bool Vessel::Impl::locked(int ci) const {
+    const int j = def->components[size_t(ci)].joint;
+    if (j < 0) return true;
+    const Joint& jt = def->joints[size_t(j)];
+    const auto it = sys->state().joints.find(jt.id);
+    const double v = it == sys->state().joints.end() ? jt.rest : it->second;
+    return std::abs(v - jt.rest) <= (jt.kind == "hinge" ? 0.5 : 0.005);   // at its down stop (test preset tolerance)
+}
+
+std::vector<Vessel::Impl::Contact> Vessel::Impl::contacts(double share_k, double share_c) const {
+    std::vector<Contact> out;
+    const auto poses = joint_poses(*def, sys->state());
+    for (size_t g = 0; g < gear.size(); ++g) {
+        const int ci = gear[g];
+        const Component& k = def->components[size_t(ci)];
+        const ComponentType& t = def->type_of(k);
+        if (!locked(ci) || sys->state().components.at(k.id).condition <= 0) continue;
+        out.push_back({part_pose(*def, poses, ci).apply(k.at), k.cap(t, "spring_n_m", share_k), k.cap(t, "damping_n_s_m", share_c),
+                       k.cap(t, "travel_m", 0.2), int(g)});
+    }
+    for (const dvec3& p : feet) out.push_back({p, share_k, share_c, 0, -1});
+    return out;
+}
 
 Vessel::~Vessel() = default;
 const Definition& Vessel::def() const { return *m_->def; }
@@ -153,13 +184,18 @@ std::unique_ptr<Vessel> Vessel::open(const std::string& ship, const std::string&
     for (const Box& b : m.hull)
         for (int k = 0; k < 8; ++k)
             m.radius = std::max(m.radius, glm::length(dvec3(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z)));
+    for (const auto& a : d.assets)        // meshes the definition binds to a joint, by their dressing file
+        if (a.joint >= 0) m.joint_of[m.file(a.id + ".yda")] = a.joint;
     for (size_t i = 0; i < d.components.size(); ++i) {
         const auto& t = d.type_of(d.components[i]);
+        if (t.family == "landing_gear") m.gear.push_back(int(i));
         if (t.family == "reaction_wheel") ++m.wheels;
         if (t.family == "aero_surface") ++m.surfaces;
         if (t.family == "seat" && d.components[i].cap(t, "helm") > 0) m.helms.push_back(int(i));
         if (t.family == "bed") m.beds.push_back(int(i));
     }
+    m.gear_compression.assign(m.gear.size(), 0);
+    m.gear_load.assign(m.gear.size(), 0);
     m.was = m.motion();
     m.sys->step({}, m.env);
     m.body->sync(m.sys->state());
@@ -173,9 +209,15 @@ void Vessel::set_down(const World& w, const dvec3& ground, const dvec3& forward)
     const dvec3 up = glm::normalize(ground - b.pos);
     const dvec3 front = glm::normalize(forward - up * glm::dot(forward, up));
     const dquat rot = glm::normalize(glm::quat_cast(glm::dmat3(glm::cross(front, up), up, -front)));
+    // The lowest of what can touch (locked wheels, else the structure) rests on the highest ground under it.
+    const auto touch = m_->contacts(1, 1);
+    double lowest = 1e30;
+    for (const auto& c : touch) lowest = std::min(lowest, c.p.y);
+    if (touch.empty()) lowest = 0;
     double high = -1e30;
-    for (const dvec3& p : m_->feet) high = std::max(high, b.height(glm::normalize(ground + rot * dvec3(p.x, 0, p.z) - b.pos)));
-    const double lowest = m_->feet.empty() ? 0 : m_->feet[0].y;
+    for (const auto& c : touch)
+        if (c.p.y < lowest + 0.3) high = std::max(high, b.height(glm::normalize(ground + rot * dvec3(c.p.x, 0, c.p.z) - b.pos)));
+    if (high < -1e29) high = b.height(up);
     auto& mo = m_->motion();
     mo.pos = b.pos + up * (b.radius + high - lowest + 0.02);
     mo.rot = rot, mo.vel = dvec3(0), mo.omega = dvec3(0);
@@ -183,6 +225,8 @@ void Vessel::set_down(const World& w, const dvec3& ground, const dvec3& forward)
     m_->sys->set_switch("gravity", false);          // artificial gravity adds to the planet's: off on the ground
     parked_ = true;
     contacts_ = 4;
+    std::fill(m_->gear_load.begin(), m_->gear_load.end(), 0.0);   // placed anew: no contact from before
+    std::fill(m_->gear_compression.begin(), m_->gear_compression.end(), 0.0);
 }
 
 void Vessel::set_above(const World& w, const dvec3& ground, const dvec3& forward, double height, double sink) {
@@ -211,6 +255,7 @@ void Vessel::put_in_orbit(const World& w, const dvec3& over, const dvec3& forwar
     m_->sys->set_switch("gravity", true);
     parked_ = false;
     contacts_ = 0;
+    std::fill(m_->gear_load.begin(), m_->gear_load.end(), 0.0);
 }
 
 ShipFrame Vessel::frame() const { return frame_of(m_->motion()); }
@@ -391,7 +436,10 @@ void Vessel::step(const World& w, double dt) {
         const double share = f.mass.mass_kg / std::max<size_t>(m.feet.size(), 1);
         const double k = share * 9.81 * 25, damp = 2 * std::sqrt(k * share) * 0.9;
         const bool rolls = m.surfaces > 0 && c.throttle > 0.02;
-        for (const dvec3& p : m.feet) {
+        std::fill(m.gear_compression.begin(), m.gear_compression.end(), 0.0);
+        std::fill(m.gear_load.begin(), m.gear_load.end(), 0.0);
+        for (const auto& ct : m.contacts(k, damp)) {
+            const dvec3& p = ct.p;
             const dvec3 at = mo.pos + R * p;
             const double alt = b.altitude(at);
             m.clearance = std::min(m.clearance, alt);
@@ -401,7 +449,13 @@ void Vessel::step(const World& w, double dt) {
             const dvec3 r = p - f.mass.com;
             const dvec3 v = mo.vel + R * glm::cross(mo.omega, r);
             const double vn = glm::dot(v, up);
-            const double n = std::max(0.0, k * -alt - damp * vn);
+            double n = std::max(0.0, ct.k * -alt - ct.c * vn);
+            if (ct.leg >= 0) {
+                // A wheel on its strut: its own spring and damper over its travel, then the structure's hard stop.
+                if (-alt > ct.travel) n += std::max(0.0, k * (-alt - ct.travel) - damp * vn);
+                m.gear_compression[size_t(ct.leg)] = std::min(-alt, ct.travel);
+                m.gear_load[size_t(ct.leg)] = n;
+            }
             dvec3 vt = v - up * vn, ft{0};
             const dvec3 along = R * dvec3(0, 0, -1);
             const double mu_side = 0.8, mu_along = rolls ? 0.03 : 0.8;
@@ -431,7 +485,7 @@ void Vessel::step(const World& w, double dt) {
     }
     if (parked_) {
         m.clearance = 1e9;
-        for (const dvec3& p : m.feet) m.clearance = std::min(m.clearance, b.altitude(mo.pos + mo.rot * p));
+        for (const auto& ct : m.contacts(1, 1)) m.clearance = std::min(m.clearance, b.altitude(mo.pos + mo.rot * ct.p));
     }
     m.body->sync(sys.state());
     step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -482,7 +536,63 @@ Vessel::Readings Vessel::readings(const World& w) const {
     r.gravity = it != m.sys->state().switches.end() && it->second;
     const dvec3 helm_at = m.helms.empty() ? m.comp.lod[0].bounds.mid() : seat(m.helms[0]).eyes;
     r.felt_g = glm::length(felt(helm_at)) / 9.80665;
+    // Landing gear: each leg's place from its joint, its load and compression from the last step's ground contact.
+    const glm::dmat3 R = glm::mat3_cast(mo.rot);
+    const auto touch = m.contacts(1, 1);
+    for (size_t g = 0; g < m.gear.size(); ++g) {
+        const Component& k = d.components[size_t(m.gear[g])];
+        Readings::Leg leg;
+        leg.id = k.id;
+        leg.travel_m = k.cap(d.type_of(k), "travel_m", 0.2);
+        leg.locked = m.locked(m.gear[g]);
+        if (k.joint >= 0) {
+            const Joint& jt = d.joints[size_t(k.joint)];
+            const auto& st = m.sys->state();
+            const double v = st.joints.count(jt.id) ? st.joints.at(jt.id) : jt.rest;
+            const double up = std::abs(jt.lo - jt.rest) > std::abs(jt.hi - jt.rest) ? jt.lo : jt.hi;
+            leg.down = std::abs(up - jt.rest) > 1e-9 ? std::clamp((v - up) / (jt.rest - up), 0.0, 1.0) : 1;
+            const auto tg = st.joint_targets.find(jt.id);
+            leg.moving = tg != st.joint_targets.end() && tg->second != v;
+            for (const auto& a : sn.alerts) if (a.code == "JOINT_STUCK" && a.subject == jt.id) leg.stuck = true;
+        }
+        leg.compression_m = g < m.gear_compression.size() ? m.gear_compression[g] : 0;
+        leg.load_n = g < m.gear_load.size() ? m.gear_load[g] : 0;
+        for (const auto& ct : touch)    // parked: no forces are worked out, so ask the ground directly
+            if (ct.leg == int(g) && parked_ && b.altitude(mo.pos + R * ct.p) < 0.05) leg.load_n = std::max(leg.load_n, 1.0);
+        r.weight_on_wheels |= leg.load_n > 0;
+        r.gear.push_back(leg);
+    }
     return r;
+}
+
+bool Vessel::gear_down() const {   // from the commanded joint targets, so it survives a save and reload
+    const Definition& d = *m_->def;
+    for (int ci : m_->gear) {
+        const int j = d.components[size_t(ci)].joint;
+        if (j < 0) continue;
+        const auto& tg = m_->sys->state().joint_targets;
+        const auto it = tg.find(d.joints[size_t(j)].id);
+        if (it != tg.end() && it->second != d.joints[size_t(j)].rest) return false;
+    }
+    return true;
+}
+
+std::string Vessel::gear(bool down) {
+    Impl& m = *m_;
+    const Definition& d = *m.def;
+    if (!down) {
+        bool wow = parked_;
+        for (double l : m.gear_load) wow |= l > 0;
+        if (wow && !m.gear.empty()) return "WEIGHT_ON_WHEELS";
+    }
+    for (int ci : m.gear) {
+        const int j = d.components[size_t(ci)].joint;
+        if (j < 0) continue;
+        const Joint& jt = d.joints[size_t(j)];
+        const double up = std::abs(jt.lo - jt.rest) > std::abs(jt.hi - jt.rest) ? jt.lo : jt.hi;
+        m.sys->command_joint(jt.id, down ? jt.rest : up);
+    }
+    return "";
 }
 
 std::string Vessel::jump(const dvec3& target) {
@@ -863,15 +973,24 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
     ds.eye_room = v.eye_room >= 0 ? d.compartments[size_t(v.eye_room)].id : "outside";
     const bool lamps = m.sys->snapshot().served_w > 0 || m.sys->snapshot().battery_w > 0;
     const float glow = lamps ? 1.0f : 0.06f;   // a dark ship is dark: emergency glow only
-    auto put = [&](const std::string& file, const std::string& key, const dvec3& local, const dquat& rot, float g, bool req) {
+    const auto poses = joint_poses(d, st);
+    // A piece whose mesh the definition binds to a joint (assets[].joint) turns with it about its own origin.
+    auto bound = [&](const std::string& file, dvec3& at, dquat& rot) {
+        const auto j = m.joint_of.find(file);
+        if (j == m.joint_of.end()) return;
+        const Pose& p = poses[size_t(j->second)];
+        at = p.apply(at), rot = p.rot * rot;
+    };
+    auto put = [&](const std::string& file, const std::string& key, const dvec3& local, const dquat& rot0, float g, bool req) {
         if (file.empty()) return;
         const auto o = m.offsets.find(file);
-        const dvec3 at = o == m.offsets.end() ? local : local + rot * o->second;
+        dquat rot = rot0;
+        dvec3 at = o == m.offsets.end() ? local : local + rot * o->second;
+        bound(file, at, rot);
         out.push_back({file, key_of(key), fr.to_world(at), fr.rot * rot, g, req});
         sets.insert(file);
         ds.required += req;
     };
-    const auto poses = joint_poses(d, st);
     auto part = [&](int ci, float g, bool req) {
         const Component& k = d.components[size_t(ci)];
         auto it = m.types.find(d.types[size_t(k.type)].id);
@@ -937,10 +1056,12 @@ std::vector<VesselPiece> Vessel::pieces(const dvec3& eye_world, double fov_y, do
         std::set<uint32_t> shown;
         for (const auto& p : out) shown.insert(p.key);
         const size_t first = out.size();
-        auto hold = [&](const std::string& file, const std::string& key, const dvec3& local, const dquat& rot) {
+        auto hold = [&](const std::string& file, const std::string& key, const dvec3& local, const dquat& rot0) {
             if (file.empty() || shown.count(key_of(key))) return;
             const auto o = m.offsets.find(file);
-            const dvec3 at = o == m.offsets.end() ? local : local + rot * o->second;
+            dquat rot = rot0;
+            dvec3 at = o == m.offsets.end() ? local : local + rot * o->second;
+            bound(file, at, rot);
             VesselPiece p{file, key_of(key), fr.to_world(at), fr.rot * rot, 0, false};
             p.hold = true;
             out.push_back(p);

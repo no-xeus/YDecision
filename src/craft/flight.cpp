@@ -85,7 +85,8 @@ Forces forces(const Systems& s, const State::Motion& m, const Medium& air, const
             n = glm::normalize(n);
             double delta = 0;
             const double full = k.cap(ty, "control_deg", 0) * DEG;
-            const std::string axis = ty.tags.count("control") ? ty.tags.at("control") : "";
+            // On a flight-control joint the deflection is already in the pose (what is drawn is what flies).
+            const std::string axis = ty.tags.count("control") && !controlled(d, int(i)) ? ty.tags.at("control") : "";
             if (axis == "pitch") delta = full * c.pitch * (r.z > 0 ? -1 : 1);                 // tail down-force raises the nose
             else if (axis == "roll") delta = full * c.roll * (k.at.x < 0 ? 1 : -1);          // port up-force rolls right
             else if (axis == "yaw") delta = -full * c.yaw * sign(r.z) * sign(n.x);             // tail to port turns the nose to starboard

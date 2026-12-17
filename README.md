@@ -110,7 +110,7 @@ boxes for rooms, plating, stand-ins and parts that show scale, layout and stream
 On foot: E on an exterior door opens it. Airlocks cycle; other sealed doors ask for a second E before they equalise. E in the open door boards
 or leaves; E on a seat, helm or bed sits or sleeps; E on a part switches it on or off. R on a worn part replaces it, and R on a damaged region
 patches and reconnects it; both take ship time. K is a test hit on the wall in front of you.
-At the helm: W S throttle, mouse pitch and yaw, A D yaw, Q E roll, C assist, F flaps, G artificial gravity, J jump (moon and back), T outside view, X stand up.
+At the helm: W S throttle, mouse pitch and yaw, A D yaw, Q E roll, C assist, F flaps, L landing gear (ships with folding gear), G artificial gravity, J jump (moon and back), T outside view, X stand up.
 The instruments read the ship's own state.
 SDK ships hit trees: a trunk stops a light ship and a heavy one fells it (the ecology remembers the felled tree). From the ground beside a
 small ship, E, R and K work on hull-mounted parts and damage too.

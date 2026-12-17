@@ -179,6 +179,43 @@ Removal removal(const Definition& d, const State& s, int c) {
     return r;
 }
 
+double control_target(const Joint& j, double command) {
+    return std::clamp(j.rest + j.gain * std::clamp(command, -1.0, 1.0), j.lo, j.hi);
+}
+
+bool controlled(const Definition& d, int component) {
+    for (int j = d.components[size_t(component)].joint; j >= 0; j = d.joints[size_t(j)].parent)
+        if (!d.joints[size_t(j)].control.empty()) return true;
+    return false;
+}
+
+namespace {
+// Torque (ship axes, about the centre of mass) and lift change from moving joint j from rest to `to`, all else at rest,
+// in level forward flight (air from ahead): flat lifting surfaces, lift change along each surface's normal.
+void control_effect(const Definition& d, int j, double to, dvec3& torque, double& lift) {
+    State s;
+    for (const auto& c : d.components) s.components[c.id].serial = c.id;
+    const auto rest = joint_poses(d, s);
+    s.joints[d.joints[size_t(j)].id] = to;
+    const auto moved = joint_poses(d, s);
+    const dvec3 com = mass_properties(d).com, uh(0, 0, 1);
+    torque = dvec3(0), lift = 0;
+    for (size_t i = 0; i < d.components.size(); ++i) {
+        const Component& k = d.components[i];
+        const ComponentType& ty = d.type_of(k);
+        if (ty.family != "aero_surface" || !moves_with(d, int(i), j)) continue;
+        const dvec3 n(k.cap(ty, "normal.x"), k.cap(ty, "normal.y"), k.cap(ty, "normal.z"));
+        if (glm::length(n) < 1e-9) continue;
+        const Pose a = part_pose(d, rest, int(i)), b = part_pose(d, moved, int(i));
+        const dvec3 n0 = glm::normalize(glm::mat3_cast(a.rot * k.rot) * n), n1 = glm::normalize(glm::mat3_cast(b.rot * k.rot) * n);
+        const double da = std::asin(std::clamp(glm::dot(uh, n1), -1.0, 1.0)) - std::asin(std::clamp(glm::dot(uh, n0), -1.0, 1.0));
+        const dvec3 dl = da * k.cap(ty, "area_m2", 1) * n0;
+        torque += glm::cross(a.apply(k.at) - com, dl);
+        lift += dl.y;
+    }
+}
+}  // namespace
+
 void check_joints(const Definition& d, std::vector<Diagnostic>& out) {
     auto add = [&](const std::string& code, const std::string& path, const std::string& m, bool error) { out.push_back({code, path, m, d.file, 0, 0, error}); };
     for (size_t j = 0; j < d.joints.size(); ++j) {
@@ -192,6 +229,30 @@ void check_joints(const Definition& d, std::vector<Diagnostic>& out) {
                 bool pump = false;
                 for (int p : reach(d, jt.actuator, "hydraulic")) pump |= d.type_of(d.components[size_t(p)]).family == "hydraulic_pump";
                 if (!pump) add("JOINT_SUPPLY", path, "hydraulic actuator '" + a.id + "' reaches no hydraulic pump", true);
+            }
+        }
+        if (!jt.control.empty()) {
+            if (jt.gain == 0) add("CONTROL_GAIN", path, "control '" + jt.control + "' with no gain", true);
+            bool surface = false;
+            for (size_t i = 0; i < d.components.size(); ++i) {
+                const ComponentType& ty = d.type_of(d.components[i]);
+                if (ty.family != "aero_surface" || !moves_with(d, int(i), int(j))) continue;
+                surface = true;
+                if (ty.tags.count("control"))
+                    add("CONTROL_SURFACE_TAG", path, "'" + d.components[i].id + "' also has its own control tag", true);
+            }
+            if (!surface) add("CONTROL_SURFACE", path, "moves no lifting surface", false);
+            else if (jt.gain != 0) {
+                dvec3 tq;
+                double lift;
+                control_effect(d, int(j), control_target(jt, 1), tq, lift);
+                const double want = jt.control == "pitch" ? tq.x : jt.control == "roll" ? -tq.z : jt.control == "yaw" ? -tq.y : lift;
+                if (!(want > 0)) {
+                    char m[200];
+                    std::snprintf(m, sizeof m, "+1 %s moves the ship the wrong way (torque %.3g %.3g %.3g, lift %.3g per unit q)",
+                                  jt.control.c_str(), tq.x, tq.y, tq.z, lift);
+                    add("CONTROL_SENSE", path, m, true);
+                }
             }
         }
         // Sweep the range: a moving part must not pass through a fixed one.

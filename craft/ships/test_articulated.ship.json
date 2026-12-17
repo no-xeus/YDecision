@@ -1,0 +1,174 @@
+{
+ "format": "ydship/1",
+ "id": "test_articulated",
+ "name": "Articulated aircraft (SDK fixture: control joints, hinged gear, joint-bound meshes)",
+ "preset": "test",
+ "provenance": "Spacecraft SDK fixture for flight-control joints, hinged landing gear on manual actuators and meshes bound to joints: the 12 m test aircraft with its ailerons on hinges driven by the roll command, and three folding legs. Tail and fin keep their own control tags (both styles in one ship). Not a design.",
+ "role": "flight_test",
+ "environment": "atmosphere",
+ "size_class": "small",
+ "dimensions": {"length": 12, "width": 11, "height": 3.2},
+ "aero": {"front_m2": 1.6, "side_m2": 8, "top_m2": 10, "cd_front": 0.25, "cd_side": 0.9, "cd_top": 1.0},
+ "crew": {"min": 1, "max": 1},
+ "catalogs": ["../catalog/test_parts.json"],
+ "types": [
+  {
+   "id": "ac_wing",
+   "family": "aero_surface",
+   "mass_kg": 300,
+   "size": [5.0, 0.15, 1.6],
+   "capabilities": {"area_m2": 8, "normal": [0, 1, 0], "set_deg": 2, "aspect_ratio": 7, "cd0": 0.012, "stall_deg": 14}
+  },
+  {
+   "id": "ac_aileron",
+   "family": "aero_surface",
+   "mass_kg": 15,
+   "size": [2.0, 0.06, 0.3],
+   "capabilities": {"area_m2": 0.6, "normal": [0, 1, 0], "aspect_ratio": 7}
+  },
+  {
+   "id": "ac_htail",
+   "family": "aero_surface",
+   "mass_kg": 40,
+   "size": [3.4, 0.08, 0.9],
+   "capabilities": {"area_m2": 3, "normal": [0, 1, 0], "set_deg": -4, "control": "pitch", "control_deg": 20, "aspect_ratio": 4}
+  },
+  {
+   "id": "ac_fin",
+   "family": "aero_surface",
+   "mass_kg": 30,
+   "size": [0.08, 1.6, 1.0],
+   "capabilities": {"area_m2": 1.6, "normal": [1, 0, 0], "control": "yaw", "control_deg": 20, "aspect_ratio": 2}
+  },
+  {
+   "id": "ac_engine",
+   "family": "thruster",
+   "mass_kg": 400,
+   "size": [0.8, 0.8, 1.6],
+   "capabilities": {"thrust_n": 28000, "exhaust_velocity_m_s": 2900, "sea_level_share": 0.92, "spool_s": 2.5, "throttle_min": 0.05},
+   "ports": [{"id": "propellant", "network": "propellant", "dir": "in"}],
+   "service": {"access": "panel", "replace_s": 3600}
+  },
+  {
+   "id": "ac_tank",
+   "family": "tank",
+   "mass_kg": 80,
+   "size": [1.2, 0.5, 2.0],
+   "capabilities": {"capacity_kg": 1000, "contents": "propellant"},
+   "ports": [{"id": "out", "network": "propellant", "dir": "out"}]
+  },
+  {"id": "ac_seat", "family": "seat", "mass_kg": 30, "size": [0.6, 1.0, 0.7], "capabilities": {"helm": true}},
+  {
+   "id": "jt_gear",
+   "family": "landing_gear",
+   "mass_kg": 60,
+   "size": [0.3, 0.55, 0.3],
+   "capabilities": {"load_n": 40000, "travel_m": 0.25, "spring_n_m": 150000, "damping_n_s_m": 15000}
+  },
+  {
+   "id": "jt_drive",
+   "family": "actuator",
+   "mass_kg": 15,
+   "size": [0.2, 0.2, 0.2],
+   "capabilities": {"drive": "manual", "torque_nm": 2000, "speed": 30}
+  }
+ ],
+ "structure": [{"id": "fuselage", "box": {"min": [-0.8, -0.7, -6], "max": [0.8, 1.6, 6]}, "mass_kg": 2600, "hollow": 0.1}],
+ "compartments": [{"id": "cockpit", "kind": "cockpit", "walkable": false, "volumes": [{"min": [-0.6, 0, -4.5], "max": [0.6, 1.3, -2.5]}]}],
+ "openings": [
+  {"id": "canopy", "kind": "hatch", "between": ["cockpit", "exterior"], "at": [0, 1.3, -3.5], "size": {"width": 1.0, "height": 1.6}, "seals": true}
+ ],
+ "components": [
+  {"id": "helm", "type": "ac_seat", "at": [0, 0, -3.5], "compartment": "cockpit"},
+  {"id": "wing_port", "type": "ac_wing", "at": [-3.2, 0.2, 1.0]},
+  {"id": "wing_starboard", "type": "ac_wing", "at": [3.2, 0.2, 1.0]},
+  {"id": "aileron_port", "type": "ac_aileron", "at": [-4.5, 0.2, 2.0], "joint": "aileron_port_hinge"},
+  {"id": "aileron_starboard", "type": "ac_aileron", "at": [4.5, 0.2, 2.0], "joint": "aileron_starboard_hinge"},
+  {"id": "htail", "type": "ac_htail", "at": [0, 0.6, 5.0]},
+  {"id": "fin", "type": "ac_fin", "at": [0, 0.7, 5.0]},
+  {"id": "engine", "type": "ac_engine", "at": [0, 0.1, 3.6]},
+  {"id": "tank", "type": "ac_tank", "at": [0, -0.5, 0.5]},
+  {"id": "gear_nose", "type": "jt_gear", "at": [0, -1.45, -4.0], "joint": "gear_nose_hinge"},
+  {"id": "gear_nose_drive", "type": "jt_drive", "at": [0.3, -0.9, -4.0]},
+  {"id": "gear_port", "type": "jt_gear", "at": [-1.6, -1.45, 1.4], "joint": "gear_port_hinge"},
+  {"id": "gear_port_drive", "type": "jt_drive", "at": [-1.3, -0.9, 1.4]},
+  {"id": "gear_starboard", "type": "jt_gear", "at": [1.6, -1.45, 1.4], "joint": "gear_starboard_hinge"},
+  {"id": "gear_starboard_drive", "type": "jt_drive", "at": [1.9000000000000001, -0.9, 1.4]}
+ ],
+ "connections": [{"id": "feed", "network": "propellant", "from": "tank.out", "to": "engine.propellant"}],
+ "damage_regions": [
+  {
+   "id": "tank_bay",
+   "box": {"min": [-0.8, -0.7, -0.6], "max": [0.8, 0.1, 1.6]},
+   "layers": [
+    {"kind": "armour", "material": "test_plate", "thickness_m": 0.004},
+    {"kind": "structure", "material": "test_alloy", "thickness_m": 0.008},
+    {"kind": "utility", "material": "test_routing", "thickness_m": 0.06},
+    {"kind": "finish", "material": "test_panel", "thickness_m": 0.005}
+   ],
+   "components": ["tank"],
+   "connections": ["feed"]
+  },
+  {
+   "id": "engine_bay",
+   "box": {"min": [-0.8, -0.6, 2.6], "max": [0.8, 1.0, 4.6]},
+   "layers": [
+    {"kind": "armour", "material": "test_plate", "thickness_m": 0.004},
+    {"kind": "structure", "material": "test_alloy", "thickness_m": 0.008},
+    {"kind": "utility", "material": "test_routing", "thickness_m": 0.06},
+    {"kind": "finish", "material": "test_panel", "thickness_m": 0.005}
+   ],
+   "components": ["engine"],
+   "connections": ["feed"]
+  }
+ ],
+ "joints": [
+  {
+   "id": "aileron_port_hinge",
+   "kind": "hinge",
+   "at": [-4.5, 0.23, 1.82],
+   "axis": [1, 0, 0],
+   "limits": [-15, 15],
+   "rest": 0,
+   "control": "roll",
+   "gain": 15
+  },
+  {
+   "id": "aileron_starboard_hinge",
+   "kind": "hinge",
+   "at": [4.5, 0.23, 1.82],
+   "axis": [1, 0, 0],
+   "limits": [-15, 15],
+   "rest": 0,
+   "control": "roll",
+   "gain": -15
+  },
+  {"id": "gear_nose_hinge", "kind": "hinge", "at": [0, -0.9, -4.0], "axis": [1, 0, 0], "limits": [-90, 0], "rest": 0, "actuator": "gear_nose_drive"},
+  {"id": "gear_port_hinge", "kind": "hinge", "at": [-1.6, -0.9, 1.4], "axis": [1, 0, 0], "limits": [0, 88], "rest": 0, "actuator": "gear_port_drive"},
+  {
+   "id": "gear_starboard_hinge",
+   "kind": "hinge",
+   "at": [1.6, -0.9, 1.4],
+   "axis": [1, 0, 0],
+   "limits": [0, 88],
+   "rest": 0,
+   "actuator": "gear_starboard_drive"
+  }
+ ],
+ "assets": [
+  {
+   "id": "aileron_port_mesh",
+   "file": "../../asset/recipes/ships/none.json",
+   "role": "exterior",
+   "at": [-4.5, 0.23, 1.82],
+   "joint": "aileron_port_hinge"
+  },
+  {
+   "id": "aileron_starboard_mesh",
+   "file": "../../asset/recipes/ships/none.json",
+   "role": "exterior",
+   "at": [4.5, 0.23, 1.82],
+   "joint": "aileron_starboard_hinge"
+  }
+ ]
+}

@@ -20,6 +20,10 @@ std::vector<Pose> joint_poses(const Definition& d, const State& s);         // b
 Pose part_pose(const Definition& d, const std::vector<Pose>& poses, int component);   // identity when not jointed
 Aabb posed_box(const Definition& d, const std::vector<Pose>& poses, int component);
 bool moves_with(const Definition& d, int component, int joint);            // on this joint or a child joint
+// Flight-control joints (Joint::control): the joint the command drives, and whether a component's deflection comes from
+// its pose (it sits on such a joint or under one), so flight must not add the command's deflection again.
+double control_target(const Joint& j, double command);                      // rest + gain x command, within the limits
+bool controlled(const Definition& d, int component);
 
 double joint_value(const Joint& j, double open_share);                      // opening share -> joint position
 double open_share(const Joint& j, double value);
@@ -52,7 +56,10 @@ Removal removal(const Definition& d, const State& s, int component);
 
 // JOINT_SWEEP (warn: a moving part hits a fixed one somewhere in its range), JOINT_SUPPLY (hydraulic actuator without
 // a hydraulic pump, electric without power port), JOINT_ACTUATOR (actuator is not an actuator), GEAR_LOAD (warn: gear
-// cannot carry the full mass), JOINT_REST (rest outside limits).
+// cannot carry the full mass), JOINT_REST (rest outside limits). Control joints: CONTROL_GAIN (no gain), CONTROL_SURFACE
+// (warn: moves no lifting surface), CONTROL_SENSE (a +1 command turns the ship the wrong way in forward flight: pitch
+// must raise the nose, roll roll right, yaw turn the nose right, flap add lift), CONTROL_SURFACE_TAG (a surface on a
+// control joint also carries its own control tag: say it once).
 void check_joints(const Definition& d, std::vector<Diagnostic>& out);
 
 }  // namespace craft

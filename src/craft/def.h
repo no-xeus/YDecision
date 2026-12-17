@@ -96,6 +96,8 @@ struct Joint {
     dvec3 at{0}, axis{0, 1, 0};
     double lo = 0, hi = 0, rest = 0;
     int actuator = -1;
+    std::string control;                 // "" or pitch, roll, yaw, flap: the flight control commands it
+    double gain = 0;                     // joint units per unit command
 };
 struct Connection {
     std::string id, network;
@@ -113,7 +115,7 @@ struct DamageRegion {
     std::vector<int> components, connections;
 };
 struct StructureMass { std::string id; Box box; double mass_kg = 0, hollow = 0; };
-struct AssetRef { std::string id, file, role = "exterior"; dvec3 at{0}; dquat rot{1, 0, 0, 0}; int sector = -1; };
+struct AssetRef { std::string id, file, role = "exterior"; dvec3 at{0}; dquat rot{1, 0, 0, 0}; int sector = -1, joint = -1; };
 
 // The inside of a layered hull, from `yd-asset hull --rings` (ydhull/1): rings of the innermost surface along z, and the
 // hull's cutouts. Theta is measured about each ring's centre: 0 up (+y), 90 starboard (+x).

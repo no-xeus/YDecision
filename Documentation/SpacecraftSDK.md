@@ -735,3 +735,48 @@ Not done or limited (open):
   * The bench services the aircraft from the ground (maintenance, damage and repair scenes).
 
 Not re-run in this pass: the validated five-run bench, and the bench with the aircraft serviced from the ground (stopped before it finished). The aircraft tree, parity and stress numbers above come from an unvalidated aircraft-only run made before that change. CTest 45/45 passed after all changes.
+
+## Articulated assets (MSF-33 P1, 2026-12-17)
+
+Reusable SDK features for production assets whose meshes move. Fixture `craft/ships/test_articulated.ship.json`, test `craft_articulation` (`tests/articulation_test.cpp`). The generated MSF-33 is checked by `msf33_definition`.
+
+**Flight-control joints.** A joint may carry `control` (`pitch`, `roll`, `yaw` or `flap`) and `gain` (joint units per unit command, signed).
+* Each step, `Systems` commands it to `rest + gain × command` within its limits (`control_target`). It moves through its drive like any joint: a hydraulic surface without pressure does not move (JOINT_STUCK); a manual one is a mechanical linkage.
+* Flight takes a lifting surface's deflection from its pose when the surface sits on such a joint (`controlled()`), and adds no `control_deg` on top. What is drawn is what flies.
+* In level flight a pose-deflected aileron gives the tag-deflected one's roll torque within 0.1 %. The test bound is 3 %.
+
+Definition checks:
+* CONTROL_GAIN (error): no gain.
+* CONTROL_SURFACE (warning): the joint moves no lifting surface.
+* CONTROL_SURFACE_TAG (error): a surface on a control joint keeps its own control tag, so it would deflect twice.
+* CONTROL_SENSE (error): +1 command turns the ship the wrong way in forward flight. The check recomputes the torque from the posed normals: pitch must raise the nose, roll must roll right, yaw must turn the nose right, flap must add lift. It catches a flipped aileron or rudder gain (test and MSF-33 trial).
+
+**Joint-bound meshes.** `assets[].joint` names the joint a mesh follows. The mesh is authored at the joint's rest, with its origin at `assets[].at`. `Vessel::pieces` poses the dressing file `<asset id>.yda` by that joint, for drawn and held pieces. The definition is the one source of hinge lines, limits and gains; `hinges.json` is retired. An opening's `joint` already maps its open share onto the joint, so a canopy mesh bound to the canopy opening's joint opens and shuts with it.
+
+**Landing gear on its posed wheels.** `Vessel` builds its ground contacts every step:
+* the structure's lowest box corners, as before;
+* the wheel of every landing-gear leg that is down and locked (joint within 0.5° or 5 mm of rest) and not destroyed, at its posed place (`part_pose` of the component's bottom centre).
+* Wheels push with the type's `spring_n_m` and `damping_n_s_m` over `travel_m`, then with the structure's stiff spring as a hard stop.
+* A leg that is moving, failed or unlocked carries nothing, so a retracted or collapsed ship rests on its belly.
+* `set_down` places the lowest contact on the ground.
+
+Gear control:
+* `Vessel::gear(down)` commands every leg's joint to rest (down) or to its far limit (up) through the leg's actuator.
+* Gear up is refused with weight on the wheels (`WEIGHT_ON_WHEELS`).
+* `gear_down()` reads the saved joint targets.
+* `Readings::gear` gives each leg's down share, locked, moving and stuck flags, compression, travel and load, plus `weight_on_wheels`.
+* In play, L at the helm toggles the gear.
+
+CPU evidence (`craft_articulation`, 26 checks):
+* The fixture's ailerons reach 4.5° in 0.1 s and ±15° at their stops, then return to neutral.
+* Dropped from 1 m it stands on three locked legs carrying 48 kN, its weight, with 0.06–0.14 m compression.
+* Gear up is refused on the ground. It retracts in the air within 4 s. With the gear up it settles on its belly.
+* A failed nose actuator leaves the nose up and stuck while the mains lock down.
+
+**Ship catalog in play.** `CraftPlay::catalog()` lists the four benchmark vessels, then every other ship with a built dressing folder. Its definition comes from `<dressing>/<id>.ship.json` if generated there, or else `craft/ships/<id>.ship.json`. The info panel offers each one (ground, orbit, resume), saves are by ship id, and `--craft-bench` runs catalog ships beyond the four as aircraft (`--craft-only ID`).
+
+Not yet:
+* Strut compression is not drawn: the gear mesh is one piece.
+* Gear doors and dependent joints (P2).
+* Aerodynamic hinge moments on actuators.
+* Brakes and steering: wheels roll lengthwise only while the throttle is open, as before.

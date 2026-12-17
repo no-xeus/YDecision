@@ -247,6 +247,15 @@ target_link_libraries(vessel_test PRIVATE sim)
 target_compile_options(vessel_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_compile_definitions(vessel_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft" YD_BUILD="${CMAKE_BINARY_DIR}")
 add_test(NAME vessel COMMAND vessel_test)
+
+add_executable(articulation_test tests/articulation_test.cpp)
+target_link_libraries(articulation_test PRIVATE sim)
+target_compile_options(articulation_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_definitions(articulation_test PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
+add_test(NAME craft_articulation COMMAND articulation_test)
+# The MSF-33 study's generated definition (tools/build_msf33.py, recipes and definition only, no bake): 0 warnings,
+# control joints at their stops, standing on its posed wheels, gear interlock and retraction.
+add_test(NAME msf33_definition COMMAND sh -c "\"${Python3_EXECUTABLE}\" -B \"${CMAKE_SOURCE_DIR}/tools/build_msf33.py\" --definition-only --craft \"$<TARGET_FILE:yd-craft>\" --out \"${CMAKE_BINARY_DIR}/msf33-test\" && \"$<TARGET_FILE:articulation_test>\" \"${CMAKE_BINARY_DIR}/msf33-test/msf33_study/msf33_study.ship.json\"")
 add_test(NAME proxy COMMAND proxy_test)
 set_tests_properties(proxy PROPERTIES FIXTURES_REQUIRED yda_fixture)
 

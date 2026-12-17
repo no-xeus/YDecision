@@ -862,6 +862,12 @@ void Systems::integrate(const Controls& ctl, const Environment& env, double dt) 
         st.pos = next;
         if (j >= 0) s_.joints[d_.joints[size_t(j)].id] = joint_value(d_.joints[size_t(j)], st.pos);
     }
+    // Flight-control joints: the controls command them; they move through their drive like any joint.
+    for (const Joint& jt : d_.joints) {
+        if (jt.control.empty()) continue;
+        const double cmd = jt.control == "pitch" ? ctl.pitch : jt.control == "roll" ? ctl.roll : jt.control == "yaw" ? ctl.yaw : ctl.flap;
+        s_.joint_targets[jt.id] = control_target(jt, cmd);
+    }
     // Joints of their own: move toward their commanded position.
     for (size_t j = 0; j < d_.joints.size(); ++j) {
         const Joint& jt = d_.joints[j];

@@ -33,7 +33,9 @@ def install(ship, gear):
         ship["joints"].append({"id": name + "_hinge", "kind": "hinge", "at": pivot, "axis": [1, 0, 0],
                                "limits": [-98, 0] if nose else [0, 87], "rest": 0, "actuator": name + "_drive"})
         if not nose:
-            parts["tank_" + side]["at"] = [-3.1 if x < 0 else 3.1, -0.48, 4.12]
+            # Propellant in the deep body between the fuselage and the main bays, ahead of the main wheels:
+            # the centre of mass then lies ahead of them (nose leg about 17 % of the weight).
+            parts["tank_" + side]["at"] = [-0.9 if x < 0 else 0.9, -0.48, 0.3]
 
     # Route the longitudinal keel around the nose bay with side rails. Distribute its
     # original mass over the remaining keel elements by volume.

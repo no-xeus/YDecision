@@ -25,7 +25,7 @@ The nose gear folds aft through 98° and the two mains fold forward through 87°
 
 CMake built successfully. CTest passed 43 tests in the initial run. The two LeakSanitizer tests passed when rerun outside the sandbox with their fixtures. Vulkan and runtime performance were unmeasured. The original three-view sheet was unavailable for comparison.
 
-Next SDK gates are posed wheel contact, gear doors, control-surface and canopy binding, glazing, live cockpit instrumentation and startup, then selector and flight checks. Hinge-local exterior meshes have authored pivots in `hinges.json` and are displayed at rest by the dressing index.
+Next SDK gates were posed wheel contact, gear doors, control-surface and canopy binding, glazing, live cockpit instrumentation and startup, then selector and flight checks. (P1 below replaced the old `hinges.json` with SDK joints.)
 
 ## P0 · reference match · 2026-12-17
 
@@ -64,3 +64,29 @@ Still different from the reference:
 * The intake is a flat face, not a slanted caret.
 * There are no panel details or markings yet.
 * The nacelles and body read correctly in plan and side view. The faceting of the fuselage itself, the diamond chines seen in the reference front view, is still smooth.
+
+## P1 · articulated assets · 2026-12-17
+
+The SDK features are described in [SpacecraftSDK.md](SpacecraftSDK.md), under "Articulated assets". What they do on the MSF-33:
+
+* **Hinges in the definition.** `tools/msf33/controls.py` turns every hinge-local mesh into an SDK joint with an asset bound to it. These are 2 flaps, 2 ailerons, 2 rudders, 2 pitch surfaces and the canopy, which is bound to the canopy opening and opens 42°. `hinges.json` is retired.
+* **Control surfaces.** Each flap, aileron, rudder and pitch surface is its own lifting component on its joint. Gains are signed from how each trailing edge moves:
+  * roll ±16°, pitch ±20°, yaw ±22°, flap 30° (provisional);
+  * CONTROL_SENSE passes on all 8 joints;
+  * a deliberately flipped aileron or rudder gain is refused.
+* **Ground contact on the wheels.** The aircraft stands on its three posed, locked wheels: nose 12.3 kN, mains 26.8 and 25.9 kN, 0.05–0.09 m compression. Gear up is refused on the ground, and in the air every leg folds within 6 s. Both are checked by the `msf33_definition` CTest, which uses `build_msf33.py --definition-only` and refuses any warning.
+* **Balance.** With the gear placed as in the reference, the propellant tanks at z 4.12 had put the centre of mass at the main wheels (tail-sitting). The tanks now sit in the deep body at x ±0.9, z 0.3.
+* **In play.** The ship selector lists the MSF-33 once its package is built, and L at the helm works the gear.
+* **Tests.** CTest 47/47.
+* **Not yet:**
+  * Vulkan captures: a `--craft-bench --craft-only msf33_study` run timed out after 15 min without output, possibly searching for a clear 2 km run for the 14.1 m span; a rerun was stopped for low memory;
+  * drawn strut compression;
+  * gear doors;
+  * canopy glazing.
+
+Continue with:
+
+```sh
+cmake --build build -j12 && python3 -B tools/build_msf33.py --views --check-fit
+./build/yd --validate --craft-bench DIR --craft-only msf33_study
+```

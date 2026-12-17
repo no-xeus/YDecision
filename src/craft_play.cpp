@@ -28,9 +28,35 @@ static std::string clock(double s) {
     return t;
 }
 
+const std::vector<CraftPlay::Entry>& CraftPlay::catalog() {
+    if (scanned_ == dressings + "|" + ships && !catalog_.empty()) return catalog_;
+    catalog_.clear();
+    for (int i = 0; i < 4; ++i) catalog_.push_back({BENCH[i], LABEL[i], ships + "/" + BENCH[i] + ".ship.json", dressings + "/" + BENCH[i]});
+    std::vector<Entry> more;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(dressings, ec)) {
+        const std::string id = e.path().filename().string();
+        if (!e.is_directory() || !std::filesystem::exists(e.path() / "dressing.json")) continue;
+        if (std::any_of(catalog_.begin(), catalog_.end(), [&](const Entry& x) { return x.id == id; })) continue;
+        std::string def = (e.path() / (id + ".ship.json")).string();
+        if (!std::filesystem::exists(def)) def = ships + "/" + id + ".ship.json";
+        if (!std::filesystem::exists(def)) continue;
+        std::string label = id;
+        if (auto t = craft::json::read_file(def))
+            if (auto j = craft::json::parse(*t); j && j->get("name") && j->get("name")->is(craft::json::Value::String)) label = j->get("name")->s;
+        more.push_back({id, label, def, e.path().string()});
+    }
+    std::sort(more.begin(), more.end(), [](const Entry& a, const Entry& b) { return a.id < b.id; });
+    catalog_.insert(catalog_.end(), more.begin(), more.end());
+    scanned_ = dressings + "|" + ships;
+    return catalog_;
+}
+
 bool CraftPlay::spawn(Sim& sim, const World& w, int which, bool orbit, const Camera& cam, double now) {
     std::string why;
-    auto v = Vessel::open(ships + "/" + BENCH[which] + ".ship.json", dressings + "/" + BENCH[which], why);
+    if (which < 0 || size_t(which) >= catalog().size()) return say("no such ship", now), false;
+    const Entry entry = catalog()[size_t(which)];
+    auto v = Vessel::open(entry.definition, entry.dressing, why);
     if (!v) return say(why, now, 8), false;
     const auto& b = v->compiled().lod[0].bounds;
     const Person me = sim.present() ? sim.person_now() : Person{};
@@ -83,7 +109,7 @@ bool CraftPlay::spawn(Sim& sim, const World& w, int which, bool orbit, const Cam
         sim.board_craft(lock);
         if (seat >= 0) sim.sit_craft(seat);
     }
-    say(std::string(LABEL[which]) + (orbit ? " in orbit, you at the helm" : " on the ground beside you") +
+    say(entry.label + (orbit ? " in orbit, you at the helm" : " on the ground beside you") +
         (cleared ? " (" + std::to_string(cleared) + " trees cleared for it)" : "") + ". Benchmark geometry, not final art.", now);
     return true;
 }
@@ -116,19 +142,21 @@ bool CraftPlay::save(const Sim& sim, double now) {
 }
 
 bool CraftPlay::resume(Sim& sim, const World& w, int which, double now) {
-    const std::string file = saves + "/" + BENCH[which] + ".state.json";
+    if (which < 0 || size_t(which) >= catalog().size()) return say("no such ship", now), false;
+    const Entry entry = catalog()[size_t(which)];
+    const std::string file = saves + "/" + entry.id + ".state.json";
     std::ifstream in(file);
-    if (!in) return say("no saved state for " + std::string(BENCH[which]), now), false;
+    if (!in) return say("no saved state for " + entry.id, now), false;
     const std::string text{std::istreambuf_iterator<char>(in), {}};
     std::string why;
-    auto v = Vessel::open(ships + "/" + BENCH[which] + ".ship.json", dressings + "/" + BENCH[which], why);
+    auto v = Vessel::open(entry.definition, entry.dressing, why);
     if (!v || !v->restore(text, why)) return say("cannot resume: " + why, now, 8), false;
     (void)w;
     Vessel* h = v.get();
     v->vegetation = vegetation;
     sim.put_craft(std::move(v));
     which_ = which;
-    std::ifstream p(saves + "/" + std::string(BENCH[which]) + ".aboard.txt");
+    std::ifstream p(saves + "/" + entry.id + ".aboard.txt");
     std::string where;
     dvec3 at{0};
     int seated = 0;
@@ -144,16 +172,17 @@ bool CraftPlay::resume(Sim& sim, const World& w, int which, double now) {
             }
         }
     }
-    say("resumed " + std::string(BENCH[which]) + " from " + file, now);
+    say("resumed " + entry.id + " from " + file, now);
     return true;
 }
 
 void CraftPlay::panel(Sim& sim, const World& w, const Camera& cam, double now) {
     if (!ImGui::CollapsingHeader("Benchmark spacecraft (SDK)")) return;
     ImGui::TextDisabled("Test vessels from the spacecraft SDK, drawn with benchmark geometry (not production art).");
-    for (int i = 0; i < 4; ++i) {
+    const auto& list = catalog();
+    for (int i = 0; i < int(list.size()); ++i) {
         ImGui::PushID(i);
-        ImGui::Text("%-28s", LABEL[i]);
+        ImGui::Text("%-28s", list[size_t(i)].label.c_str());
         ImGui::SameLine();
         if (ImGui::SmallButton("ground")) spawn(sim, w, i, false, cam, now);
         ImGui::SameLine();
@@ -196,6 +225,12 @@ bool CraftPlay::key(Sim& sim, const World& w, SDL_Scancode k, bool& outside, dou
             return true;
         }
         case SDL_SCANCODE_F: v->helm.flap = v->helm.flap > 0.5 ? 0 : 1; say(v->helm.flap > 0.5 ? "flaps down" : "flaps up", now, 2); return true;
+        case SDL_SCANCODE_L: {   // landing gear, through the legs' actuators (refused with weight on the wheels)
+            const bool down = !v->gear_down();
+            const std::string why = v->gear(down);
+            say(why.empty() ? (down ? "gear down" : "gear up") : "gear: " + why, now, 3);
+            return true;
+        }
         case SDL_SCANCODE_J: {
             const dvec3 target = jump_target(w, v->frame().pos);
             const std::string why = v->jump(target);
@@ -427,6 +462,6 @@ void CraftPlay::display(const World& w, const Sim& sim, const Camera& view, cons
         line(right, py, bad, s);
     }
     py = size.y - 70;
-    const char* keys = "W S: throttle  mouse: pitch, yaw  A D: yaw  Q E: roll  C: assist  F: flaps  G: gravity  J: jump  T: outside  X: stand up";
+    const char* keys = "W S: throttle  mouse: pitch, yaw  A D: yaw  Q E: roll  C: assist  F: flaps  L: gear  G: gravity  J: jump  T: outside  X: stand up";
     line(x - ImGui::CalcTextSize(keys).x / 2, py, dim, keys);
 }

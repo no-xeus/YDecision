@@ -294,6 +294,8 @@ struct Loader {
             const auto& l = items(s, "limits");
             if (l.size() == 2) j.lo = l[0].n, j.hi = l[1].n;
             j.rest = num(s.get("rest"), j.lo);
+            j.control = text(s.get("control"));
+            j.gain = num(s.get("gain"), 0);
             d.joints.push_back(j);
         }
         for (const auto& s : items(root, "mounts")) d.mounts.push_back({text(s.get("id")), text(s.get("kind")), v3(s.get("at")), euler(s.get("rot"))});
@@ -436,7 +438,10 @@ struct Loader {
             for (const auto& x : items(rs[i], "connections")) d.regions[i].connections.push_back(lookup("connection", x.s));
         }
         const auto& as = items(root, "assets");
-        for (size_t i = 0; i < as.size() && i < d.assets.size(); ++i) d.assets[i].sector = idx(as[i].get("sector"), "sector");
+        for (size_t i = 0; i < as.size() && i < d.assets.size(); ++i) {
+            d.assets[i].sector = idx(as[i].get("sector"), "sector");
+            d.assets[i].joint = idx(as[i].get("joint"), "joint");
+        }
         for (const auto& t : d.types)
             for (const auto& c : t.covers)
                 if (lookup("compartment", c) < 0) out.push_back({"UNRESOLVED", "types." + t.id + ".capabilities.covers", "no compartment '" + c + "'", walk.file, 0, 0, true});

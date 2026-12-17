@@ -1354,12 +1354,18 @@ static void craft_bench(const Options& o, const World& world) {
     if (!out) throw std::runtime_error("cannot write in " + o.craft_bench);
     const auto spots = places(world);
     Flora::readable = true;   // the trees each frame drew, to check against the processor's (src/vegetation.h)
-    struct Run { int which; uint32_t sets; const char* tag; };
+    // which: the ship in CraftPlay's catalog; kind: how the bench treats it (0 aircraft, 1 tug, 2 hybrid, 3 capital).
+    // Catalog ships beyond the four benchmark vessels (generated studies such as the MSF-33) run as aircraft.
+    struct Run { int which, kind; uint32_t sets; const char* tag; };
     std::vector<Run> runs;
-    for (int i = 0; i < 4; ++i) runs.push_back({i, 256, ""});
-    runs.push_back({3, 64, "_cap64"});   // the capital with a quarter of the texture-set slots: descriptor pressure
+    CraftPlay listing;
+    listing.ships = std::string(YD_CRAFT) + "/ships", listing.dressings = o.assets + "/craft";
+    const auto catalog = listing.catalog();
+    for (int i = 0; i < 4; ++i) runs.push_back({i, i, 256, ""});
+    runs.push_back({3, 3, 64, "_cap64"});   // the capital with a quarter of the texture-set slots: descriptor pressure
+    for (int i = 4; i < int(catalog.size()); ++i) runs.push_back({i, 0, 256, ""});
     for (const Run& run : runs) {
-        const std::string ship = CraftPlay::BENCH[run.which], dressing = o.assets + "/craft/" + ship;
+        const std::string ship = catalog[size_t(run.which)].id, dressing = catalog[size_t(run.which)].dressing;
         if (!o.craft_only.empty() && (ship + run.tag).rfind(o.craft_only, 0) != 0) continue;
         if (!std::filesystem::exists(dressing + "/dressing.json")) throw std::runtime_error("craft bench: no " + dressing + " (cmake --build build --target craft_assets)");
         uint64_t disk = 0;
@@ -1386,8 +1392,8 @@ static void craft_bench(const Options& o, const World& world) {
         CraftPlay cp;
         cp.ships = std::string(YD_CRAFT) + "/ships", cp.dressings = o.assets + "/craft";
         cp.vegetation = &veg;
-        const bool vacuum = run.which == 1 || run.which == 3, capital = run.which == 3;
-        Camera stand = spots[run.which == 1 ? 5 : 7].cam;   // the tug on the moon, the rest near the planet's transit district
+        const bool vacuum = run.kind == 1 || run.kind == 3, capital = run.kind == 3;
+        Camera stand = spots[run.kind == 1 ? 5 : 7].cam;   // the tug on the moon, the rest near the planet's transit district
         const Body& ground = world.nearest(stand.pos);
         dvec3 up0 = glm::normalize(stand.pos - ground.pos);
         // A clear run for the take-off: no trunk within the ship's half span (and 2 m) of its track for 2 km.
@@ -1405,7 +1411,7 @@ static void craft_bench(const Options& o, const World& world) {
             return hit.empty();
         };
         std::string where;
-        if (run.which != 1 && !capital) {
+        if (run.kind != 1 && !capital) {
             // Open ground (grass, savanna, sand, stone), searched outwards, with a clear run ahead for the take-off.
             const Body& p = world.bodies[0];
             const dvec3 home = glm::normalize(stand.pos - p.pos), east = glm::normalize(glm::cross(dvec3(0, 1, 0), home)), north = glm::cross(home, east);
@@ -1432,8 +1438,8 @@ static void craft_bench(const Options& o, const World& world) {
                         if (!cp.spawn(sim, world, run.which, false, stand, 0)) throw std::runtime_error("craft bench: " + cp.said);
                         size_t in_way = 0;
                         ++tried;
-                        if (run.which == 2 && !runway_clear(*sim.craft(), in_way)) continue;
-                        if (run.which == 0 && !runway_clear(*sim.craft(), in_way)) continue;
+                        if (run.kind == 2 && !runway_clear(*sim.craft(), in_way)) continue;
+                        if (run.kind == 0 && !runway_clear(*sim.craft(), in_way)) continue;
                         found = true;
                         char t[200];
                         snprintf(t, sizeof t, "open ground %.0f km from the transit district (%s), a clear 2 km run (%d places tried)", ring * 2.0, biome_name(p.biomes(dir).a), tried);
@@ -1791,12 +1797,12 @@ static void craft_bench(const Options& o, const World& world) {
         }
         // 5b. Trees, on the planet: where the card draws them the processor finds them (parity, read back from the card), and
         // a trunk ahead of the ship holds it (the light aircraft under thrust) or is felled (the 40 m hybrid at 25 m/s).
-        if (run.which == 0 || run.which == 2) {
+        if (run.kind == 0 || run.kind == 2) {
             const craft::ShipFrame home = v->frame();
             const Body& p = world.bodies[0];
             const dvec3 home_dir = glm::normalize(home.pos - p.pos);
             const dvec3 home_ground = p.pos + home_dir * (p.radius + p.height(home_dir)), home_fwd = home.dir_to_world(dvec3(0, 0, -1));
-            const double gap = run.which == 0 ? 2.0 : 3.0;
+            const double gap = run.kind == 0 ? 2.0 : 3.0;
             Tree target;
             bool placed = false;
             dvec3 spot{0};
@@ -1860,7 +1866,7 @@ static void craft_bench(const Options& o, const World& world) {
                            worst, cpu_matched, cpu_n);
                 }
                 const size_t felled0 = v->trees.felled;
-                if (run.which == 0) {
+                if (run.kind == 0) {
                     v->piloted = true, v->helm.throttle = 0.35;
                     int touching = 0;
                     double most = 0;
@@ -1895,7 +1901,7 @@ static void craft_bench(const Options& o, const World& world) {
             double t = 0;
             auto fly = [&]() {
                 const auto rd = v->readings(world);
-                v->helm.stick = {rd.airspeed > (run.which == 0 ? 55 : 70) && rd.clearance < 400 ? (run.which == 0 ? 0.35 : 0.9) : 0.0, 0, 0};
+                v->helm.stick = {rd.airspeed > (run.kind == 0 ? 55 : 70) && rd.clearance < 400 ? (run.kind == 0 ? 0.35 : 0.9) : 0.0, 0, 0};
                 t += 1 / 60.0;
             };
             for (int i = 0; i < 60 * 70 && (i < 60 * 20 || v->readings(world).clearance < 60); ++i) fly(), sim.advance(1 / 60.0), simt += 1 / 60.0;
@@ -1909,14 +1915,14 @@ static void craft_bench(const Options& o, const World& world) {
             v->set_above(world, b.pos + glm::normalize(there - b.pos) * (b.radius + b.height(glm::normalize(there - b.pos))), stand.forward(), 8, 2.5);
             sim.advance(1 / 60.0);
             scene("landing", outside(1.2, 0.08, chase), 150, 1 / 60.0, "touchdown from 8 m at 2.5 m/s");
-        } else if (run.which == 1) {   // the tug: a landing on the moon first
+        } else if (run.kind == 1) {   // the tug: a landing on the moon first
             const Body& b = world.nearest(v->frame().pos);
             const dvec3 there = stand.pos - up0 * Sim::EYES + glm::cross(stand.forward(), up0) * 40.0;
             v->set_above(world, b.pos + glm::normalize(there - b.pos) * (b.radius + b.height(glm::normalize(there - b.pos))), stand.forward(), 8, 1.5);
             sim.advance(1 / 60.0);
             scene("landing", outside(1.2, 0.1, chase), 180, 1 / 60.0, "moon touchdown from 8 m at 1.5 m/s");
         }
-        if (vacuum || run.which == 2) {
+        if (vacuum || run.kind == 2) {
             if (!capital) {   // into orbit for the vacuum part
                 const craft::ShipFrame f = v->frame();
                 v->put_in_orbit(world, f.pos, f.dir_to_world(dvec3(0, 0, -1)), orbit_height(world.nearest(f.pos)));

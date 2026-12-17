@@ -10,6 +10,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from msf33 import controls
 from msf33.gear import install
 from msf33.recipes import exterior
 from msf33.reference import crops
@@ -53,39 +54,50 @@ def build(target, args):
     ship = json.loads(SHIP.read_text())
     recipes = target / "recipes"
     recipes.mkdir(parents=True, exist_ok=True)
-    offsets, hinges, whole, jobs = {}, {}, [], []
+    offsets, whole, jobs = {}, [], []
     ship["assets"] = []
     cockpit, gear = (json.loads((RECIPES / f"msf33_{part}.json").read_text()) for part in ("cockpit", "gear"))
     install(ship, gear)
+    hinged = []
     for rec, pivot, axis in exterior(cockpit["provenance"]):
         name = rec["id"] + ".yda"
         whole.append(name)
         if axis:
             offsets[name] = pivot
-            hinges[rec["id"]] = {"at": pivot, "axis": axis}
+            hinged.append((rec["id"], pivot, axis))
         jobs.append((rec, "exterior"))
     jobs.extend(((cockpit, "interior"), (gear, "component")))
+    # Hinged meshes follow SDK joints: the definition carries their hinges, limits and control gains.
+    bound = controls.install(ship, hinged)
     for rec, role in jobs:
         path = recipes / (rec["id"] + ".json")
         write_json(path, rec)
-        ship["assets"].append({"id": rec["id"], "role": role, "file": str(path.relative_to(target))})
+        entry = {"id": rec["id"], "role": role, "file": str(path.relative_to(target))}
+        if rec["id"] in bound:
+            entry.update(at=offsets[rec["id"] + ".yda"], joint=bound[rec["id"]])
+        ship["assets"].append(entry)
     definition = target / SHIP.name
     write_json(definition, ship)
     compiled = target / "compiled"
     compiled.mkdir(exist_ok=True)
     craft = str(args.craft.resolve())
-    subprocess.run([craft, "validate", definition], check=True)
+    # The study keeps its definition free of warnings as well as errors.
+    report = subprocess.run([craft, "validate", definition], check=True, capture_output=True, text=True).stdout
+    print(report.strip())
+    result = json.loads(report)
+    if result["errors"] or result["warnings"]:
+        sys.exit(f"{definition.name}: {result['errors']} errors, {result['warnings']} warnings")
     subprocess.run([craft, "compile", definition, compiled], check=True)
-    for entry in ship["assets"]:
-        subprocess.run(ASSET + ["build", entry["file"], "-o", ".", "--texture-max",
-                                str(args.texture_max), "--no-blender", "--no-preview"], cwd=target, check=True)
-    subprocess.run(ASSET + ["validate"] + [target / (e["id"] + ".yda") for e in ship["assets"]], check=True)
+    if not args.definition_only:
+        for entry in ship["assets"]:
+            subprocess.run(ASSET + ["build", entry["file"], "-o", ".", "--texture-max",
+                                    str(args.texture_max), "--no-blender", "--no-preview"], cwd=target, check=True)
+        subprocess.run(ASSET + ["validate"] + [target / (e["id"] + ".yda") for e in ship["assets"]], check=True)
     manifest = json.loads((compiled / f'{ship["id"]}.manifest.json').read_text())
     dressing = {"format": "ydship-dressing/1", "ship": ship["id"], "definition": manifest["definition"],
                 "rooms": {"cockpit": "msf33_cockpit.yda"}, "types": {"msf_gear": "msf33_gear.yda"},
                 "whole_exterior": whole, "standins": {ship["id"]: whole}, "offsets": offsets,
                 "exterior": {}, "leaves": {}, "sets": len(jobs), "benchmark": True}
-    write_json(target / "hinges.json", hinges)
     write_json(target / "dressing.json", dressing)
     if args.check_fit:
         subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "1", "-P",
@@ -111,10 +123,14 @@ def main():
     parser.add_argument("--view-list", help="comma list of views (default: all eight)")
     parser.add_argument("--reference-sheet", type=Path, help="the local MSF-33 three-view sheet: cut and overlay it")
     parser.add_argument("--reference-span", type=float, help="width in metres across each reference crop")
+    parser.add_argument("--definition-only", action="store_true",
+                        help="write, validate and compile the definition and recipes; bake no assets (tests)")
     parser.add_argument("--check-fit", action="store_true", help="test exported meshes through the gear sweep in Blender")
     args = parser.parse_args()
     if (args.reference or args.reference_span is not None or args.reference_sheet) and not args.views:
         parser.error("reference overlays require --views")
+    if args.definition_only and (args.views or args.check_fit):
+        parser.error("--views and --check-fit need the baked assets")
     target = args.out.resolve() / "msf33_study"
     target.parent.mkdir(parents=True, exist_ok=True)
     if args.reference_sheet:

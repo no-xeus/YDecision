@@ -6,7 +6,9 @@
 //
 // Motion is in world coordinates, double precision, integrated on the game's fixed step by craft::forces/integrate with
 // the world's gravity and air. The ground is the same terrain function pictures and physics use (Body::altitude): the
-// hull's lowest points press on it with a stiff spring and damper. Occupants keep ship-local places; what they feel is
+// hull's lowest points press on it with a stiff spring and damper, and so do the wheels of landing-gear legs that are
+// down and locked, at their posed places, on their own spring, damper and travel (then a hard stop). A leg that is
+// moving or not locked down carries nothing, so the structure takes the load. Occupants keep ship-local places; what they feel is
 // craft::felt (gravity, the ship's acceleration and turn, and the artificial field of their room).
 //
 // Geometry is BENCHMARK GEOMETRY from tools/craft_assets.py (the "dressing"): room shells, plated exteriors, merged
@@ -93,8 +95,21 @@ public:
         std::vector<craft::Alert> alerts;
         std::optional<craft::RouteView> route;
         bool gravity = false, wheels = false, surfaces = false;
+        struct Leg {                                // landing gear, from the joint state and the last step's contact
+            std::string id;
+            double down = 1;                        // 1 down, 0 up (share of its joint's travel from stowed)
+            bool locked = true, moving = false, stuck = false;
+            double compression_m = 0, travel_m = 0, load_n = 0;
+        };
+        std::vector<Leg> gear;
+        bool weight_on_wheels = false;
     };
     Readings readings(const World& w) const;
+
+    // Landing gear: every leg's joint to its rest (down) or to its far limit (up), through the legs' actuators.
+    // Refused with weight on the wheels: "WEIGHT_ON_WHEELS". "" when commanded (it may still stick: JOINT_STUCK alerts).
+    std::string gear(bool down);
+    bool gear_down() const;                         // what was last commanded (as built: down)
 
     // Jumps: to `target` (world). "" or the library's refusal code.
     std::string jump(const glm::dvec3& target);

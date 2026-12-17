@@ -10,11 +10,17 @@
 #include <SDL3/SDL_scancode.h>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 struct CraftPlay {
     std::string ships, dressings, saves;            // craft/ships, build/assets/craft/<id>, <pref>/craft (own files)
     static constexpr const char* BENCH[4] = {"test_aircraft", "test_tug", "bench_hybrid_40", "bench_capital_400"};
     static constexpr const char* LABEL[4] = {"12 m atmospheric aircraft", "22 m vacuum tug", "40 m hybrid", "400 m capital (structure)"};
+    // Every ship that can be put in play: the four benchmark vessels first (in BENCH order), then any other ship with a
+    // built dressing folder (dressings/<id>/dressing.json). Its definition is the one generated beside the dressing
+    // (dressings/<id>/<id>.ship.json, e.g. tools/build_msf33.py) or else ships/<id>.ship.json.
+    struct Entry { std::string id, label, definition, dressing; };
+    const std::vector<Entry>& catalog();
 
     Vegetation* vegetation = nullptr;               // trees the ships hit (src/vegetation.h); null: none
     std::string said;                               // the last thing that happened, for the screen
@@ -47,5 +53,7 @@ struct CraftPlay {
 private:
     std::unordered_map<std::string, uint32_t> ids_;   // asset file -> Assets number
     int which_ = -1;
+    std::vector<Entry> catalog_;
+    std::string scanned_;                           // the dressings folder the catalog was made from
     void say(const std::string& s, double now, double for_s = 5) { said = s, said_until = now + for_s; }
 };

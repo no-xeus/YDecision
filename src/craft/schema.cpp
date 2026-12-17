@@ -203,7 +203,10 @@ const Node& ship_schema() {
             opt("joints", arr(obj({req("id", id("joint")), req("kind", one_of({"hinge", "slider", "piston"})),
                                    opt("parent", ref("joint", {"hull"})), req("at", vec3()), req("axis", vec3("")),
                                    req("limits", arr(num(""), 2, 2), "deg for hinges, m otherwise"), opt("rest", num("")),
-                                   opt("actuator", ref("component"))}))),
+                                   opt("actuator", ref("component")),
+                                   opt("control", one_of({"pitch", "roll", "yaw", "flap"}),
+                                       "flight control that commands it: rest + gain x command, through its actuator"),
+                                   opt("gain", num(""), "joint units per unit command (deg for hinges), signed")}))),
             opt("mounts", arr(obj({req("id", id("mount")), req("kind", str(), "what fits: the type's mount kind"), req("at", vec3()), opt("rot", rot()),
                                    opt("compartment", ref("compartment"))})),
                 "typed mounting points in the structure; a component on a mount takes its place and turn"),
@@ -226,7 +229,8 @@ const Node& ship_schema() {
                              opt("clearance", nonneg("m"), "least gap between a room and the inner surface")}),
                 "compartments must lie inside the hull's inner surface; exterior openings at its cutouts"),
             opt("assets", arr(obj({req("id", id("asset")), req("file", str()), opt("at", vec3()), opt("rot", rot()),
-                                   opt("role", one_of({"exterior", "interior", "component"})), opt("sector", ref("sector"))}))),
+                                   opt("role", one_of({"exterior", "interior", "component"})), opt("sector", ref("sector")),
+                                   opt("joint", ref("joint"), "the mesh moves with this joint (authored at its rest, origin at `at`)")}))),
         });
     }();
     return *n;
@@ -326,6 +330,10 @@ const std::vector<Code>& codes() {
         {"JOINT_SUPPLY", "A hydraulic actuator reaches no hydraulic pump"},
         {"JOINT_SWEEP", "Warn: moving parts pass through a fixed part somewhere in the joint's range"},
         {"GEAR_LOAD", "Warn: landing gear cannot carry the full mass at 1 g"},
+        {"CONTROL_GAIN", "A flight-control joint has no gain"},
+        {"CONTROL_SURFACE", "Warn: a flight-control joint moves no lifting surface"},
+        {"CONTROL_SURFACE_TAG", "A lifting surface on a flight-control joint also has its own control tag"},
+        {"CONTROL_SENSE", "A +1 command on a flight-control joint turns the ship the wrong way in forward flight"},
         {"JOINT_BLOCKED", "Alert: a joint or opening stopped: something in the way or a load beyond its actuator"},
         {"JOINT_STUCK", "Alert: a commanded joint has no working drive (NO_ACTUATOR_POWER, NO_HYDRAULICS, ACTUATOR_FAILED)"},
         {"REMOVAL_PATH", "No way out fits the part"}, {"REMOVAL_SHUT", "An opening on the way out is shut (named after the colon)"},
