@@ -16,6 +16,8 @@ landmark(id, ship_xyz) -> an empty lm.<id>, socket(name, ship_xyz, ship_dir), sh
   digest() -> per-object mesh digests (what changed between two states)
 """
 import builtins, datetime, hashlib, json, os, sys
+_ASSET = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+if _ASSET not in sys.path: sys.path.append(_ASSET)      # yda (references, materials) for workspace scripts
 import numpy as np
 
 _open = builtins.open
@@ -96,9 +98,13 @@ def clear(scene=None):
 
 
 def run_script(ws, path, names=None):
+    """Run one modelling step. With `names` (one dict for the whole rebuild) the steps share a namespace, as cells of
+    a notebook: a later step sees what an earlier one defined."""
     with _open(path) as f: src = f.read()
-    g = dict(names or _names(ws)); g['__file__'] = path; g['__name__'] = '__ydws__'
+    g = names if names is not None else _names(ws)
+    g['__file__'] = path; g['__name__'] = '__ydws__'
     exec(compile(src, path, 'exec'), g)
+    return g
 
 
 def open(path, rebuild=True):
@@ -117,6 +123,7 @@ def open(path, rebuild=True):
         clear(sc)
     names = _names(ws)
     for s in ws.scripts(): run_script(ws, s, names)
+    ws.names = names          # live ops continue in the same namespace
     return ws
 
 
@@ -143,7 +150,7 @@ def journal(ws, entry):
 def op(ws, name, code, keep=True, note=''):
     """Run one modelling step in the live scene, journal it, and keep it as a script so it is reproducible."""
     before = digest()
-    g = _names(ws)
+    g = getattr(ws, 'names', None) or _names(ws)
     exec(compile(code, '<op %s>' % name, 'exec'), g)
     after = digest()
     changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))

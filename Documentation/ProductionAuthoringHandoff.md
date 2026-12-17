@@ -52,7 +52,34 @@ new `height` kind `pillows`. Metal009's colour map (0.29 linear) fails `METAL_AL
 Metal027 (metallic in the scan) is used as paint with `metal: 0`. The CPU sheet has no normal maps: it is not evidence for
 gate E.
 
-**A · MSF-33 nose and canopy, C · cockpit section with the seated figure, D · cross-domain asset: not started.**
+**A · MSF-33 forebody: built; visual review required.** Workspace `asset/workspaces/msf33_nose` (nose, chines,
+radome, canopy, frame, windscreen and canopy glazing, dorsal transition), beside the study package, which is never written.
+Reproduce: `python3 -B tools/production_authoring/msf33_nose.py` (crops the local sheet, registers and calibrates the
+side and top references, measures profiles into `references/profiles.json`, traces outlines), then
+`asset/yd-asset workspace build msf33_nose`, `... workspace capture msf33_nose --views left,top,front,three_quarter --modes clay,silhouette,zebra`,
+`python3 -B tools/production_authoring/compare_forebody.py`, `asset/yd-asset workspace engine msf33_nose --lift 1.3 --shot ...`.
+
+| Region (IoU against the traced reference) | SDK forebody | Study package |
+|---|---|---|
+| side, forebody to z −1.9 | 0.957 | 0.792 |
+| side, nose to z −6.6 | 0.945 | 0.453 |
+| side, canopy | 0.917 | 0.878 |
+| top, forebody | 0.969 | 0.772 |
+| top, nose | 0.908 | 0.702 |
+
+Measured by rasterising each compiled `.yda` into the calibrated view planes (study pieces at their ship placements,
+canopy closed). The SDK model is lofted through the reference, so its high score is expected; the value is in what the
+comparison says about the study: (1) its nose tip sits about 0.42 m higher than the drawing's once the belly datums
+agree; (2) its planform is a fuller ogive, about 0.24 m wider a side on average forward of z −1.9; (3) its canopy is a
+close match. Lessons kept in the tools: silhouettes are quantised to one reference pixel (27–29 mm) and must be faired
+(Gaussian, σ 0.3 m) before lofting, or zebra shows the steps; the sheet has no vertical datum (the study's belly line is
+used, recorded); light glazing in a drawing splits silhouettes (gaps bridged, dips closed); the nose gear joins the belly
+(median). Open: chine height is inferred; the side view may show two cockpits (creator to confirm); sections read as
+near-planar panels in Vulkan (creator to judge against the faceted design); no panel gap at the radome joint; canopy
+frame is plain bars without the study's seals and latches; 36.9 k + 17.4 k triangles for forebody and radome after
+densifying.
+
+**C · cockpit section with the seated figure, D · cross-domain asset: not started.**
 Known input for C: the measured body reaches about 0.60 m to a grip from the shoulder; MSF33Study.md P3 estimated
 0.70–0.87 m. Expect controls the study placed as reachable to be out of reach; measure before moving anything, and do
 not replace working cockpit systems to fix geometry.
@@ -66,7 +93,7 @@ not replace working cockpit systems to fix geometry.
 
 1. Done: `--assembly-shot` close Vulkan pictures; `pillows` quilting. Open from B: coating edge wear between the two
    tries; procedural weave; glazing texture in the engine's glazing pass (engine work, separate decision).
-3. **Benchmark A**: `yd-asset workspace create msf33_nose --kind spacecraft`; `reference add` the local three-view
+3. **Benchmark A** (done as above; remaining: radome panel gap, canopy seals and latches from `tools/msf33/canopy.py`, creator review). Original plan: `yd-asset workspace create msf33_nose --kind spacecraft`; `reference add` the local three-view
    (`.YD-msf33/Spacecraft/References/msf33_threeview.png`, local only) per view with crops from `tools/msf33/reference.py`;
    annotate nose tip, radome joint, canopy arc start/end, chine line; calibrate from the study's ship coordinates; loft the
    nose, chines, radome, canopy frame and glazing (separate glazing piece) with `ydb.surface.loft`; compare landmarks and

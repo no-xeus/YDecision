@@ -60,6 +60,7 @@ yd-asset workspace build ID [--piece P] [--texture-max N]
 yd-asset workspace capture ID [--views front,left,top,three_quarter] [--modes clay,silhouette,...] [--focus X,Y,Z@SPAN] [--figure seated:X,Y,Z]
 yd-asset workspace analyse ID OBJ... [--sections y:S1,S2] [--thickness] [--curvature] [--shading] [--intersections]
 yd-asset workspace figure ID --seated X,Y,Z [--reach '{"stick": [x, y, z]}']
+yd-asset workspace engine ID --shot NAME:EX,EY,EZ:AX,AY,AZ [--lift M]     (Vulkan pictures of the built pieces)
 yd-asset workspace review ID PIECE [--gate A-G] [--state STATE] [--by agent|creator] [--notes ...] [--evidence FILE]
 yd-asset material search QUERY [--provider polyhaven|ambientcg]      (nothing is downloaded)
 yd-asset material preview PROVIDER:ID ... -o SHEET.png                 (thumbnails only)
@@ -88,5 +89,5 @@ Units are metres and degrees. Ship axes are x right, y up, z back (−z forward)
 | PA6 | Component catalogue | Done: 13 entries, search, stale detection |
 | PA7 | Inspection and gates A–G | States, gates and authority done; studio captures done; gate evidence not automated |
 | PA8 | Spacecraft, planetary, character integration | Bindings exported; figure in Blender; not yet used by a ship |
-| PA9 | Benchmarks A–D | B ran (findings); A, C, D not started |
+| PA9 | Benchmarks A–D | A built and compared; B ran in Vulkan; C, D not started |
 | PA10 | Documentation and regression | This document set; tests in CTest `asset_py` |

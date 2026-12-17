@@ -131,8 +131,12 @@ def annotate(ws, rid, landmarks=(), regions=(), silhouettes=(), discrepancies=()
         put(a['landmarks'], dict(id=lid, px=[float(px[0]), float(px[1])], kind=kind or 'point', confidence=conf or 'provisional'))
     for gid, box in regions: put(a['regions'], dict(id=gid, box=[float(x) for x in box]))
     for sid, poly in silhouettes: put(a['silhouettes'], dict(id=sid, polygon=[[float(x), float(y)] for x, y in poly]))
-    for t in discrepancies: a['discrepancies'].append(dict(time=datetime.datetime.now().isoformat(timespec='seconds'), text=t))
-    if landmarks: a.pop('calibration', None)            # anchors may have moved: calibrate again
+    seen = {d['text'] for d in a['discrepancies']}
+    for t in discrepancies:
+        if t not in seen: a['discrepancies'].append(dict(time=datetime.datetime.now().isoformat(timespec='seconds'), text=t)); seen.add(t)
+    cal = a.get('calibration')
+    if cal and any(lid in cal['anchors'] for lid, *_ in landmarks):
+        a.pop('calibration', None)                       # an anchor moved: calibrate again
     _save_ann(ws, rid, a)
     return a
 

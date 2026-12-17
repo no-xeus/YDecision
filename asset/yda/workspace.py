@@ -206,6 +206,37 @@ def review(id_or_path, piece, gate=None, state=None, by='agent', notes='', evide
     return entry
 
 
+def engine(id_or_path, shots, lift=0.0, size=None, exe=None, log=print):
+    """Vulkan pictures of the built pieces together, in their own frame (ship axes, lifted `lift` metres so a hull's belly
+    clears the ground): an assembly of the workspace's recipes, `yd --asset-assembly` with aimed shots
+    ({name: (eye, at)} in that frame). Needs a built workspace and build/yd. -> {name: picture}"""
+    ws = load(id_or_path); out = build_dir(ws)
+    with open(os.path.join(out, 'build.json')) as f: last = json.load(f)
+    comps, inst = {}, []
+    for pid, info in sorted(last['pieces'].items()):
+        if info.get('status') in (None, 'empty', 'fail'): continue
+        comps[pid] = os.path.join(out, 'recipes', pid + '.json')
+        inst.append({'name': pid, 'component': pid, 'at': [0, lift, 0]})
+    asm = {'id': ws['id'] + '_engine', 'kind': 'assembly', 'description': 'workspace %s pieces for engine inspection' % ws['id'],
+           'components': comps, 'instances': inst}
+    eng = os.path.join(out, 'engine'); os.makedirs(eng, exist_ok=True)
+    ap = os.path.join(eng, 'assembly.json')
+    with open(ap, 'w') as f: json.dump(asm, f, indent=1)
+    import subprocess, sys
+    tm = ws.get('export', {}).get('texture_max', 1024)
+    subprocess.run([sys.executable, '-B', os.path.join(REPO, 'asset', 'yd-asset'), 'assemble', ap, '-o', eng, '--texture-max', str(tm)],
+                   check=True, capture_output=True, text=True)
+    yds = os.path.join(eng, asm['id'] + '.yds')
+    args = [exe or os.path.join(REPO, 'build', 'yd'), '--assets', eng, '--asset-assembly', yds, os.path.join(eng, 'pictures')]
+    if size: args[1:1] = ['--size', size]
+    f = lambda p: ','.join('%g' % v for v in (p[0], p[1] + lift, p[2]))      # workspace frame -> assembly frame
+    for name, (eye, at) in shots.items(): args += ['--assembly-shot', '%s:%s:%s' % (name, f(eye), f(at))]
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode: raise RuntimeError('ENGINE: yd failed:\n' + (r.stdout + r.stderr)[-2000:])
+    if log: log((r.stdout.strip().splitlines() or [''])[-1])
+    return {n: os.path.join(eng, 'pictures', 'assembly_%s.png' % n) for n in list(shots) + ['overview', 'eye']}
+
+
 def inspect(id_or_path):
     ws = load(id_or_path)
     out = build_dir(ws)

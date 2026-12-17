@@ -1,0 +1,313 @@
+{
+ "schema": "ydws/1",
+ "id": "msf33_nose",
+ "kind": "spacecraft",
+ "title": "MSF-33 forebody: nose, chines, radome, canopy, frame, glazing, dorsal transition",
+ "description": "Benchmark A: the MSF-33 forebody rebuilt in the authoring SDK from the calibrated three-view, beside the study package (build/assets/craft/msf33_study/ is never written). Pieces bind to the study's canopy_hinge joint.",
+ "created": "2026-12-18",
+ "requirements": [],
+ "scale": [
+  {
+   "id": "length",
+   "what": "overall length nose to nozzles",
+   "value_m": 17.9,
+   "tolerance_m": 0.05,
+   "status": "confirmed",
+   "basis": "MSF33Study.md"
+  },
+  {
+   "id": "design_eye",
+   "what": "pilot design eye",
+   "value_m": [
+    0,
+    0.93,
+    -3.98
+   ],
+   "status": "inferred",
+   "basis": "MSF-33 cockpit layout (PROPOSED)"
+  },
+  {
+   "id": "datum",
+   "what": "vertical datum",
+   "value_m": -0.88,
+   "status": "inferred",
+   "basis": "study belly line over z -3.4..-1.8; the sheet has no datum"
+  }
+ ],
+ "references": [
+  {
+   "id": "side",
+   "file": "build/refcrops/left.png",
+   "sha256": "7e9ca188fc7ed9d989fb2ac03088f8610f4f5e9bce4ce3e0557dc1d06c8ce1b0",
+   "size_px": [
+    794,
+    794
+   ],
+   "kind": "orthographic",
+   "view": "left",
+   "confidence": "confirmed",
+   "notes": "MSF-33 three-view crop (tools/msf33/reference.py); third-party, local only",
+   "local_only": true,
+   "added": "2026-12-18",
+   "annotations": "references/side.json",
+   "calibration": {
+    "metres_per_px": 0.02728658536585366,
+    "residual_max_m": 1.7772239894833365e-15
+   }
+  },
+  {
+   "id": "top",
+   "file": "build/refcrops/top.png",
+   "sha256": "3d6926431179dd90e03a78a00b88212072163d5928244c8a23d08c0c197ae84a",
+   "size_px": [
+    738,
+    738
+   ],
+   "kind": "orthographic",
+   "view": "top",
+   "confidence": "confirmed",
+   "notes": "MSF-33 three-view crop (tools/msf33/reference.py); third-party, local only",
+   "local_only": true,
+   "added": "2026-12-18",
+   "annotations": "references/top.json",
+   "calibration": {
+    "metres_per_px": 0.02939145602122623,
+    "residual_max_m": 0.07348049744908222
+   }
+  }
+ ],
+ "source": {
+  "scripts": [
+   "scripts/010_forebody.py",
+   "scripts/020_canopy.py"
+  ]
+ },
+ "pieces": {
+  "forebody": {
+   "class": "hull",
+   "description": "MSF-33 forebody skin, radome joint to z -1.8",
+   "collision": {
+    "mode": "hull"
+   }
+  },
+  "radome": {
+   "class": "hull",
+   "description": "MSF-33 radome",
+   "collision": {
+    "mode": "hull"
+   }
+  },
+  "windscreen": {
+   "class": "prop",
+   "surface": {
+    "kind": "glazing",
+    "opacity": 0.1
+   },
+   "collision": {
+    "mode": "none"
+   }
+  },
+  "canopy": {
+   "class": "prop",
+   "surface": {
+    "kind": "glazing",
+    "opacity": 0.1
+   },
+   "collision": {
+    "mode": "none"
+   }
+  },
+  "frame": {
+   "class": "prop",
+   "collision": {
+    "mode": "none"
+   }
+  }
+ },
+ "materials": {
+  "skin": {
+   "spec": {
+    "source": "acg_metal027",
+    "metal": 0.0,
+    "albedo_scale": 0.8,
+    "layers": [
+     {
+      "type": "grime",
+      "scale": 0.4,
+      "seed": 4
+     }
+    ]
+   },
+   "preview_colour": [
+    0.05,
+    0.05,
+    0.06
+   ]
+  },
+  "radome": {
+   "spec": {
+    "albedo": [
+     0.045,
+     0.047,
+     0.05
+    ],
+    "rough": 0.6,
+    "metal": 0,
+    "variation": 0.04
+   },
+   "preview_colour": [
+    0.07,
+    0.07,
+    0.08
+   ]
+  },
+  "glass": {
+   "spec": {
+    "albedo": [
+     0.02,
+     0.022,
+     0.024
+    ],
+    "rough": 0.04,
+    "metal": 0
+   },
+   "preview_colour": [
+    0.3,
+    0.4,
+    0.5
+   ]
+  },
+  "frame": {
+   "spec": "painted_black",
+   "preview_colour": [
+    0.03,
+    0.03,
+    0.03
+   ]
+  }
+ },
+ "export": {
+  "texture_max": 1024
+ },
+ "reviews": [
+  {
+   "time": "2026-12-18T00:42:24",
+   "piece": "forebody",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Silhouette vs calibrated reference (mesh rasterised, no renderer): side forebody IoU 0.957, nose 0.945; top forebody 0.969, nose 0.908 (study package: 0.792/0.453 side, 0.772/0.702 top). Nose tip follows the reference droop (0.42 m below the study's). Sections are 7-key chined; they read as near-planar panels in Vulkan: creator to judge against the intended faceted look. Chine height inferred.",
+   "evidence": [
+    "build/workspaces/msf33_nose/compare/forebody_compare.json",
+    "build/workspaces/msf33_nose/engine/pictures/assembly_front34.png"
+   ]
+  },
+  {
+   "time": "2026-12-18T00:42:24",
+   "piece": "radome",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Silhouette vs calibrated reference (mesh rasterised, no renderer): side forebody IoU 0.957, nose 0.945; top forebody 0.969, nose 0.908 (study package: 0.792/0.453 side, 0.772/0.702 top). Nose tip follows the reference droop (0.42 m below the study's). Sections are 7-key chined; they read as near-planar panels in Vulkan: creator to judge against the intended faceted look. Chine height inferred.",
+   "evidence": [
+    "build/workspaces/msf33_nose/compare/forebody_compare.json",
+    "build/workspaces/msf33_nose/engine/pictures/assembly_front34.png"
+   ]
+  },
+  {
+   "time": "2026-12-18T00:42:25",
+   "piece": "canopy",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Canopy extent and crown from side landmarks (inferred), width from top landmarks: side canopy region IoU 0.917 (study 0.878). Canopy bound to canopy_hinge; frame bows and sill rails are plain swept bars; no seals or latches yet (the study's canopy.py has them). Whether the reference shows one or two seats is open.",
+   "evidence": [
+    "build/workspaces/msf33_nose/engine/pictures/assembly_canopy.png"
+   ]
+  },
+  {
+   "time": "2026-12-18T00:42:25",
+   "piece": "windscreen",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Canopy extent and crown from side landmarks (inferred), width from top landmarks: side canopy region IoU 0.917 (study 0.878). Canopy bound to canopy_hinge; frame bows and sill rails are plain swept bars; no seals or latches yet (the study's canopy.py has them). Whether the reference shows one or two seats is open.",
+   "evidence": [
+    "build/workspaces/msf33_nose/engine/pictures/assembly_canopy.png"
+   ]
+  },
+  {
+   "time": "2026-12-18T00:42:25",
+   "piece": "frame",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Canopy extent and crown from side landmarks (inferred), width from top landmarks: side canopy region IoU 0.917 (study 0.878). Canopy bound to canopy_hinge; frame bows and sill rails are plain swept bars; no seals or latches yet (the study's canopy.py has them). Whether the reference shows one or two seats is open.",
+   "evidence": [
+    "build/workspaces/msf33_nose/engine/pictures/assembly_canopy.png"
+   ]
+  }
+ ],
+ "status": {
+  "canopy": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T00:42:25",
+     "notes": "Canopy extent and crown from side landmarks (inferred), width from top landmarks: side canopy region IoU 0.917 (study 0.878). Canopy bound to canopy_hinge; frame bows and sill rails are plain swept bars; no seals or latches yet (the study's canopy.py has them). Whether the reference shows one or two seats is open."
+    }
+   },
+   "placeholder_materials": false
+  },
+  "forebody": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T00:42:24",
+     "notes": "Silhouette vs calibrated reference (mesh rasterised, no renderer): side forebody IoU 0.957, nose 0.945; top forebody 0.969, nose 0.908 (study package: 0.792/0.453 side, 0.772/0.702 top). Nose tip follows the reference droop (0.42 m below the study's). Sections are 7-key chined; they read as near-planar panels in Vulkan: creator to judge against the intended faceted look. Chine height inferred."
+    }
+   },
+   "placeholder_materials": false
+  },
+  "frame": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T00:42:25",
+     "notes": "Canopy extent and crown from side landmarks (inferred), width from top landmarks: side canopy region IoU 0.917 (study 0.878). Canopy bound to canopy_hinge; frame bows and sill rails are plain swept bars; no seals or latches yet (the study's canopy.py has them). Whether the reference shows one or two seats is open."
+    }
+   },
+   "placeholder_materials": false
+  },
+  "radome": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T00:42:24",
+     "notes": "Silhouette vs calibrated reference (mesh rasterised, no renderer): side forebody IoU 0.957, nose 0.945; top forebody 0.969, nose 0.908 (study package: 0.792/0.453 side, 0.772/0.702 top). Nose tip follows the reference droop (0.42 m below the study's). Sections are 7-key chined; they read as near-planar panels in Vulkan: creator to judge against the intended faceted look. Chine height inferred."
+    }
+   },
+   "placeholder_materials": false
+  },
+  "windscreen": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T00:42:25",
+     "notes": "Canopy extent and crown from side landmarks (inferred), width from top landmarks: side canopy region IoU 0.917 (study 0.878). Canopy bound to canopy_hinge; frame bows and sill rails are plain swept bars; no seals or latches yet (the study's canopy.py has them). Whether the reference shows one or two seats is open."
+    }
+   },
+   "placeholder_materials": false
+  }
+ }
+}

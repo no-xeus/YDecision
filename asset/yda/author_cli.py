@@ -39,6 +39,9 @@ def register(sub):
     fg = ws.add_parser('figure', help='the shared player body, posed seated or standing: measurements and reach')
     fg.add_argument('id'); fg.add_argument('--seated', help='eye X,Y,Z ship metres'); fg.add_argument('--standing', help='feet X,Y,Z')
     fg.add_argument('--reach', help='JSON {name: [x, y, z]} of ship points, or @file.json')
+    en = ws.add_parser('engine', help='Vulkan pictures of the built pieces (yd --asset-assembly with aimed shots)')
+    en.add_argument('id'); en.add_argument('--shot', action='append', default=[], help='NAME:EX,EY,EZ:AX,AY,AZ in the workspace frame')
+    en.add_argument('--lift', type=float, default=0.0, help='metres to raise the pieces above the ground'); en.add_argument('--size')
     rv = ws.add_parser('review', help='record a review decision (visual states need a person or an inspecting agent)')
     rv.add_argument('id'); rv.add_argument('piece'); rv.add_argument('--gate'); rv.add_argument('--state'); rv.add_argument('--by', default='agent')
     rv.add_argument('--notes', default=''); rv.add_argument('--evidence', action='append', default=[])
@@ -102,6 +105,7 @@ def capabilities():
                     'workspace build ID [--piece P]': 'headless Blender rebuild + export; changed pieces compiled to .yda (incremental)',
                     'workspace capture ID [--views] [--modes] [--focus X,Y,Z@SPAN] [--figure seated:X,Y,Z]': 'studio renders, contact sheet, capture.json with cameras',
                     'workspace analyse ID OBJ... [--sections y:S,..] [--thickness] [--curvature] [--shading] [--intersections]': 'surface analysis numbers',
+                    'workspace engine ID --shot NAME:EYE:AT [--lift M]': 'Vulkan pictures of the built pieces in the game renderer',
                     'workspace figure ID --seated X,Y,Z [--reach JSON]': 'the shared player body posed; eye, joints, reach to points',
                     'workspace review ID PIECE [--gate A-G] [--state S] [--by agent|creator]': 'review record; production_approved needs --by creator',
                     'material search QUERY [--provider polyhaven|ambientcg]': 'candidates with previews, maps, coverage, licence; nothing downloaded',
@@ -201,6 +205,12 @@ def _workspace(a):
             return _out(a, 'workspace figure', dict(measure=f['measure'], reach=f.get('reach')), diag,
                         summary='eye %s, head top %.3f m, reach limit %.3f m; %d of %d points out of reach' % (f['measure']['eye'], f['measure']['head_top'], f['measure']['reach_limit'], len(diag), len(f.get('reach') or {})))
         return _out(a, 'workspace analyse', res['analyse']['analysis'])
+    if a.op == 'engine':
+        shots = {}
+        for sh in a.shot:
+            n, e, t = sh.split(':'); shots[n] = (_xyz(e), _xyz(t))
+        r = W.engine(a.id, shots, a.lift, a.size, log=None if a.json else print)
+        return _out(a, 'workspace engine', r, summary='\n'.join('%-12s %s' % kv for kv in r.items()))
     if a.op == 'review':
         e = W.review(a.id, a.piece, a.gate, a.state, a.by, a.notes, a.evidence)
         return _out(a, 'workspace review', e, summary='%s %s gate %s -> %s (by %s)' % (a.id, a.piece, a.gate or '-', a.state or '(note)', a.by))
