@@ -42,6 +42,8 @@ answer an agent acts on can be reproduced by hand, and the CLI and the server ca
 | `component_search`, `component_inspect` | `component search/inspect` | read |
 | `material_list`, `material_inspect` | `material list/inspect` | read (local cache) |
 | `material_search` | `material search QUERY` | network read; marked `openWorldHint`; downloads nothing |
+| `material_acquire` | `material acquire PROVIDER ID --purpose ...` | network; writes the manifest and cache; `purpose` required |
+| `material_credits` | `material credits [--asset] [--out under build/]` | read: creators of external materials by asset |
 | `reference_compare` | `reference compare WS ID` | read |
 
 Safety rules enforced by the server, not left to the agent:
@@ -57,7 +59,6 @@ Safety rules enforced by the server, not left to the agent:
 
 Left out on purpose:
 
-* `material acquire`: a download, with a licence and provenance decision attached.
 * `reference add`, `annotate` and `calibrate`: these write reference records; an agent can add them later if wanted.
 * `component register`.
 * `build` and `assemble` of arbitrary recipe paths.
@@ -73,7 +74,7 @@ Each of these is one more entry in `TOOLS`.
   production approval, an unknown tool, an unknown argument) and an unknown method (-32601). It also checks that every
   line on stdout is JSON-RPC.
 * The official MCP Python SDK client (mcp 1.30.0, the one Blender MCP's server is built on) connected and negotiated
-  2025-11-25. It listed 14 tools and ran:
+  2025-11-25. It listed 14 tools (16 since `material_acquire` and `material_credits`) and ran:
   * `uv_report` on `library/crate_industrial.yda`: 0.2 s.
   * `workspace_inspect industrial_door`: under 0.1 s.
   * `workspace_build industrial_door`: headless Blender, 43.4 s, exit 0.
@@ -131,5 +132,5 @@ Both run beside Blender MCP (BlenderIntegration.md). The engine and the asset co
 ## Next, if adopted
 
 1. Schemas generated from the argparse definitions.
-3. Tools for reference annotation and calibration, and `material acquire` with a required `purpose`.
+3. Tools for reference annotation and calibration.
 4. A session through Claude Code and through Codex, recorded here.

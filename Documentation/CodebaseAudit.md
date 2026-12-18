@@ -283,3 +283,6 @@ No save format changed: follower and inceptor values are ordinary joint values.
   §25: `yda/mcp_server.py` (`yd-asset mcp`), tests `test_mcp_server` (9), evaluation AuthoringMCP.md. Since 0.2.0 each
   call is a child process in its own group (progress from YD_PROGRESS log lines, heartbeat, cancel kills the group).
   Risk: tool schemas are written beside argparse and can drift.
+  Credits: `yda/library/credits.py`, `yd-asset material credits`, META materials[].source/provider/page/licence/authors
+  (builds since 2026-12-18; older files are covered through their recipes), MCP tools `material_acquire`,
+  `material_credits`; tests `test_credits` (2); Python 118 OK, CTest 50/50.

@@ -227,6 +227,13 @@ def source_key(spec):
     return [L.PROCESSOR, sorted((k, v['sha256']) for k, v in m['channels'].items()), m.get('coverage_m'), m.get('normal'), m.get('defaults')]
 
 
+def _source_meta(id):
+    """What a built file keeps of a library material it used: enough to credit it without the manifest."""
+    from .library import materials as L, credits
+    c = credits.credit(L.load(id))
+    return dict(source=id, provider=c['provider'], page=c['page'], licence=c['licence'], authors=c['authors'])
+
+
 def _base_spec(spec):
     """A source material's spec for material.synthesise: the base comes from the texels, so no preset is resolved."""
     return dict({k: v for k, v in spec.items() if k in ('layers', 'variation', 'scale')}, albedo=[0.5, 0.5, 0.5], rough=0.5, metal=0)
@@ -460,7 +467,8 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
         tool=dict(name='yd-asset', version=VERSION), recipe_hash=recipe_hash(recipe), build_key=build_key, units='m', up='+y', front='-z',
         pivot=r['pivot'], pivot_offset=[round(float(v), 6) for v in pivot], bounds=dict(min=lo.tolist(), max=hi.tolist(), radius=radius),
         sockets=r['sockets'], grid=r.get('grid'),
-        materials=[dict(name=n, preset=(s if isinstance(s, str) else s.get('preset')), **({'import': s['import']} if isinstance(s, dict) and 'import' in s else {}))
+        materials=[dict(name=n, preset=(s if isinstance(s, str) else s.get('preset')), **({'import': s['import']} if isinstance(s, dict) and 'import' in s else {}),
+                        **(_source_meta(s['source']) if isinstance(s, dict) and s.get('source') else {}))
                    for n, s in r['materials'].items()],
         texture=dict(mode=r['texture']['mode'], size=size, density_target=r['texture']['density'], density=density,
                      density_stats=dens, slots=list(export.SLOTS), strips=r['texture'].get('strips'),

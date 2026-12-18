@@ -45,6 +45,30 @@ Keys: `source`, `projection` (`triplanar` default, or `x`/`y`/`z`), `tile_m`, `r
 2.5 m), filtered to the asset's texel through a pyramid, and its normal is blended with the layers' height normal. The
 material cache key includes the source channel hashes, so a different download rebuilds and an unchanged one does not.
 
+## Credits by asset
+
+`yd-asset material credits [--asset A] [--out SHEET.md] [--json]` lists, for every asset, the external materials it
+uses and who made them, then each material once with a suggested credit line. Where the credits go (in-game credits,
+a licence file, a store page) is the creator's decision, made from this list or case by case.
+
+* **Where uses come from:**
+  * built `.yda` files, whose META `materials[]` keep `source`, `provider`, `page`, `licence` and `authors`
+    (builds since 2026-12-18);
+  * recipes (`materials.<name>.source`);
+  * workspace recipes under `build/workspaces/*/recipes`;
+  * workspace definitions not yet built.
+* **Creators:** the manifest's `authors`, as the provider's API gives them. Poly Haven names its authors.
+  ambientCG's API has no author field and the site publishes every asset as ambientCG
+  (docs.ambientcg.com/api/v3/assets, `include` values), so the list says "none named: ambientCG publishes as itself".
+  Nothing is guessed.
+* **Licence:** CC0 1.0 requires no credit. ambientCG: "You don't need to give credit but I would of course appreciate
+  it" (docs.ambientcg.com/license); its suggested line is used.
+* **Unknown sources:** a source id with no manifest is listed as `PROVENANCE_UNKNOWN` (exit 1). Such an asset is
+  never distribution-ready.
+
+On 2026-12-18: 12 assets use 5 materials. Rough Linen is by Rico Cilliers and colormass (Poly Haven); Fabric 086,
+Metal 009, Metal 027 and Rubber 004 are from ambientCG. No unknown sources.
+
 ## Acquired for Benchmark B (2026-12-17, 1K PNG, CC0)
 
 | id | Purpose | Coverage | Note |

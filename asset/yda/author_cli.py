@@ -15,6 +15,7 @@ import json, os, sys
 
 SCHEMAS = {'workspace': 'ydws/1', 'material': 'ydmat/1', 'reference': 'ydref/1', 'component': 'ydcomp/1', 'capture': 'ydcapture/1',
            'export': 'ydexport/1', 'output': 'ydauthor/1'}
+REPO_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 COMMANDS = ('capabilities', 'workspace', 'material', 'reference', 'component')
 
 
@@ -57,6 +58,8 @@ def register(sub):
     pv = ms.add_parser('preview', help='thumbnails of PROVIDER:ID candidates in one contact sheet, before acquiring')
     pv.add_argument('candidates', nargs='+', help='PROVIDER:ID'); pv.add_argument('-o', '--out', required=True)
     ms.add_parser('list'); ms.add_parser('cache')
+    cr = ms.add_parser('credits', help='creators of the external materials, by asset (built files and recipes); unknown sources listed')
+    cr.add_argument('--asset', help='only assets whose id contains this'); cr.add_argument('--out', help='write the review sheet (Markdown)')
 
     r = sub.add_parser('reference', help='reference pictures: add, annotate, calibrate, compare, list')
     rs = r.add_subparsers(dest='op', required=True)
@@ -120,6 +123,7 @@ def capabilities():
                     'material preview PROVIDER:ID ... -o SHEET.png': 'thumbnails of candidates side by side, before acquiring',
                     'material acquire PROVIDER ID [--resolution] [--coverage W,H]': 'download (or reuse), hash, manifest under asset/library/materials',
                     'material inspect|verify|fetch ID': 'provenance and channels | distribution readiness | bring bytes back by hash',
+                    'material credits [--asset A] [--out SHEET.md]': 'creators of the external materials, by asset; unknown sources are errors',
                     'material list | cache': 'acquired materials | store usage',
                     'reference add WS ID FILE --kind K --view V': 'register a local reference picture (hash recorded, picture not copied)',
                     'reference annotate WS ID --landmark ID@PX,PY': 'landmarks, regions and discrepancies on a reference',
@@ -271,6 +275,24 @@ def _material(a):
                     if f.endswith('.json'):
                         m = L.load(f[:-5]); rows.append(dict(id=m['id'], title=m['title'], provider=m['provider'], licence=m['licence'], purpose=m.get('purpose'), coverage_m=m.get('coverage_m')))
         return _out(a, 'material list', rows, summary='\n'.join('%-34s %-9s %s' % (r['id'], r['provider'], r['purpose'] or '') for r in rows) or '(none)')
+    if a.op == 'credits':
+        from .library import credits as C
+        r = C.by_asset(REPO_ROOT)
+        if a.asset:
+            r['assets'] = {k: v for k, v in r['assets'].items() if a.asset in k}
+            keep = {u['material'] for v in r['assets'].values() for u in v}
+            r['materials'] = {k: v for k, v in r['materials'].items() if k in keep}
+            r['unknown'] = [u for u in r['unknown'] if a.asset in u['asset']]
+        if a.out:
+            with open(a.out, 'w') as f: f.write(C.markdown(r))
+            r['sheet'] = a.out
+        diag = [('PROVENANCE_UNKNOWN', 'error', '%s: %s names %s, which has no manifest' % (u['asset'], u['material'], u['source'])) for u in r['unknown']]
+        lines = []
+        for asset, us in r['assets'].items():
+            for u in us:
+                c = r['materials'][u['material']]
+                lines.append('%-36s %-14s %-16s %-10s %s' % (asset, u['used_as'], u['material'], c['publisher'], ', '.join(c['authors']) or '(%s)' % c['author_source']))
+        return _out(a, 'material credits', r, diag, ok=not r['unknown'], summary='\n'.join(lines) or '(no external materials in use)')
     if a.op == 'cache':
         u = store.usage()
         return _out(a, 'material cache', u, summary='%s: %d blobs %.1f MiB, %d processed %.1f MiB' % (u['root'], u['blobs']['files'], u['blobs']['bytes'] / 2 ** 20, u['processed']['files'], u['processed']['bytes'] / 2 ** 20))

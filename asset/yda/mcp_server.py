@@ -92,6 +92,15 @@ TOOLS = {
                         _s({"query": STR, "provider": {"type": "string", "enum": ["polyhaven", "ambientcg"]}, "limit": INT}, ['query']),
                         lambda a: _opt(_opt(['material', 'search', a['query']], '--provider', a.get('provider')), '--limit', a.get('limit'), int),
                         dict(readOnlyHint=True, destructiveHint=False, openWorldHint=True)),
+    'material_acquire': ('Download one Poly Haven or ambientCG material into the local library (asset/library/materials): files hashed, '
+                         'licence, creators and purpose recorded. Network. purpose: what it is for (kept in the manifest and the credits).',
+                         _s({"provider": {"type": "string", "enum": ["polyhaven", "ambientcg"]}, "id": STR, "purpose": STR, "resolution": STR,
+                             "coverage": STR}, ['provider', 'id', 'purpose']),
+                         lambda a: _acquire(a), dict(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True)),
+    'material_credits': ('Creators of the external materials, by asset (built files and recipes), with suggested credit lines; '
+                         'unknown sources are errors. Optional review sheet (Markdown) under build/.',
+                         _s({"asset": STR, "sheet": STR}),
+                         lambda a: _opt(['material', 'credits'], '--asset', a.get('asset')) + (['--out', _out_path(a['sheet'])] if a.get('sheet') else []), RO),
     'reference_compare': ('Landmark errors (metres) and region silhouette IoU of a workspace capture against a calibrated reference.',
                           _s({"workspace": STR, "id": STR}, ['workspace', 'id']),
                           lambda a: ['reference', 'compare', _id(a['workspace']), _id(a['id'])], RO),
@@ -104,6 +113,14 @@ def _out_path(p):
     if os.path.commonpath([full, os.path.join(REPO, 'build')]) != os.path.join(REPO, 'build'):
         raise Refused('pictures are written under build/ only')
     return full
+
+
+def _acquire(a):
+    if not str(a['purpose']).strip(): raise Refused('purpose is required: say what the material is for')
+    argv = ['material', 'acquire', _id(a['provider']), _id(a['id']), '--purpose', str(a['purpose'])]
+    _opt(argv, '--resolution', a.get('resolution') and _id(a['resolution']))
+    _opt(argv, '--coverage', a.get('coverage'))
+    return argv
 
 
 def _review(a):
