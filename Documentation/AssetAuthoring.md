@@ -226,6 +226,9 @@ Each check passes, warns or fails, and the report gives the value and limit. To 
 | OPEN_EDGES | Close shapes (`caps`). Sheets are fine for kit pieces |
 | NORMALS, TANGENTS | Mirrored or inside-out geometry. Check `mirror` and `scale` with negative values |
 | UV_RANGE, UV_OVERLAP | Projection folds on rough shapes: use `cluster` UVs, or split the part |
+| TANGENT_FRAME | Stored tangents disagree with the UVs (mirrored UVs sharing vertices with unmirrored ones, or a flipped tangent sign): normal maps draw mirrored or inverted. Split the vertices at the mirror line. Fails above 1% of the surface |
+| UV_PADDING | Atlas charts closer than 4 texels (fails when touching): smaller mips bleed between charts. Raise `padding` or the texture size. `yd-asset uv` gives the gap and the clean mip levels |
+| UV_STRETCH | Warning only: more than a quarter of the surface has texels over 2:1 long (thin parts on a trim strip, projections at grazing angles). An art judgement, never a failure; see the `yd-asset uv` picture |
 | TEXEL_DENSITY | Raise `texture.max_size` (within the class), shrink the part, or change class. Capped builds only warn |
 | LOD0_BUDGET | Fewer segments, or a first LOD ratio under 1 |
 | LOD_CHAIN | Ratios must fall. Seam-heavy UVs limit reduction: fewer charts |

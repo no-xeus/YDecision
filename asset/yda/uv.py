@@ -8,6 +8,11 @@
   charts(m) -> m with chart ids from UV continuity across shared edges
   pack(m, density, max_size, padding=4, min_size=64) -> (m with uv in [0,1], texture size, achieved px/m)
   trim(m, v0, v1, density, size) -> m with uv in a horizontal trim strip [v0, v1]: u repeats, v fits the strip
+Inspection of built streams (positions P, triangles I, uv per vertex; Documentation/ProductionAuthoringSDK.md, UV):
+  stretch_stats(P, I, uv)        anisotropy of the uv map per triangle (1 = square texels), area-weighted quantiles
+  frame_errors(P, N, Tn, uv, I)  share of surface whose stored tangent frame disagrees with its uv (mirrored or flipped)
+  chart_ids(P, I, uv)            uv charts as connected triangles (shared position and uv)
+  padding(P, I, uv, size)        smallest gap in texels between different charts, and the mip levels it keeps clean
 Texture rows run along +v: pixel row = v * size. Packing puts charts whose long side is u on shelves.
 """
 import numpy as np
@@ -254,3 +259,95 @@ def density_stats(P, T, uv, size):
     o = np.argsort(dens); c = np.cumsum(w[o]) / w.sum()
     q = lambda x: float(dens[o][min(np.searchsorted(c, x), len(o) - 1)])
     return dict(median=q(0.5), p5=q(0.05), p95=q(0.95))
+
+
+def _uv_frame(P, I, uv):
+    """Per triangle: dP/du, dP/dv (metres per uv unit), signed uv area and surface area."""
+    e1, e2 = P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]
+    d1, d2 = uv[I[:, 1]] - uv[I[:, 0]], uv[I[:, 2]] - uv[I[:, 0]]
+    det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
+    r = np.where(np.abs(det) > 1e-20, 1 / np.where(det == 0, 1, det), 0)[:, None]
+    tu = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * r
+    tv = (e2 * d1[:, :1] - e1 * d2[:, :1]) * r
+    area = np.linalg.norm(np.cross(e1, e2), axis=1) / 2
+    return tu, tv, det / 2, area
+
+
+def _wq(v, w, qs):
+    if not len(v): return [0.0] * len(qs)
+    o = np.argsort(v); c = np.cumsum(w[o]) / w.sum()
+    return [float(v[o][min(np.searchsorted(c, q), len(o) - 1)]) for q in qs]
+
+
+def stretch_stats(P, I, uv):
+    """Anisotropy sigma_max / sigma_min of the uv map on each triangle with uv area (1 means square texels; 2 means
+    texels twice as long one way). -> dict(median, p95, max, share_over_2), area-weighted."""
+    tu, tv, a_uv, area = _uv_frame(P, I, uv)
+    ok = (np.abs(a_uv) > 1e-14) & (area > 1e-12)
+    if not ok.any(): return dict(median=1.0, p95=1.0, max=1.0, share_over_2=0.0)
+    g11 = (tu[ok] * tu[ok]).sum(1); g22 = (tv[ok] * tv[ok]).sum(1); g12 = (tu[ok] * tv[ok]).sum(1)
+    tr, dt = g11 + g22, np.maximum(g11 * g22 - g12 * g12, 0)
+    disc = np.sqrt(np.maximum(tr * tr / 4 - dt, 0))
+    l1, l2 = tr / 2 + disc, np.maximum(tr / 2 - disc, 1e-30)
+    an = np.sqrt(l1 / l2); w = area[ok]
+    med, p95 = _wq(an, w, (0.5, 0.95))
+    return dict(median=med, p95=p95, max=float(an.max()), share_over_2=float(w[an > 2].sum() / w.sum()))
+
+
+def frame_errors(P, N, Tn, uv, I):
+    """Share of surface (by area, triangles with uv area only) where a corner's stored tangent points against the
+    triangle's +u direction, or its sign (bitangent = sign * cross(N, T)) disagrees with the triangle's uv winding:
+    a normal map there is drawn mirrored or inverted. Where mirrored and unmirrored triangles share a vertex the
+    averaged tangent is wrong for one side, which this finds."""
+    tu, tv, a_uv, area = _uv_frame(P, I, uv)
+    ok = (np.abs(a_uv) > 1e-14) & (area > 1e-12)
+    bad = np.zeros(len(I), bool)
+    for k in range(3):
+        v = I[:, k]; n = N[v]; t = Tn[v, :3]
+        u = tu - n * (tu * n).sum(1, keepdims=True)
+        along = (t * u).sum(1) > 0
+        hand = np.where((np.cross(n, u) * tv).sum(1) < 0, -1.0, 1.0)
+        bad |= ~along | (np.sign(Tn[v, 3]) != hand)
+    w = area[ok]
+    return float(w[bad[ok]].sum() / max(w.sum(), 1e-30))
+
+
+def chart_ids(P, I, uv, eps=1e-5):
+    """Chart index per triangle: triangles are joined where they share a corner with the same position and uv."""
+    key = np.round(np.column_stack([P / eps, uv / 1e-6])).astype(np.int64)
+    _, vid = np.unique(key, axis=0, return_inverse=True)
+    vid = vid.ravel()[I]                                   # (F, 3) welded corner ids
+    nv = int(vid.max()) + 1 if len(vid) else 0
+    lab = np.arange(len(I))
+    for _ in range(64):
+        vmin = np.full(nv, len(I)); np.minimum.at(vmin, vid.ravel(), np.repeat(lab, 3))
+        new = vmin[vid].min(1)
+        new = np.minimum(new, lab)
+        new = new[new]                                     # pointer jumping
+        if (new == lab).all(): break
+        lab = new
+    return np.unique(lab, return_inverse=True)[1]
+
+
+def padding(P, I, uv, size, max_px=16, res=None):
+    """Smallest gap, in texels of the full-size texture, between two different charts (atlas mode), measured on a
+    raster of `res` (default min(size, 2048)) pixels. A gap of g texels keeps mip levels 0..floor(log2(g)) free of
+    bleeding between charts. -> dict(gap_px, clean_mips, charts)."""
+    from .raster import _each
+    n = res or min(size, 2048); k = size / n
+    ch = chart_ids(P, I, uv)
+    lab = np.full((n, n), -1, np.int64)
+    for f, sl, inside, w in _each(uv[I] * n, n, n):
+        sub = lab[sl]; sub[inside] = ch[f]; lab[sl] = sub
+    gap = None
+    for d in range(1, int(max_px / k) + 1):
+        hit = False
+        for dy in range(-d, d + 1):
+            for dx in (range(-d, d + 1) if abs(dy) == d else (-d, d)):
+                a = lab[max(dy, 0):n + min(dy, 0), max(dx, 0):n + min(dx, 0)]
+                b = lab[max(-dy, 0):n + min(-dy, 0), max(-dx, 0):n + min(-dx, 0)]
+                if ((a >= 0) & (b >= 0) & (a != b)).any(): hit = True; break
+            if hit: break
+        if hit: gap = (d - 1) * k; break
+    if gap is None: gap = float(max_px)
+    return dict(gap_px=float(gap), clean_mips=int(np.floor(np.log2(gap))) + 1 if gap >= 1 else 0, charts=int(ch.max()) + 1 if len(ch) else 0)

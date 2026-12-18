@@ -73,7 +73,17 @@ yd-asset reference annotate WS ID --landmark nose@812,340 [--region nose@x0,y0,x
 yd-asset reference calibrate WS ID --anchor nose=0,0.8,-6.1 --anchor tail=0,1.1,5.9
 yd-asset reference compare WS ID [--capture capture.json] [--out DIR]
 yd-asset component search [QUERY] [--category] [--max-size M] [--interface press] | inspect ID | list | register MANIFEST
+yd-asset uv FILE.yda [-o LAYOUT.png] [--json]     (built-asset command, like validate: its own JSON, not ydauthor/1)
 ```
+
+`yd-asset uv` reports a built file's UVs as the game will sample them: texel density (median, p5, p95 px/m) and
+stretch overall and per material (LOD 0 triangle ranges), surface area per material, chart count, the smallest gap
+between atlas charts with the mip levels it keeps clean, and the share of surface whose stored tangent frame disagrees
+with its UVs. The picture shades UV space by stretch (green square texels, yellow 2:1, red 4:1). Per-material density
+is what production targets name (MSF-33 brief: exterior 512–1,024 px/m, panels 2,048–4,096, controls 4,096). The
+validator runs the same functions (`TANGENT_FRAME`, `UV_PADDING`, `UV_STRETCH`; AssetAuthoring.md). Over the 346
+built files in `build/assets` (2026-12-18): tangent frames 0 errors, atlas gaps 8–9 texels, stretch p95 at most 2.7:1
+(the MSF-33 control surfaces, 71–82% of their surface over 2:1 on the trim strip, now warn).
 
 Units are metres and degrees. Ship axes are x right, y up, z back (−z forward); Blender is (x, −z, y) with the nose along
 +Y. `ydb.axes` converts, and glTF export with +Y up gives ship axes directly.
@@ -84,10 +94,10 @@ Units are metres and degrees. Ship axes are x right, y up, z back (−z forward)
 |---|---|---|
 | PA0 | Audit of branches, pipeline and Blender integration | Done (handoff) |
 | PA1 | Workspaces, Blender MCP, edit-inspect-export cycle | Done: headless and live; incremental builds tested |
-| PA2 | References and scale | Done: hash, annotate, calibrate, landmark error, silhouette IoU (synthetic test); not yet used on a real sheet |
+| PA2 | References and scale | Done: hash, annotate, calibrate, landmark error, silhouette IoU; used on the MSF-33 sheet (Benchmark A) and with the shared body seated (Benchmark C) |
 | PA3 | Precision geometry | Lofts, topology, analysis done; used on the fixture only |
 | PA4 | Material providers, cache, manifests | Done: Poly Haven, ambientCG, fixtures, offline mode |
-| PA5 | Layered materials, UV, baking | Source materials project at physical scale under existing layers; baking is the existing `yda` bake. Visual result not accepted (Benchmark B) |
+| PA5 | Layered materials, UV, baking | Source materials project at physical scale under existing layers; baking is the existing `yda` bake. UV inspection: `yd-asset uv`, stretch, padding and tangent-frame checks with regression cases (mirrored UVs on shared vertices, inverted handedness). Open: UDIM authoring, bake regression cases for inverted normal maps and colour space, edge wear, weave. Visual result not accepted (Benchmark B) |
 | PA6 | Component catalogue | Done: 13 entries, search, stale detection |
 | PA7 | Inspection and gates A–G | States, gates and authority done; studio captures done; gate evidence not automated |
 | PA8 | Spacecraft, planetary, character integration | Bindings exported; figure in Blender; not yet used by a ship |

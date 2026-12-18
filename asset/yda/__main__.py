@@ -6,6 +6,7 @@
   yd-asset preview FILE.yda [-o OUT.png]    contact sheet
   yd-asset ops [--json]                     shapes, operations, material layers, presets, classes and their parameters
   yd-asset hull RECIPE.json [--hull NAME] [--rings OUT.json]   layered hull facts; interior rings for yd-craft
+  yd-asset uv FILE.yda [-o LAYOUT.png] [--json]   UV facts per material and a layout picture
   yd-asset capabilities | workspace | material | reference | component   production authoring (yda.author_cli)
 Exit status: 0 pass or warn, 1 fail, 2 bad input.
 """
@@ -78,11 +79,18 @@ def main(argv=None):
     vw.add_argument('--reference', action='append', default=[], help='VIEW=PNG drawn under that view')
     vw.add_argument('--reference-span', type=float, help='metres across the reference picture (default: the sheet span)')
     vw.add_argument('--focus', help='X,Y,Z@SPAN: frame SPAN metres round that point (close-ups)')
+    uvp = sub.add_parser('uv', help='UV facts per material (density, stretch, charts, padding, tangent frames) and a layout picture')
+    uvp.add_argument('file'); uvp.add_argument('-o', '--out', help='layout picture (PNG)'); uvp.add_argument('--json', action='store_true')
     from . import author_cli
     author_cli.register(sub)
     a = ap.parse_args(argv)
     if a.cmd in author_cli.COMMANDS: return author_cli.run(a)
     try:
+        if a.cmd == 'uv':
+            from . import uvreport
+            r = uvreport.report(a.file, a.out)
+            print(json.dumps(r) if a.json else uvreport.summary(r))
+            return 0
         if a.cmd == 'views':
             from . import views
             items = [views.parse_item(f) for f in a.file]

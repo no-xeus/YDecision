@@ -271,3 +271,8 @@ No save format changed: follower and inceptor values are ordinary joint values.
   `tools/production_authoring/door_interfaces.py`, workspace `industrial_door`, test `test_build.test_collision_proxies`;
   Python 94 OK, CTest 50/50. Risk: COLLISION_FIT measures surface coverage only, so a proxy that fills an opening passes
   it; openings need a passage check (door_interfaces.py). See ProductionAuthoringHandoff.md.
+  PA5 UV inspection (2026-12-18): `yda/uv.py` stretch_stats, frame_errors, chart_ids, padding; `yda/uvreport.py` and
+  `yd-asset uv`; validator codes TANGENT_FRAME (fail above 1%), UV_PADDING (atlas, fail when charts touch), UV_STRETCH
+  (warning only); tests `test_uv_inspect` (9); Python 103 OK, CTest 50/50. Over the 346 built files none fails; the MSF-33
+  ailerons and flaps now warn UV_STRETCH (71–82% of surface over 2:1). Risk: padding is measured on a raster of at most
+  2,048 px, so a gap under one raster pixel of a larger texture reads as touching.

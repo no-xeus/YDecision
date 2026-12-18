@@ -2,14 +2,15 @@
 
 Report: {"asset", "status": pass|warn|fail, "counts", "checks": [{"code", "status", "value", "limit", "msg"}]}.
 Codes (Documentation/AssetAuthoring.md explains each and what to change):
-  ID FORMAT STREAM_GROUPS NAN DEGENERATE MANIFOLD OPEN_EDGES NORMALS TANGENTS UV_RANGE UV_OVERLAP TEXEL_DENSITY
+  ID FORMAT STREAM_GROUPS NAN DEGENERATE MANIFOLD OPEN_EDGES NORMALS TANGENTS TANGENT_FRAME UV_RANGE UV_OVERLAP UV_PADDING
+  UV_STRETCH TEXEL_DENSITY
   LOD0_BUDGET LOD_CHAIN TEXTURES ALBEDO_RANGE METAL_ALBEDO ROUGHNESS NORMAL_MAP COLLISION COLLISION_FIT SCALE PIVOT HIGHPOLY
   CONTENT (digests in the metadata match the payloads; files from before tool 1.1 have none and only warn)
 """
 import numpy as np
 from . import export, texture, spec
 from .raster import coverage
-from .uv import density_stats
+from .uv import density_stats, stretch_stats, frame_errors, padding
 
 _LUM = np.array([0.2126, 0.7152, 0.0722])
 
@@ -107,9 +108,18 @@ def check(path):
         cov = coverage(uv[I] * n, n, n)
         used = cov > 0
         r.grade('UV_OVERLAP', float((cov > 1).sum() / max(used.sum(), 1)), 0.002, 0.01, 'overlapping UV charts share texels')
+        pad = padding(P, I, uv, size)
+        r.grade('UV_PADDING', pad['gap_px'], 4, 1, 'charts closer than 4 texels bleed into each other in the smaller mips',
+                higher_is_worse=False)
     else:
         r.add('UV_RANGE', bool(((uv[:, 1] >= 0) & (uv[:, 1] <= 1)).all()), msg='trim UVs must keep v inside the sheet')
         used = None
+    r.grade('TANGENT_FRAME', frame_errors(P, N, Tn, uv, I), 0.001, 0.01,
+            'stored tangents disagree with the uv direction or winding: normal maps draw mirrored or inverted there')
+    st = stretch_stats(P, I, uv)
+    if st['share_over_2'] > 0.25:
+        r.add('UV_STRETCH', False, st['share_over_2'], 0.25, 'more than a quarter of the surface has texels over 2:1 long', warn=True)
+    else: r.add('UV_STRETCH', True, st['share_over_2'])
     d = density_stats(P, I, uv[I], size)
     target = tx['density_target']
     if tx.get('capped') and d['median'] / target < 0.85:
