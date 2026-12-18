@@ -20,7 +20,7 @@ const FLORA_UINT FLORA_BASE[4] = {0u, 48000u, 112000u, 120000u};
 const FLORA_UINT FLORA_CAP[4] = {48000u, 64000u, 8000u, 96000u};
 const FLORA_UINT FLORA_PLANTS = 216000u;
 // Corners drawn for one plant of each kind, see shaders/flora.vert.
-const FLORA_UINT FLORA_CORNERS[4] = {288u, 36u, 312u, 18u};
+const FLORA_UINT FLORA_CORNERS[4] = {288u, 36u, 312u + 22u * 24u, 18u};
 
 FLORA_FN FLORA_UINT flora_hash(FLORA_UINT face, FLORA_UINT x, FLORA_UINT y, FLORA_UINT layer) {
     FLORA_UINT h = x * 0x8da6b343u ^ y * 0xd8163841u ^ (face * 8u + layer + 1u) * 0xcb1ab31fu;

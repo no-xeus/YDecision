@@ -100,19 +100,61 @@ void main() {
         ext = vec3(c.x, t, .55 + .45 * t);
         m = 0u;
     } else if (draw == 2u) {
-        // A trunk of six sides and four rings, then leaves on 28 cards.
+        // A trunk of eight sides and three segments, then leaves on 28 cards.
         float trunk = species == 1u ? .92 : species == 2u ? .62 : species == 3u ? .18 : .55;
         float thick = size * (species == 1u ? .016 : species == 2u ? .022 : species == 3u ? .02 : .019) + .04;
         if (v < 144u) {
-            uint q = v / 6u, around = q % 6u, ring = q / 6u;
-            float t = (float(ring) + c.y) / 4, a = (float(around) + c.x) / 6 * 6.2832;
+            uint q = v / 6u, around = q % 8u, ring = q / 8u;
+            float t = (float(ring) + c.y) / 3, a = (float(around) + c.x) / 8 * 6.2831853;
             float r = thick * mix(1.25, .35, t) * (species == 3u ? .6 : 1);
+            r*=1.+.081*cos(3.*a+spin+2.*t)+.048*sin(5.*a-spin+t);
             vec3 out_ = ax * cos(a) + ay * sin(a);
             local = up * size * trunk * t + out_ * r + sway(up, t * trunk, spin * 5, .4) * size;
             n = out_;
             colour = species == 1u ? vec3(.10, .065, .045) : species == 2u ? vec3(.13, .10, .075) : vec3(.11, .09, .07);
-            ext = vec3((float(around) + c.x) / 6, t * 4, .5 + .5 * t);
+            ext = vec3((float(around) + c.x) / 8, t * 4, .5 + .5 * t);
             m = 1u;
+        } else if (v>=312u) {
+            // One reusable topology. Six root spurs, eight scaffold limbs
+            // and one fork on each limb. Four-sided tapered tubes.
+            uint segment=(v-312u)/24u;
+            bool root=segment<6u, fork=segment>=14u;
+            uint branch=root ? segment : (segment-6u)%8u;
+            vec3 r=rand3(p.seed+branch*104729u);
+            float a=float(branch)*2.399963+r.x*.67;
+            vec3 radial=ax*cos(a)+ay*sin(a);
+            vec3 across=cross(up,radial);
+            float tier=(float(branch)+r.z*.8)/8.;
+            float t=species==1u ? .22+.71*tier : .52+.44*tier;
+            float span=species==1u ? .22*(1.-tier)+.04 : .17+.12*r.y;
+            vec3 start=up*(size*trunk*t);
+            vec3 limb=(radial*span+up*(species==1u ? -.055 : .13+.14*r.z))*size;
+            float radius=thick*.38*(1.-.56*tier);
+            if (fork) {
+                start+=limb*.57;
+                limb=limb*.31+(across*(r.y<.5 ? -.08 : .08)+up*.06)*size;
+                radius*=.51;
+            }
+            if (root) {
+                start=up*(.15+min(.26,thick*.7));
+                limb=radial*thick*(2.5+2.*r.y)-up*(.21+min(.26,thick*.7));
+                radius=thick*.56;
+            }
+            // Fine branches persist further in gusts and taper away
+            // before the near-to-far switch. Trunk contacts stay fixed.
+            float wind=clamp(length(pc.frame.wind.xyz)/18.,0.,1.);
+            float limit=(root ? 36. : fork ? 64. : 108.)*(1.+.32*wind);
+            float detail=1.-smoothstep(.65*limit,limit,length(p.pos));
+            if (species==3u) detail*=.48;
+            float angle=(float(((v-312u)/6u)%4u)+c.x)*1.570796327;
+            vec3 tangent=normalize(limb+radial*.00001);
+            vec3 normalA=normalize(cross(tangent,up));
+            n=normalA*cos(angle)+cross(tangent,normalA)*sin(angle);
+            local=start+limb*c.y*detail+n*radius*detail*(1.-.8*c.y);
+            if (!root) local+=sway(up,clamp(dot(local,up)/max(.1,size),0.,1.),spin*5,.4)*size;
+            colour=mix(vec3(.067,.041,.024),vec3(.16,.103,.059),r.z);
+            ext=vec3(c,.65);
+            m=1u;
         } else {
             uint k = (v - 144u) / 6u;
             vec3 r = rand3(p.seed + k * 104729u);

@@ -81,7 +81,11 @@ void main() {
     float height = length(place) - pc.frame.map_radius;
     if (light > 0) light *= over_mountains(normalize(place), height, pixel);
     vec3 base = albedo;
-    if (m == 1u) base *= .87 + .2 * h21(card.xy * vec2(330, 22));   // bark
+    if (m == 1u) {
+        float groove=card.x*94.+.5*sin(card.y*15.)+.22*sin(card.y*35.);
+        float ridge=pow(abs(sin(groove)),.4);
+        base*=mix(.54,1.12,ridge)*(.81+.33*h21(card.xy*vec2(330,32)));
+    }
     vec3 around = sky * (.55 + .45 * dot(n, up)) * ao;
     vec3 shine = sunny * light * (.35 + .65 * ao) * (thin && facing < 0 ? vec3(.9, 1.1, .6) : vec3(1));
     vec3 left, air = through_air(from_camera / far, far, far < 5000 ? 5 : 9, left);

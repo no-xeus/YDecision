@@ -1,3 +1,4 @@
+#include "../shaders/flora_hash.h"
 #include "geology.h"
 #include "terrain.h"
 #include <chrono>
@@ -10,6 +11,7 @@ void require(bool ok) {
 }
 
 int main() {
+    require(FLORA_CORNERS[2]==840 && FLORA_BASE[2]+FLORA_CAP[2]==FLORA_BASE[3]);
     Error flat{},rough{.4,.6};
     require(flat.threshold(90,.4,1200)==90);
     require(flat.threshold(800,5,1200)==480);
