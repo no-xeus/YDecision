@@ -181,6 +181,8 @@ public:
 
     struct Stats {
         size_t things = 0, awake = 0, tiles = 0;
+        size_t built=0;
+        double collision_ms=0; // cumulative terrain build and Jolt cooking for installed tiles
         int waited = 0;                  // times a step had to wait for ground, ever
         int rescued = 0;                 // things found below the ground and put back, ever
         double ms = 0;                   // a recent step

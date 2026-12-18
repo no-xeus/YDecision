@@ -1,0 +1,21 @@
+Test project /tmp/yd-geometry/build
+    Start  1: contact
+1/8 Test  #1: contact ..........................   Passed    0.21 sec
+    Start  2: geometry
+2/8 Test  #2: geometry .........................   Passed    0.43 sec
+    Start  4: sim
+3/8 Test  #4: sim ..............................   Passed    4.11 sec
+    Start  5: ship
+4/8 Test  #5: ship .............................   Passed    3.18 sec
+    Start 10: weather
+5/8 Test #10: weather ..........................   Passed    0.36 sec
+    Start 13: conflict
+6/8 Test #13: conflict .........................   Passed    6.60 sec
+    Start 41: passage_build
+7/8 Test #41: passage_build ....................   Passed    0.26 sec
+    Start 42: passage
+8/8 Test #42: passage ..........................   Passed    0.20 sec
+
+100% tests passed, 0 tests failed out of 8
+
+Total Test time (real) =  15.34 sec

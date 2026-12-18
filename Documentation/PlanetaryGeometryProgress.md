@@ -15,3 +15,5 @@ G5 · Geometry, ecology, parity passed. G5 shows angular stones and a thin twig.
 G6 · Four focused tests and parity passed. G6 reveals angular roots and regular branches. Near woody vertex invocations rise 312 to 840 per instance. Foliage and needles remain masked planes. Fallen trees, actual bone reduction and physical branch contacts remain open. See research notes for hardware exclusions.
 
 G7 · 256 queued plus 128 running or ready, priority replaced per selection, motion lead capped at 640 m. Three tests and parity passed. G7 shows the arch silhouette on a snowy shore. Frustum, horizon and existing GPU vegetation culling only. No depth-pyramid occlusion.
+
+G8 · 768 rays at finest triangle centroids across two authored soil sites and a return visit, maximum Jolt difference 5.96 µm. Three installed tiles averaged 4.74 ms including mesh build. Eight focused tests and parity passed. G8 shows dark scar and stones. No controller for ground vehicles, no live landing or all-LOD contact guarantee.

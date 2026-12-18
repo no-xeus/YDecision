@@ -77,26 +77,27 @@ void start_jolt() {   // also for asset proxies, src/proxy.cpp
 struct Ground {
     J::ShapeRefC shape;
     dvec3 centre;
+    double build_ms;
 };
 static Ground make_ground(const Body& b, terrain::Key key) {
+    auto start=std::chrono::steady_clock::now();
     const terrain::Mesh m = terrain::build(b, key);
     constexpr int W = terrain::N + 1;
     J::VertexList verts;
     verts.reserve(W * W);
     for (int i = 0; i < W * W; ++i) verts.push_back({m.verts[i].pos.x, m.verts[i].pos.y, m.verts[i].pos.z});
     J::IndexedTriangleList tris;
-    tris.reserve(terrain::N * terrain::N * 2);
-    for (uint32_t j = 0; j < terrain::N; ++j)
-        for (uint32_t i = 0; i < terrain::N; ++i) {
-            const uint32_t a = j * W + i;
-            tris.push_back({a, a + 1, a + W + 1, 0});
-            tris.push_back({a, a + W + 1, a + W, 0});
-        }
+    // Use the surface prefix of the shared draw template, never the skirts.
+    static const auto indices=terrain::indices();
+    constexpr size_t count=terrain::N*terrain::N*2;
+    tris.reserve(count);
+    for (size_t i=0;i<3*count;i+=3)
+        tris.push_back({indices[i],indices[i+1],indices[i+2],0});
     J::MeshShapeSettings s(std::move(verts), std::move(tris));
     s.SetEmbedded();
     auto r = s.Create();
     if (r.HasError()) throw std::runtime_error(std::string("ground: ") + r.GetError().c_str());
-    return {r.Get(), m.centre};
+    return {r.Get(), m.centre, std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()};
 }
 
 struct Sim::Impl {
@@ -246,6 +247,8 @@ struct Sim::Impl {
             ++stats.waited;
         }
         const Ground g = t.coming.get();
+        stats.collision_ms+=g.build_ms;
+        ++stats.built;
         --coming;
         t.centre = world.bodies[b].pos + g.centre;
         J::BodyCreationSettings c(g.shape, place(t.centre - origin), J::Quat::sIdentity(), J::EMotionType::Static, GROUND);
