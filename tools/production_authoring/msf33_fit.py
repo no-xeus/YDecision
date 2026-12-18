@@ -32,7 +32,8 @@ def triangles(ship_json, skip=()):
     with open(ship_json) as f: ship = json.load(f)
     base = os.path.dirname(ship_json); T = []
     for a in ship['assets']:
-        if 'at' not in a and a['id'] != 'msf33_exterior' and not a['id'].endswith('_exterior'): continue
+        # placed assets, and exterior or component assets at the origin; unplaced interior templates are instanced elsewhere
+        if 'at' not in a and a.get('role') not in ('exterior', 'component'): continue
         if any(s in a['id'] for s in skip): continue
         p = os.path.join(base, os.path.basename(a['file']).replace('.json', '.yda'))
         if not os.path.exists(p): continue

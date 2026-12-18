@@ -73,6 +73,46 @@ reads as a flat slab where the sheet has a deeper, narrower nose with a low tip 
 the silhouettes include the canopy, nacelles, fins and wings, so those rows are compared after the master parts exist.
 Front view: fin tips at ±0.108 of span from the centre, 0.152 of span above the wing tips.
 
+## B · Step 1: forebody, cowl and windscreen base (2026-12-18)
+
+Whole-model side profile (`tools/production_authoring/msf33_profile.py SHIP`, every asset placed, aligned at the nose
+tip) showed the study's depth right from the canopy to the fins (u 0.25–0.65, within 0.1 m) but the whole body 0.44 m low
+against the nose tip: the error was the forebody, whose tip sat on the chine half-way up the side. `tools/msf33/airframe.py`
+forebody tables (z < -4.0) now follow `master.json`: `CHINE_Y` drops the tip 0.44 m, `CORE_TOP` rises to a 0.74 m cowl
+at the windscreen front (`CANOPY_TOP` front 0.74, was 0.36), `BELLY` reaches full depth by z -7.2, `CHINE` is the
+sheet's plan half-width, `CORE_W` about 0.8 of it so the chine stays a sharp lip (a core as wide as the chine read as a
+cone in the engine). Aft of z -4.0 and the cockpit interior (z > -5.3) nothing changed.
+
+Built staged: `python3 -B tools/build_msf33.py --out build/msf33_brief/p1` (all pieces PASS or WARN as before; definition
+0 errors, 0 warnings). The live package `build/assets/craft/msf33_study` is unchanged.
+
+| | Study | Step 1 |
+|---|---|---|
+| Top IoU | 0.895 | 0.921 |
+| Side IoU | 0.635 | 0.845 |
+| Front IoU | 0.577 | 0.577 |
+| Side upper line, u 0.05 / 0.10 / 0.15 | −0.24 / −0.51 / −0.71 m | +0.03 / −0.00 / −0.00 m |
+| Side lower line, u 0.10 / 0.20 | −0.09 / −0.38 m | −0.01 / 0.00 m |
+| Side, mean upper / lower error | 0.47 / 0.35 m | 0.17 / 0.13 m |
+| Exterior LOD 0 triangles (engine, outside) | 42,130 | 42,012 |
+
+(The fit now includes the windscreen glass and gear, placed at the origin; the first baseline omitted them: side
+0.625 → 0.635, front 0.576 → 0.577.)
+
+Checks: CTest 50/50 (with `msf33_cockpit_layout`, `msf33_definition`); `yd --validate --craft-inspect` on the staged
+package (`build/msf33_brief/p1_assets`, links to `build/assets` with only `craft/msf33_study` replaced): 0 validation
+messages; pictures `build/msf33_brief/inspect_{study,p1}/`. Seen from the front, the nose is now tall and narrow, coming
+to a low point under a high cowl, as the sheet's front view shows.
+
+Consequence for the cockpit: the hull cowl now bounds the view over the nose at 4.7° down from the design eye
+(0, 0.93, −3.98) and 5.3° from the seated eye, against 9.9° / 10.5°. The cockpit's own glareshield already limits the
+seated eye at 22.9° in both, so the visible view does not change; the eye, seat and glareshield are settled in the
+cockpit step (Benchmark C).
+
+Still open in the side and front views: the fins (too small, too far outboard), the aft belly and nacelle keels
+(0.3–0.8 m low at u 0.8–0.9), the fin trailing edge and nozzles short of the sheet at u 0.95, and the gear down pose
+for heights.
+
 ## B · Rebuild and validate the shape: plan
 
 * A master landmark and section manifest measured from Figure 1 at the brief's normalised stations (and finer where
