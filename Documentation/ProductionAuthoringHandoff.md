@@ -216,6 +216,12 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
      - Detail slot built on the creator's request (2026-12-18): recipe `detail` (AssetAuthoring.md), fourth slot,
        triplanar in asset.frag. Next: choose per MSF-33 material a scan and tile (graphite, panel paint), add it in
        `tools/msf33/recipes.py`, rebuild and measure against 512-1,024 px/m; CPU views do not draw it yet.
+     - Creator's direction (2026-12-18): paint the aircraft as on a production line. `tools/msf33/recipes.py` DETAIL:
+       factory-fresh paint, no wear or grime, procedural orange peel (fbm 4 mm, 60 um, about 0.4-1 degree of slope)
+       and 3% sheen variation, 512 px over 0.25 m (2,048 px/m) on graphite, panel and radome (14 assets; glazing
+       none). Nothing fetched. Study rebuilt: 44 assets, 25 pass, 19 warn as before; craft-inspect 0 validation
+       messages, parked GPU p50 3.36 / 3.11 ms (front34 / front) as before. Pictures in
+       build/benchmarks/pa5/msf33_paint/ and paint_close/. Not visually accepted.
 8. Done: **Benchmark D leaf nondeterminism** (found 2026-12-18 by the first real Claude session through the MCP server).
    Cause: the exact boolean is multithreaded. Repeat runs gave the same triangles (as a set) in a different vertex, face
    and loop order, with coordinates differing by about 1e-8 m, and the simplifier breaks ties by order (4 GLB variants

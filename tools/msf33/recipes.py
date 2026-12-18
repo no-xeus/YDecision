@@ -18,6 +18,13 @@ MATERIALS = {
     "rubber": {"preset": "rubber", "albedo": [0.022, 0.022, 0.024], "rough": 0.8},
     "glass": cn.GLASS,
 }
+# Factory-fresh paint, as on the production line: no wear, no grime, an even film whose only structure is a fine
+# orange peel (about 4 mm, under a degree of slope) and a 3% sheen variation, drawn by the detail slot at 2,048 px/m
+# over the 128 px/m trim sheet (yda.detail, procedural: nothing fetched).
+PAINTED = ("graphite", "panel", "radome")
+DETAIL = {"procedural": {"preset": "painted_black", "variation": 0.03, "scale": 0.03,
+                         "layers": [{"type": "height", "kind": "fbm", "scale": 0.004, "amp": 6e-5, "octaves": 3}]},
+          "tile_m": 0.25, "size": 512}
 
 
 def localise(parts, origin):
@@ -52,6 +59,9 @@ def recipe(name, parts, provenance, surface=None):
            "lod": {"ratios": [1, 0.5, 0.25]}}
     if surface:
         out["surface"] = surface
+    painted = [m for m in mats if m in PAINTED]
+    if painted and not surface:
+        out["detail"] = dict(DETAIL, materials=painted)
     return out
 
 
