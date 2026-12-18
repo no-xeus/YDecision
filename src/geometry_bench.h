@@ -1,4 +1,5 @@
 #pragma once
+#include "geology.h"
 #include "renderer.h"
 #include "travel.h"
 #include <fstream>
@@ -36,5 +37,24 @@ inline void sample(std::ostream& log, int frame, const Camera& c, Renderer& r, G
         << ",\"patches\":" << s.patches << ",\"resident\":" << s.resident << ",\"missing\":" << s.missing
         << ",\"uploaded\":" << s.uploaded << ",\"flora_patches\":" << s.flora_patches
         << ",\"vram_bytes\":" << gpu.budget().first << "}\n";
+}
+}
+
+namespace survey {
+inline void landscape(Body& b,const std::vector<Place>& spots) {
+    auto field=std::make_shared<Geology>();
+    using P=Geology::Profile;
+    auto stamp=[&](int slot,P kind,double radius,double height,uint32_t seed) {
+        const auto& c=spots[slot].cam;
+        field->add(b,{c.pos-b.pos,c.forward(),radius,height,kind,seed});
+    };
+    stamp(11,P::Glacial,540,184,81);
+    stamp(13,P::Gorge,175,38,92);
+    stamp(12,P::Shelf,130,14,42);
+    stamp(10,P::Dune,210,4,73);
+    stamp(11,P::Drift,24,.24,27);
+    b.geology=field;
+    b.high+=300;
+    b.low-=30;
 }
 }

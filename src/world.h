@@ -35,6 +35,7 @@ struct Body {
     std::shared_ptr<const Rivers> rivers;   // planets only
 
     std::shared_ptr<const Scars> scars{};
+    std::shared_ptr<const class Geology> geology{};
 
     // Ground above the radius, in metres. The only source of terrain: pictures, camera and later physics all ask it.
     double height(const glm::dvec3& dir) const;

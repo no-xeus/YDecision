@@ -298,6 +298,10 @@ static dvec3 apparent_star(const Body& planet, const WorldClock& clock) {
 static double thread_ms();
 static void shots(const Options& o, World& world) {
     std::filesystem::create_directories(o.shots);
+    const bool geometry=o.only=="geometry" || o.only.starts_with("geometry-");
+    const auto spots=places(world);
+    const Body original=world.bodies.front();
+    if (geometry) survey::landscape(world.bodies.front(),spots);
     Gpu gpu(nullptr, o.size, false, o.validate);
     Renderer r(gpu, world);
     r.hurry();
@@ -308,7 +312,7 @@ static void shots(const Options& o, World& world) {
         Scene scene;
     };
     std::vector<Shot> all;
-    const auto spots = places(world);
+
     const auto sites = build_sites(world, spots);
     for (size_t i = 0; i < 6; ++i) all.push_back({spots[i].name, {spots[i].cam, {}, nullptr}});
     Person people[2];
@@ -881,7 +885,7 @@ static void shots(const Options& o, World& world) {
             }
         }
     }
-    const bool geometry = o.only=="geometry";
+
     if (geometry) {
         survey::device(gpu);
         const auto& b = world.bodies.front();
@@ -900,7 +904,7 @@ static void shots(const Options& o, World& world) {
                 }
             }
             for (int k=0;k<5;++k) {
-                Scene v{survey::view(b,origin,site.turn,k)};
+                Scene v{survey::view(original,origin,site.turn,k)};
                 v.ecology=&state;
                 all.push_back({std::string("geometry-")+site.name+"-"+std::to_string(k),v});
             }

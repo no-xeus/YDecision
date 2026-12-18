@@ -1,0 +1,9 @@
+Test project /tmp/yd-geometry/build
+    Start 1: geometry
+1/2 Test #1: geometry .........................   Passed    0.20 sec
+    Start 2: world
+2/2 Test #2: world ............................   Passed    1.73 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   1.93 sec

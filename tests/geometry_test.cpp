@@ -1,3 +1,4 @@
+#include "geology.h"
 #include "terrain.h"
 #include <chrono>
 #include <cstdio>
@@ -11,6 +12,14 @@ void require(bool ok) {
 int main() {
     World world;
     auto b=world.bodies[0];
+    auto field=std::make_shared<Geology>();
+    auto axis=glm::normalize(dvec3(1,1,1));
+    field->add(b,{axis,{0,0,1},48,-3,Geology::Profile::Sculpt,7});
+    auto authored=b;
+    authored.geology=field;
+    require(std::abs(authored.height(axis)-b.height(axis)+3)<1e-8);
+    require(authored.height(-axis)==b.height(-axis));
+    require(field->offset(axis*b.radius+dvec3(100,0,0))==0);
     auto level=max_level(b);
     double worst=0, chord=0;
     auto start=std::chrono::steady_clock::now();

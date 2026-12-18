@@ -1,0 +1,30 @@
+#pragma once
+#include <glm/glm.hpp>
+#include <vector>
+#include <cstdint>
+
+struct Body;
+
+// Immutable once published to a Body. Metres in a local tangent plane. The
+// support test uses chord distance first to reject the opposite hemisphere.
+class Geology {
+public:
+    enum class Profile { Sculpt, Glacial, Gorge, Dune, Shelf, Drift };
+    struct Stamp {
+        glm::dvec3 centre, along;
+        double radius, height;
+        Profile profile;
+        uint32_t seed;
+    };
+    void add(const Body& base, Stamp stamp);
+    double offset(glm::dvec3 p) const;
+    size_t count() const { return tiles.size(); }
+private:
+    static constexpr int N=256;
+    struct Tile {
+        glm::dvec3 origin, right, forward;
+        double radius;
+        std::vector<float> grid;
+    };
+    std::vector<Tile> tiles;
+};

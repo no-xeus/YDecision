@@ -78,7 +78,7 @@ set_source_files_properties(src/hull.cpp PROPERTIES COMPILE_DEFINITIONS SHIP_MES
 
 find_package(Threads REQUIRED)
 # The world knows nothing about the graphics card, so it can be tested alone.
-add_library(world STATIC src/conflict.cpp src/civilisation.cpp src/fauna.cpp src/weather.cpp src/ecology.cpp src/world.cpp src/planet.cpp src/rivers.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
+add_library(world STATIC src/geology.cpp src/conflict.cpp src/civilisation.cpp src/fauna.cpp src/weather.cpp src/ecology.cpp src/world.cpp src/planet.cpp src/rivers.cpp src/terrain.cpp src/camera.cpp src/ship.cpp)
 target_compile_options(world PRIVATE -Wall -Wextra -O3 PUBLIC -march=x86-64-v3)
 target_compile_definitions(world PUBLIC GLM_FORCE_CTOR_INIT)   # a vector nobody set is zero, not leftovers
 target_link_libraries(world PUBLIC glm::glm Threads::Threads)
