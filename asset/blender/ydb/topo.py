@@ -11,6 +11,7 @@ Operations (in place on bm; each returns what it made):
   bevel_edges(bm, edges, width, segments=2, profile=0.5)        width may be a function edge -> metres (variable width)
   bridge(bm, edges_a, edges_b), subdivide(bm, edges, cuts=1), crease(bm, edges, value), recalc_normals(bm)
   replace_region(bm, faces, new_verts, new_faces)               delete a patch and stitch a new one in its place
+  canonical(bm, grid=1e-6)                                      snap, then order elements by geometry (repeatable export)
 Manufacturing (on a whole object, recorded in its yd_ops property):
   panel_gap(ob, polygon, view, gap=0.006, depth=0.004, facing=None)    a groove round a panel: inset, then sunk
   recessed_panel(ob, polygon, view, inset=0.01, depth=0.01, facing=None)
@@ -205,6 +206,49 @@ def hatch(ob, polygon, view='top', gap=0.004, facing=None, thickness=0.01, name=
     return door
 
 
+def canonical(bm, grid=1e-6):
+    """Make bm's element order depend on its geometry only, so equal solids export byte for byte equal: coordinates
+    snapped to `grid` metres, vertices sorted by position, every face starting at its lowest vertex, faces sorted by
+    material and vertices, edges by vertices. Loop UVs and colours, smoothing and material move with their faces."""
+    _, bmesh, Vector = _b()
+    for v in bm.verts:
+        v.co = Vector([round(c / grid) * grid for c in v.co])
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=grid * 0.1)
+    _sort(bm.verts, lambda v: tuple(round(c / grid) for c in v.co))
+    layers = [l for kind in ('uv', 'color', 'float_color', 'float', 'int', 'float_vector')
+              for l in getattr(bm.loops.layers, kind, {}).values()]
+    for f in list(bm.faces):
+        vs = [l.vert for l in f.loops]
+        k = min(range(len(vs)), key=lambda i: vs[i].index)
+        if k == 0: continue
+        data = [[_copy(l[x]) for x in layers] for l in f.loops]
+        mat, smooth, sel, hid = f.material_index, f.smooth, f.select, f.hide
+        bmesh.ops.delete(bm, geom=[f], context='FACES_ONLY')
+        g = bm.faces.new(vs[k:] + vs[:k])
+        g.material_index, g.smooth, g.select, g.hide = mat, smooth, sel, hid
+        for l, d in zip(g.loops, data[k:] + data[:k]):
+            for x, val in zip(layers, d): _assign(l, x, val)
+    _sort(bm.faces, lambda f: (f.material_index, tuple(v.index for v in f.verts)))
+    _sort(bm.edges, lambda e: tuple(sorted(v.index for v in e.verts)))
+    bm.normal_update()
+
+
+def _sort(seq, key):
+    """BMesh sequences sort by a number only: rank the elements by a tuple key, then sort by rank."""
+    rank = {e: i for i, e in enumerate(sorted(seq, key=key))}
+    seq.sort(key=lambda e: rank[e]); seq.index_update()
+
+
+def _copy(x):
+    if hasattr(x, 'uv'): return tuple(x.uv)
+    return tuple(x) if hasattr(x, '__len__') else x
+
+
+def _assign(loop, layer, val):
+    if hasattr(loop[layer], 'uv'): loop[layer].uv = val
+    else: loop[layer] = val
+
+
 def union(obs, name=None):
     """One closed solid from touching or overlapping closed solids (exact boolean), keeping each part's material:
     separate boxes that share a face weld into non-manifold edges on export, a union does not. -> the first object"""
@@ -221,9 +265,13 @@ def union(obs, name=None):
     bm = bmesh.new(); bm.from_mesh(base.data)                   # exact booleans leave zero-area slivers on shared faces
     bmesh.ops.dissolve_degenerate(bm, dist=1e-6, edges=list(bm.edges))
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-6)
+    # the exact solver is multithreaded: the same solids come back in a different vertex and face order, with
+    # coordinates differing in the last bits, from run to run; order them canonically before and after triangulating
+    canonical(bm)
     # cut seams leave faces with collinear points; the export would fan them into zero-area triangles. A beauty
     # triangulation per face chooses diagonals that avoid them, and unlike dissolve_limit it is the same every run
     bmesh.ops.triangulate(bm, faces=list(bm.faces), quad_method='BEAUTY', ngon_method='BEAUTY')
+    canonical(bm)
     bm.to_mesh(base.data); bm.free(); base.data.update()
     if name: base.name = name; base.data.name = name
     _record(base, 'union', parts=len(obs))

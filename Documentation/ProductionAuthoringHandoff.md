@@ -134,8 +134,9 @@ The shared body standing is 1.801 m tall and 0.56 m across without the arms (1.1
 Vulkan: both hosts drawn with 0 validation messages (`build/workspaces/industrial_door/{wall_line,hull}/pictures`).
 
 What D found in the SDK, fixed here: separate solids touching face to face weld into non-manifold edges on export
-(`ydb.topo.union`, exact boolean, then a per-face beauty triangulation, deterministic: `dissolve_limit` was not, and
-gave a different leaf each build); convex decomposition fills a doorway (both hosts) and COLLISION_FIT passed the
+(`ydb.topo.union`, exact boolean, then a per-face beauty triangulation, then `ydb.topo.canonical`: the multithreaded
+exact solver returns the same solid in a different element order and with last-bit coordinate noise, which changed the
+exported GLB and the simplified detail levels from run to run); convex decomposition fills a doorway (both hosts) and COLLISION_FIT passed the
 bulkhead's single hull over its opening, so recipes gain `collision: {"mode": "proxies"}` (authored boxes and convex
 hulls, the existing runtime shapes). Open: the bulkhead reads orange against the grey ring though both use the hull
 spec; the panel grooves are faint at 2 m; the hull has no deck (y −1.45 inferred); the leaf is not yet wired as a
@@ -174,11 +175,16 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
    * Colour space of imported textures other than base colour: emission and opacity maps have no case yet.
    * MSF-33 UVs against the brief: the ailerons and flaps warn UV_STRETCH (71–82% of their surface over 2:1), and the
      exterior gets about 25–64 px/m where the brief asks 512–1,024 px/m (`yd-asset uv`).
-8. **Benchmark D leaf nondeterminism** (found 2026-12-18 by the first real Claude session through the MCP server):
-   repeat `workspace build industrial_door` runs sometimes export a changed leaf GLB, and its lowest detail levels vary
-   between 450 and 454 triangles. The earlier fix (`dissolve_limit` removed) was not the whole cause. Look at
-   `ydb.topo.union` (exact boolean, `remove_doubles`, beauty triangulation ties) on the leaf's union.
-   The bulkhead also warns TANGENT_FRAME at 0.107% (limit 0.1%).
+8. Done: **Benchmark D leaf nondeterminism** (found 2026-12-18 by the first real Claude session through the MCP server).
+   Cause: the exact boolean is multithreaded. Repeat runs gave the same triangles (as a set) in a different vertex, face
+   and loop order, with coordinates differing by about 1e-8 m, and the simplifier breaks ties by order (4 GLB variants
+   in 6 builds). Fix: `ydb.topo.canonical` (snap to 1 µm, order by geometry, every face from its lowest vertex),
+   called by `union` before and after triangulating; test `test_topo_canonical`. Then 16 builds out of 16 gave one leaf
+   GLB, with detail levels 1106 / 552 / 458 / 458. Door interface checks are unchanged; the wall line and hull Vulkan
+   pictures were redrawn. Side effect only: the bulkhead's new order changes its UV charts. TANGENT_FRAME (was 0.107%)
+   and LOD_CHAIN no longer warn, and UV_OVERLAP is 0.78% (was 0.99%). The tangent-frame cause was not addressed.
+   Not done: the compiler (`yda`) still depends on input order. A GLB from another tool that is equal but ordered
+   differently compiles to different detail levels.
 9. **§25 authoring MCP** (evaluated, Documentation/AuthoringMCP.md; adoption PROPOSED). Long calls fixed (0.2.0: concurrent, progress,
    cancel). Run through Claude Code (2.1.352) on 2026-12-18. If adopted: schemas from argparse, reference tools, a Codex session.
 

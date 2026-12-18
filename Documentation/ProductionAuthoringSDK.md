@@ -40,7 +40,8 @@ Related: [BlenderIntegration.md](BlenderIntegration.md), [MaterialLibrary.md](Ma
 | `asset/blender/ydb/analysis.py` | Sections, curvature, shading breaks, intersections, thickness, boundaries (open, non-manifold, inconsistent winding, signed volume), dimensions; zebra, normal and curvature materials |
 | `asset/blender/ydb/studio.py` | The standard inspection studio: neutral world, three area lights, metric grid; orthographic and perspective views with recorded cameras; clay, wireframe, silhouette, albedo, roughness, metallic, normal, AO, zebra, curvature and material modes; contact sheets, exploded views, material boards |
 | `asset/blender/ydb/figure.py` | The shared player body (`models/body.mesh`, read only) posed seated or standing as `src/figure.cpp` does; eye, joints, hand reach, foot reach (`reach_foot`), resting on a seat (`onto_seat`, translation only), head room (`clearance`); numpy only |
-| `ydb.topo.union` | Touching or overlapping solids as one closed solid (exact boolean, deterministic triangulation): boxes that share a face otherwise export non-manifold |
+| `ydb.topo.union` | Touching or overlapping solids as one closed solid (exact boolean, deterministic triangulation, canonical order): boxes that share a face otherwise export non-manifold |
+| `ydb.topo.canonical` | Snap a bmesh to 1 µm and order its vertices, faces (from their lowest vertex) and edges by geometry, so that equal solids export identical files. UVs and colours stay with their corners |
 | `asset/blender/ydb/native.py` | Compiled `.yda` assets (or a built ship's assets at their placements) loaded read only into the scene as context |
 | `asset/blender/ydb/workspace.py` | Workspace open and rebuild, script runner, live ops and journal, export |
 | `asset/blender/author.py` | Headless job runner (export, figure, capture, analyse, save) with a JSON report |

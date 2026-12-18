@@ -89,9 +89,10 @@ Each of these is one more entry in `TOOLS`.
 
   Three findings from that session:
   * The refusal text named the bypass; it no longer does.
-  * The door bulkhead warns TANGENT_FRAME, at 0.107% of its surface (warning limit 0.1%).
-  * The door leaf's export is not fully deterministic: repeat builds sometimes export a changed GLB, and its lowest
-    detail levels vary between 450 and 454 triangles. This is open in the handoff.
+  * The door bulkhead warned TANGENT_FRAME, at 0.107% of its surface (warning limit 0.1%). It no longer warns
+    since the canonical order changed its UV charts, but the cause was not addressed.
+  * The door leaf's export was not fully deterministic: repeat builds sometimes exported a changed GLB, and its lowest
+    detail levels varied between 450 and 454 triangles. Fixed by `ydb.topo.canonical` (handoff, item 8).
 * Not tested: Codex as the client. Both start stdio servers the same way (configuration below), but no
   session through them was run.
 
