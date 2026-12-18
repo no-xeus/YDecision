@@ -58,3 +58,13 @@ inline void landscape(Body& b,const std::vector<Place>& spots) {
     b.low-=30;
 }
 }
+
+namespace survey {
+inline Prop passage(Assets& assets,const std::string& path,const Body& b,const Camera& c,double ahead) {
+    auto up=glm::normalize(c.pos-b.pos);
+    auto forward=glm::normalize(c.forward()-up*glm::dot(up,c.forward()));
+    auto at=c.pos+forward*ahead;
+    at-=up*b.altitude(at);
+    return {assets.add(path),0x6a010001,at,glm::quatLookAt(forward,up)};
+}
+}

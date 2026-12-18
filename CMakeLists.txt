@@ -271,3 +271,14 @@ add_custom_command(OUTPUT ${parity}
 add_executable(world_gpu_test EXCLUDE_FROM_ALL tests/world_gpu_test.cpp src/gpu.cpp ${parity})
 target_include_directories(world_gpu_test PRIVATE src ${CMAKE_BINARY_DIR}/spv)
 target_link_libraries(world_gpu_test PRIVATE world thirdparty)
+
+add_custom_target(formations
+  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/formation.py" "${CMAKE_BINARY_DIR}/assets/geometry"
+  VERBATIM)
+add_executable(passage_test tests/passage_test.cpp)
+target_include_directories(passage_test PRIVATE src)
+target_link_libraries(passage_test PRIVATE sim)
+add_test(NAME passage_build COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/formation.py" "${CMAKE_BINARY_DIR}/assets/geometry")
+set_tests_properties(passage_build PROPERTIES FIXTURES_SETUP formations)
+add_test(NAME passage COMMAND passage_test "${CMAKE_BINARY_DIR}/assets/geometry/tunnel.yda")
+set_tests_properties(passage PROPERTIES FIXTURES_REQUIRED formations)

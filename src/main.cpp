@@ -903,8 +903,16 @@ static void shots(const Options& o, World& world) {
                     for (int h=0;h<800;++h) state.advance(3600000000ULL,4);
                 }
             }
+            std::vector<Prop> formations;
+            bool cave=std::string_view(site.name)=="cave";
+            if (cave || std::string_view(site.name)=="arch") {
+                auto path=o.assets+"/geometry/"+(cave?"tunnel":"arch")+".yda";
+                if (!std::filesystem::exists(path)) throw std::runtime_error("build the formations target");
+                formations.push_back(survey::passage(r.assets(),path,b,origin,cave?7.:12.));
+            }
             for (int k=0;k<5;++k) {
                 Scene v{survey::view(original,origin,site.turn,k)};
+                v.props=formations;
                 v.ecology=&state;
                 all.push_back({std::string("geometry-")+site.name+"-"+std::to_string(k),v});
             }
@@ -2669,7 +2677,19 @@ static void play(const Options& o, World& world) {
                 if (e.key.scancode == SDL_SCANCODE_F1) info = !info;
                 if (e.key.scancode == SDL_SCANCODE_F2) r.overlay = (r.overlay + 1) % 4;
                 if (e.key.scancode == SDL_SCANCODE_F7) {
-                    if (yard.kinds.empty() || !sim.present()) {
+                    if ((e.key.mod & SDL_KMOD_SHIFT) && sim.present()) {
+                        auto path=o.assets+"/geometry/tunnel.yda";
+                        auto proxy=load_proxy(path);
+                        if (!proxy) {
+                            reply="Build the formations target first";
+                            reply_until=time+4;
+                        } else {
+                            auto prop=survey::passage(r.assets(),path,world.nearest(cam.pos),cam,14.);
+                            yard.fixed_props={prop};
+                            yard.fixed={{proxy,prop.pos,prop.rot}};
+                            sim.fixed(yard.fixed);
+                        }
+                    } else if (yard.kinds.empty() || !sim.present()) {
                         reply = yard.kinds.empty() ? "No benchmark assets: cmake --build build --target assets" : "Stand on the ground to lay out the asset yard";
                         reply_until = time + 4;
                     } else {
