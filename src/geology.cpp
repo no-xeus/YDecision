@@ -60,8 +60,8 @@ static double shape(Geology::Profile profile,double x,double y,uint32_t seed) {
 // Closed patch transport. Each interior sample sends water and a bounded
 // sediment load to its steepest lower neighbour. Incoming material settles
 // before the next rainfall. Talus above the repose slope slumps separately.
-static void erode(std::vector<float>& grid,int n,double pitch,unsigned steps) {
-    std::vector<double> h(grid.begin(),grid.end()), next(h), flow(h.size()),rain(h.size());
+static void erode(std::vector<double>& h,int n,double pitch,unsigned steps) {
+    std::vector<double> next(h), flow(h.size()),rain(h.size());
     auto inside=[&](int i){
         double x=2.*(i%n)/(n-1)-1,y=2.*(i/n)/(n-1)-1;
         return x*x+y*y<.94;
@@ -87,7 +87,7 @@ static void erode(std::vector<float>& grid,int n,double pitch,unsigned steps) {
         h.swap(next);
         flow.swap(rain);
     }
-    std::copy(h.begin(),h.end(),grid.begin());
+
 }
 
 void Geology::add(const Body& base,Stamp s) {
@@ -96,9 +96,20 @@ void Geology::add(const Body& base,Stamp s) {
           std::abs(s.height)<=std::min(s.radius,500.) && s.erosion<=128 && tiles.size()<limit))
         throw std::invalid_argument("geology stamp");
     Tile t{up*base.radius,right,glm::cross(up,right),s.radius,{}};
-    t.grid.reserve((N+1)*(N+1));
+    const bool watershed=s.profile==Profile::Watershed;
+    if (watershed && (s.height<=0 || !s.erosion || base.kind!=Kind::Planet))
+        throw std::invalid_argument("watershed depth or steps");
+    std::vector<double> surface;
+    surface.reserve((N+1)*(N+1));
     for (int j=0;j<=N;++j) for (int i=0;i<=N;++i) {
         double x=2.*i/N-1,y=2.*j/N-1;
+        if (watershed) {
+            // Route on the actual inherited grade. Never bake transient P7
+            // damage or a previously published recipe into the new field.
+            dvec3 p=base.radius*glm::normalize(t.origin+s.radius*(x*t.right+y*t.forward));
+            surface.push_back(planet::height(p)+offset(p));
+            continue;
+        }
         double fade=1-glm::smoothstep(.60,1.,x*x+y*y);
         double elevation=shape(s.profile,x,y,s.seed);
         if (s.profile==Profile::Gorge && base.rivers) {
@@ -109,9 +120,20 @@ void Geology::add(const Body& base,Stamp s) {
             elevation=.52*above+.38*terrace+.10*above*noise(dvec3(x,y,.2)*25.,s.seed)
                       -.04*(1-glm::smoothstep(-10.,4.,bank));
         }
-        t.grid.push_back(float(s.height*fade*elevation));
+        surface.push_back(float(s.height*fade*elevation));
     }
-    if (s.erosion) erode(t.grid,N+1,2*s.radius/N,s.erosion);
+    if (watershed) {
+        auto before=surface;
+        erode(surface,N+1,2*s.radius/N,s.erosion);
+        double peak=s.height;
+        for (size_t i=0;i<surface.size();++i) {
+            surface[i]-=before[i];
+            peak=std::max(peak,std::abs(surface[i]));
+        }
+        // One scale for all fluxes preserves mass under the author's limit.
+        for (auto& delta:surface) delta*=s.height/peak;
+    } else if (s.erosion) erode(surface,N+1,2*s.radius/N,s.erosion);
+    t.grid.assign(surface.begin(),surface.end());
     // Dune phase must not bury an existing survey point. Restore its
     // datum after transport, with a continuous fade to the tile perimeter.
     if (s.profile==Profile::Dune) {

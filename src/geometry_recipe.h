@@ -102,7 +102,7 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
     for (auto& v:stamps) {
         if (!v.is(Value::Object) || v.members.size()!=7) fail("expected seven stamp fields");
         auto& name=property(v,"profile",Value::String).s;
-        constexpr std::string_view names[]={"sculpt","glacial","gorge","dune","shelf","drift","soil","cut","strata"};
+        constexpr std::string_view names[]={"sculpt","glacial","gorge","dune","shelf","drift","soil","cut","strata","watershed"};
         auto index=std::find(std::begin(names),std::end(names),name);
         if (index==std::end(names)) fail("unknown profile "+name);
         Frame location;
@@ -116,6 +116,8 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
         }
         auto radius=number(v,"radius",1,10000);
         auto height=number(v,"height",-std::min(500.,radius),std::min(500.,radius));
+        if (name=="watershed" && (height<=0 || number(v,"erosion",0,128,true)==0))
+            fail("watershed requires positive depth and steps");
         expansion+=2*std::abs(height);
         if (expansion>1500) fail("cumulative height envelope");
         field->add(body,{location.up,location.forward,radius,height,Geology::Profile(index-names),

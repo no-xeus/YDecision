@@ -78,6 +78,23 @@ int main() {
         require(steep>3);
         printf("bedded wall maximum rise %.3f m/m\n",steep);
     }
+    auto runoff=beds;
+    Geology::Stamp rain{{1,0,0},{0,1,0},128,1.5,Geology::Profile::Watershed,0,32};
+    runoff.add(dry,rain);
+    Geology natural;
+    natural.add(dry,rain);
+    auto& delta=runoff.layers().back().grid;
+    require(natural.layers().front().grid!=delta);
+    double balance=0, moved=0, peak=0;
+    for (size_t i=0;i<delta.size();++i) {
+        double d=delta[i];
+        if (i%257==0 || i%257==256 || i/257==0 || i/257==256) require(d==0);
+        peak=std::max(peak,std::abs(d));
+        balance+=d;
+        moved+=std::max(0.,d);
+    }
+    printf("watershed gain %.3f m3 balance %.8f m3 peak %.4f m\n",moved,balance,peak);
+    require(moved>500 && std::abs(balance)<.001 && peak<=1.5);
     Geology dunes;
     dunes.add(b,{{1,0,0},{0,1,0},210,7,Geology::Profile::Dune,73,16});
     require(dunes.offset({b.radius,0,0})==0);

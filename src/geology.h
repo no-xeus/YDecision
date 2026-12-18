@@ -11,7 +11,7 @@ struct Body;
 class Geology {
 public:
     float density=1;
-    enum class Profile { Sculpt, Glacial, Gorge, Dune, Shelf, Drift, Soil, Cut, Strata };
+    enum class Profile { Sculpt, Glacial, Gorge, Dune, Shelf, Drift, Soil, Cut, Strata, Watershed };
     struct Stamp {
         glm::dvec3 centre, along;
         double radius, height;
