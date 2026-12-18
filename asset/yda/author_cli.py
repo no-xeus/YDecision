@@ -97,6 +97,13 @@ def _out(a, command, result, diagnostics=(), ok=True, summary=None):
 def _xyz(s): return [float(v) for v in s.split(',')]
 
 
+def _progress(a, default):
+    """With YD_PROGRESS set (the MCP server sets it), log lines go to stderr even with --json: stdout keeps the one
+    JSON result and the server turns each line into a progress notification."""
+    if os.environ.get('YD_PROGRESS'): return lambda *x: print(*x, file=sys.stderr, flush=True)
+    return default
+
+
 def capabilities():
     return dict(schemas=SCHEMAS, units='metres, degrees, bytes; ship axes x right, y up, z back (-z forward)',
                 exit_status={'0': 'ok', '1': 'checks failed', '2': 'bad input', '3': 'external service or Blender failed'},
@@ -163,7 +170,7 @@ def _workspace(a):
              '  references: %s' % ', '.join('%s (%s, %d landmarks%s)' % (x['id'], x['kind'], x['landmarks'], ', calibrated' if x['calibrated'] else '') for x in r['references'])]
         return _out(a, 'workspace inspect', r, summary='\n'.join(s))
     if a.op == 'build':
-        r = W.build(a.id, a.piece, a.texture_max, log=None, blender=not a.no_blender_bake)
+        r = W.build(a.id, a.piece, a.texture_max, log=_progress(a, None), blender=not a.no_blender_bake)
         diag = []
         for p, x in r['pieces'].items():
             for f in x.get('fails', []): diag.append(('ASSET_' + f, 'error', '%s: check %s failed' % (p, f)))
@@ -216,7 +223,7 @@ def _workspace(a):
         shots = {}
         for sh in a.shot:
             n, e, t = sh.split(':'); shots[n] = (_xyz(e), _xyz(t))
-        r = W.engine(a.id, shots, a.lift, a.size, log=None if a.json else print)
+        r = W.engine(a.id, shots, a.lift, a.size, log=_progress(a, None if a.json else print))
         return _out(a, 'workspace engine', r, summary='\n'.join('%-12s %s' % kv for kv in r.items()))
     if a.op == 'review':
         e = W.review(a.id, a.piece, a.gate, a.state, a.by, a.notes, a.evidence)
@@ -242,7 +249,7 @@ def _material(a):
     if a.op == 'acquire':
         cov = _xyz(a.coverage) if a.coverage else None
         if cov and len(cov) == 1: cov = cov * 2
-        m = L.acquire(a.provider, a.id, a.resolution, a.purpose, a.out, coverage_m=cov, log=lambda *x: None if a.json else print(*x))
+        m = L.acquire(a.provider, a.id, a.resolution, a.purpose, a.out, coverage_m=cov, log=_progress(a, lambda *x: None if a.json else print(*x)))
         probs = L.verify(m)
         return _out(a, 'material acquire', L.inspect(m), [(p.split(':')[0], 'warn' if p.startswith('SCALE') else 'error', p) for p in probs],
                     summary='%s -> %s' % (a.id, m['_path']))

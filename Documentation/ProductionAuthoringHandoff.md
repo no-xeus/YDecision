@@ -174,7 +174,7 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
    * Colour space of imported textures other than base colour: emission and opacity maps have no case yet.
    * MSF-33 UVs against the brief: the ailerons and flaps warn UV_STRETCH (71–82% of their surface over 2:1), and the
      exterior gets about 25–64 px/m where the brief asks 512–1,024 px/m (`yd-asset uv`).
-8. **§25 authoring MCP** (evaluated, Documentation/AuthoringMCP.md; adoption PROPOSED). If adopted: progress messages
-   for builds, schemas from argparse, reference and acquire tools, a recorded session through Claude Code and Codex.
+8. **§25 authoring MCP** (evaluated, Documentation/AuthoringMCP.md; adoption PROPOSED). Long calls fixed (0.2.0: concurrent, progress,
+   cancel). If adopted: schemas from argparse, reference and acquire tools, a recorded session through Claude Code and Codex.
 
 Push: `git push -u origin feature/production-authoring` (the branch was created tracking the msf33 branch; `-u` fixes it).

@@ -25,7 +25,8 @@ build` always has, so the two servers never fight over one Blender.
 It uses the standard library only (no new dependency to pin) and opens no network port: the MCP client starts it as a
 child process.
 
-Each tool runs the matching `yd-asset` command in-process with `--json`, and its result carries that `command`. So any
+Each tool runs the matching `yd-asset` command as a child process with `--json`, and its result carries that
+`command`. So any
 answer an agent acts on can be reproduced by hand, and the CLI and the server cannot drift apart in behaviour.
 
 | Tool | Command | Kind |
@@ -83,14 +84,27 @@ Each of these is one more entry in `TOOLS`.
 
 ## Costs and limits found
 
-* **Long calls block.** A workspace build took 43 s, and a full aircraft build takes minutes. The prototype sends no
-  progress notifications, cannot be cancelled and handles one call at a time. Before heavy use, add progress messages
-  for `workspace_build` and `workspace_engine`.
+* **Long calls (fixed in 0.2.0).** In 0.1.0 a workspace build (43 s; a full aircraft takes minutes) blocked the
+  session, with no progress and no way to stop it. Now:
+  * Every call runs on its own thread in its own child process and process group, so the session keeps answering.
+  * A call that carries `_meta.progressToken` gets `notifications/progress` for each log line of the command (the
+    `YD_PROGRESS` switch sends them to stderr even with `--json`) and a heartbeat every 5 s.
+  * `notifications/cancelled` stops the child and everything it started, including Blender, and the call is not
+    answered, as the protocol asks.
+
+  Evidence:
+  * `test_mcp_server.LongCalls`: a ping is answered during a slow call; progress messages arrive in increasing order;
+    a silent command sends a heartbeat; no progress is sent without a token; cancelling ends the process and leaves
+    the call unanswered.
+  * The official SDK client: `uv_report` came back at 1.4 s while `workspace_build industrial_door` ran to 14.0 s,
+    with 9 progress messages that were the build's own log lines.
+  * A real build cancelled after 4 s: one headless Blender was running during the build and none after the cancel;
+    the next request was answered.
 * **Two argument descriptions.** Tool schemas are written by hand beside the argparse definitions. A flag renamed in
   the CLI breaks the tool until the schema follows; the tests catch the commands they call. Generating schemas from
   argparse would remove the duplicate.
-* **Shared process.** Commands run in-process, so a module-level cache or a crash in one call affects the next. This
-  is acceptable for the read tools; builds could move to a child process if it ever matters.
+* **Shared process (fixed in 0.2.0).** Calls no longer run in the server's process, so one call's crash or cached
+  state cannot affect the next. The cost is about 0.2–0.5 s of Python start-up per call.
 * **Trust stays where it was.** `workspace_build` runs the workspace's own Blender scripts, which is repository code,
   exactly as the CLI does. The server confines paths but does not sandbox those scripts.
 * **Network.** Only `material_search` reaches the internet. It is marked `openWorldHint` so clients can ask before
@@ -116,7 +130,6 @@ Both run beside Blender MCP (BlenderIntegration.md). The engine and the asset co
 
 ## Next, if adopted
 
-1. Progress notifications for builds and engine pictures; cancellation.
-2. Schemas generated from the argparse definitions.
+1. Schemas generated from the argparse definitions.
 3. Tools for reference annotation and calibration, and `material acquire` with a required `purpose`.
 4. A session through Claude Code and through Codex, recorded here.
