@@ -102,6 +102,8 @@ void main() {
         vec2 q = g - vec2(s);
         ivec2 nearest = s + ivec2(step(vec2(.5),q));
         Vertex sampleVertex = pc.vertices.v[fp.first + uint(nearest.y*(N+1)+nearest.x)];
+        uint bank=(sampleVertex.normal&15u) | ((sampleVertex.normal>>12)&240u);
+        if (!grass && bank<(fp.weather>>16)) continue;
         uint mask = scarMask(sampleVertex.normal,sampleVertex.parent_normal);
         float disturbance = float(mask&15u)/15.;
         maturity *= 1.-smoothstep(grass ? .12 : .04, grass ? .82 : .48, disturbance);
@@ -157,7 +159,7 @@ void main() {
             bool frond = float(flora_next(h2)&65535u) < 65536.*grove*patchiness;
             uint kind = frond ? FROND : grass_kind(biome,wet,uint(dry*15),flora_next(h2)>>24);
             if (!frond) p.up = n;  // align the tuft base with the local grade
-            p.look = kind | wet << 4 | uint(dry * 15) << 8 | uint(fade * 255) << 12 | fp.weather << 20;
+            p.look = kind | wet << 4 | uint(dry * 15) << 8 | uint(fade * 255) << 12 | (fp.weather & 2047u) << 20;
             if (!seen(at + up * p.size * .5, p.size + .5)) continue;
             put(away < GRASS_NEAR ? 0u : 1u, p);
         } else {

@@ -444,7 +444,8 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
             plants.push_back({p.offset, p.morph_from, p.centre, p.morph_to,
                               d.slot * terrain::VERTS, uint32_t(d.key.face) | (uint32_t(d.key.level) << 8) | (shift << 16), d.key.x, d.key.y,
                               (b.geology ? b.geology->density : 1.f) * (scene.ecology ? float(Ecology::productivity(scene.ecology->sample(d.centre))) : 1.f),
-                              uint32_t(p.hydro.y*63+.5f) | (uint32_t(p.hydro.z*31+.5f) << 6)});
+                              uint32_t(p.hydro.y*63+.5f) | (uint32_t(p.hydro.z*31+.5f) << 6) |
+                              (b.geology ? b.geology->woody_bank<<16 : 0u)});
         }
     }
 

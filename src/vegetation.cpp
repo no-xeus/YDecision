@@ -90,6 +90,8 @@ Vegetation::Potential Vegetation::cell(const Body& b, int, uint32_t face, uint32
         const Climate cl = planet::finish(base, glm::length(p) - b.radius - b.sea, b.rivers ? b.rivers->distance(d) : 1e9);
         return terrain::pack_surface(planet::classify(cl, base.dry), cl.moisture);
     };
+    if (b.geology && b.geology->woody_bank && b.rivers &&
+        terrain::pack_bank(b.rivers->distance(glm::normalize(pos(In,Jn))))<b.geology->woody_bank) return out;
     const uint32_t sf = surface(In, Jn);
     const uint32_t ba = sf & 15u, bb = sf >> 4 & 15u;
     if (std::min(ba, bb) > 13 || (BIOME_TREES[ba] + BIOME_SHRUBS[ba] + BIOME_TREES[bb] + BIOME_SHRUBS[bb]) <= 0) return out;

@@ -12,6 +12,7 @@ struct Body;
 class Geology {
 public:
     float density=1;
+    unsigned woody_bank=0; // minimum packed distance from the channel, zero disables
     std::vector<Clearing> clearings;
     enum class Profile { Sculpt, Glacial, Gorge, Dune, Shelf, Drift, Soil, Cut, Strata, Watershed };
     struct Stamp {

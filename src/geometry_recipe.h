@@ -67,9 +67,10 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
     auto angle=[&](const Value& v){ return number(v,"turn",-360,360); };
     const auto& format=property(*doc,"format",Value::String).s;
     const bool local=format=="yd-relief/2";
+    const bool bank=local && doc->get("bank_buffer_m");
     const bool clearings=local && doc->get("clearings");
     if (!doc->is(Value::Object) || (!local && format!="yd-relief/1") ||
-        doc->members.size()!=(local ? (clearings ? 9u : 8u) : 5u)) fail("expected yd-relief/1 or yd-relief/2");
+        doc->members.size()!=(local ? 8u+clearings+bank : 5u)) fail("expected yd-relief/1 or yd-relief/2");
     Settings settings{unsigned(number(*doc,"uploads",8,64,true)),number(*doc,"pixels",.5,2),{}};
     auto frame=[&](const Value& v) {
         return settings.region->anchor.at(body.radius,glm::dvec2(vector(v,"offset",2)),angle(v));
@@ -97,6 +98,7 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
     auto density=float(number(*doc,"density",0,2));
     auto field=std::make_shared<Geology>();
     field->density=density;
+    if (bank) field->woody_bank=64+unsigned(std::ceil(4*number(*doc,"bank_buffer_m",0,15)));
     double expansion=0;
     auto& stamps=property(*doc,"stamps",Value::Array).items;
     if (stamps.size()>Geology::limit) fail("stamp capacity");
@@ -160,6 +162,7 @@ inline std::string describe(const Region& region,const Body& b,const Weather& we
         .field("camera_ground_m",b.height(region.camera.up))
         .field("camera_water_depth_m",weather.water(region.camera.up,0).depth)
         .field("camera_offset_m",b.geology->offset(region.camera.up*b.radius));
+    if (b.geology->woody_bank) out.field("bank_buffer_m",.25*b.geology->woody_bank-16);
     vec("camera_up",region.camera.up);
     vec("camera_forward",region.camera.forward);
     out.key("stamps").begin_array();

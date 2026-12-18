@@ -60,6 +60,10 @@ static uint32_t pack_normal(vec3 n) {   // octahedral
     return uint32_t(x & 0xffff) | uint32_t(y & 0xffff) << 16;
 }
 
+uint32_t pack_bank(double metres) {
+    return uint32_t(glm::clamp(std::round(metres*4)+64,0.,255.));
+}
+
 uint32_t pack_surface(const Biomes& b, double moisture) {
     const uint32_t blend = uint32_t(std::clamp(int(std::lround(b.blend * 30)), 0, 15));
     const uint32_t wet = uint32_t(std::clamp(int(std::lround(moisture * 15)), 0, 15));
@@ -125,7 +129,7 @@ Mesh build(const Body& b, Key key) {
                 const Climate c = planet::finish(base, high[at(i, j)] - b.sea, b.rivers ? b.rivers->distance(d) : 1e9);
                 // Four low bits per octahedral component retain 12 bits per axis.
                 // Bank offset in 25 cm steps, saturated outside the flood zone.
-                auto bank = uint32_t(glm::clamp(std::round(c.river*4)+64,0.,255.));
+                auto bank = pack_bank(c.river);
                 banks[size_t(j*(N+1)+i)] = (bank&15) | ((bank>>4)<<16);
                 m.channel |= bank < 128;
                 cover[size_t(j * (N + 1) + i)] = pack_surface(planet::classify(c, base.dry), c.moisture);

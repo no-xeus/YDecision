@@ -1,0 +1,32 @@
+{
+  "geometry-local-0": {
+    "pose_sha256": "4730165c4ee1220e9aa37056baf6d2022ab7304747351268410918bf3a37f751",
+    "delta_draws": 0,
+    "gpu_p95_delta_ms": 0.0121,
+    "over_budget_p95": false
+  },
+  "geometry-local-1": {
+    "pose_sha256": "1f3b4b8d597091535cd2edd69d11f78f9c94117b9b953e7370339904f0c48c2d",
+    "delta_draws": 0,
+    "gpu_p95_delta_ms": 0.0002,
+    "over_budget_p95": false
+  },
+  "geometry-local-2": {
+    "pose_sha256": "546bbad25d44ea95167e7c6b0c01c1610379655d73e389d0ff4d1488027545ba",
+    "delta_draws": 0,
+    "gpu_p95_delta_ms": 0.0107,
+    "over_budget_p95": false
+  },
+  "geometry-local-3": {
+    "pose_sha256": "5439c262a6e84d5bff1e7216ad91a6184f8ffbe806a34ddb6be909a58028c367",
+    "delta_draws": 0,
+    "gpu_p95_delta_ms": 0.3527,
+    "over_budget_p95": false
+  },
+  "geometry-local-4": {
+    "pose_sha256": "b04852bd4128c5cb7bd4f37c893a41fcda5d6bcdbfac510c1daa41fe1ad99198",
+    "delta_draws": 0,
+    "gpu_p95_delta_ms": -0.0003,
+    "over_budget_p95": false
+  }
+}

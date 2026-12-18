@@ -39,6 +39,7 @@ struct Vertex {
     uint32_t surface;
 };
 static_assert(sizeof(Vertex) == 40);
+uint32_t pack_bank(double metres);
 uint32_t pack_surface(const Biomes& b, double moisture);
 
 struct Error {

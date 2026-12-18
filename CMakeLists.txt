@@ -321,3 +321,8 @@ target_link_libraries(yd-relief PRIVATE sim craft)
 add_test(NAME transect COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/transect_test.py"
   $<TARGET_FILE:yd-relief> "${CMAKE_SOURCE_DIR}/Documentation/geometry-landing.json" "${CMAKE_BINARY_DIR}/assets/geometry")
 set_tests_properties(transect PROPERTIES FIXTURES_REQUIRED formations)
+
+add_executable(bank_test tests/bank_test.cpp)
+target_include_directories(bank_test PRIVATE src)
+target_link_libraries(bank_test PRIVATE sim craft)
+add_test(NAME bank COMMAND bank_test "${CMAKE_SOURCE_DIR}/Documentation/geometry-bank.json")

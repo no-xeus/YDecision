@@ -20,7 +20,7 @@ public:
         float morph_to;
         uint32_t first, face_level, x, y;
         float productivity;
-        uint32_t weather;   // soil wetness and snow, six and five bits respectively
+        uint32_t weather;   // soil wetness and snow, six and five bits. Bits 16..23 hold the woody bank cutoff
     };
     static_assert(sizeof(Patch) == 56);
     static constexpr uint32_t MOST = 2048;   // patches with plants in one frame

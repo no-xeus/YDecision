@@ -1,0 +1,312 @@
+{
+  "geometry-local-0": {
+    "frames": 80,
+    "eye": [
+      14999324044.228594,
+      392970.3556682464,
+      -1338750.9126570022
+    ],
+    "cpu_ms": [
+      0.4946,
+      0.8103,
+      0.9026
+    ],
+    "wall_ms": [
+      9.1659,
+      13.379,
+      13.6312
+    ],
+    "gpu_ms": [
+      8.6,
+      12.4026,
+      12.4432
+    ],
+    "peak_draws": 89,
+    "terrain_draws": 89,
+    "vertices": 399165,
+    "triangles": 774656,
+    "peak_vram": 1669906432,
+    "peak_resident": 152,
+    "uploaded_bytes": 27268800,
+    "pending_frames": 8,
+    "peak_pending": 69,
+    "settle_render_ms": 177.482,
+    "rotation": [
+      -0.23031907956240835,
+      0.024909980760762104,
+      0.9671561567789334,
+      0.10460202126453776
+    ],
+    "fov": 1.0471975511965976,
+    "peak_queue_to_staging_ms": 41.902918,
+    "peak_gpu_copy_ms": 0.42812,
+    "draw_calls": 129,
+    "dispatches": 3,
+    "peak_draw_calls": 129,
+    "peak_dispatches": 9,
+    "stones": 0,
+    "stone_calls": 0,
+    "peak_asset_geometry_bytes": 0,
+    "peak_asset_pending": 0,
+    "asset_refused": 0,
+    "visible_plants": 0,
+    "peak_plants": 0,
+    "flora_indirect_draws": 0,
+    "peak_grass_detail": 0,
+    "flora_dispatches": 0,
+    "pending_high": 69,
+    "worker_ms_per_patch": 4.4902,
+    "peak_worker_latency_ms": 33.2802,
+    "peak_staging_ms": 0.6186,
+    "split_children": 119,
+    "merged_parents": 0
+  },
+  "geometry-local-1": {
+    "frames": 91,
+    "eye": [
+      14999560356.806946,
+      255588.82585245,
+      -870726.6818970074
+    ],
+    "cpu_ms": [
+      0.4327,
+      0.8103,
+      0.8211
+    ],
+    "wall_ms": [
+      7.5318,
+      9.2753,
+      9.9599
+    ],
+    "gpu_ms": [
+      7.2903,
+      9.1906,
+      9.2206
+    ],
+    "peak_draws": 78,
+    "terrain_draws": 78,
+    "vertices": 349830,
+    "triangles": 678912,
+    "peak_vram": 1669906432,
+    "peak_resident": 844,
+    "uploaded_bytes": 124144800,
+    "pending_frames": 19,
+    "peak_pending": 123,
+    "settle_render_ms": 203.545,
+    "rotation": [
+      -0.23140351166815598,
+      -0.010945334148491914,
+      0.9717099053857584,
+      -0.04596166036191686
+    ],
+    "fov": 1.0471975511965976,
+    "peak_queue_to_staging_ms": 213.447511,
+    "peak_gpu_copy_ms": 0.26616,
+    "draw_calls": 98,
+    "dispatches": 3,
+    "peak_draw_calls": 98,
+    "peak_dispatches": 3,
+    "stones": 0,
+    "stone_calls": 0,
+    "peak_asset_geometry_bytes": 0,
+    "peak_asset_pending": 0,
+    "asset_refused": 0,
+    "visible_plants": 0,
+    "peak_plants": 0,
+    "flora_indirect_draws": 0,
+    "peak_grass_detail": 0,
+    "flora_dispatches": 0,
+    "pending_high": 267,
+    "worker_ms_per_patch": 4.6657,
+    "peak_worker_latency_ms": 204.4692,
+    "peak_staging_ms": 0.2145,
+    "split_children": 133,
+    "merged_parents": 0
+  },
+  "geometry-local-2": {
+    "frames": 91,
+    "eye": [
+      14999563805.575386,
+      253583.8666258025,
+      -863896.2913706023
+    ],
+    "cpu_ms": [
+      0.692,
+      1.025,
+      1.0463
+    ],
+    "wall_ms": [
+      7.3037,
+      10.2089,
+      10.2456
+    ],
+    "gpu_ms": [
+      7.291,
+      9.8695,
+      9.9105
+    ],
+    "peak_draws": 61,
+    "terrain_draws": 61,
+    "vertices": 273585,
+    "triangles": 530944,
+    "peak_vram": 1669906432,
+    "peak_resident": 1824,
+    "uploaded_bytes": 175812000,
+    "pending_frames": 19,
+    "peak_pending": 103,
+    "settle_render_ms": 214.075,
+    "rotation": [
+      -0.23113834041900896,
+      -0.015570906856148469,
+      0.9705963979564106,
+      -0.06538537085667151
+    ],
+    "fov": 1.0471975511965976,
+    "peak_queue_to_staging_ms": 223.858432,
+    "peak_gpu_copy_ms": 0.23759999999999998,
+    "draw_calls": 100,
+    "dispatches": 4,
+    "peak_draw_calls": 100,
+    "peak_dispatches": 4,
+    "stones": 0,
+    "stone_calls": 0,
+    "peak_asset_geometry_bytes": 0,
+    "peak_asset_pending": 0,
+    "asset_refused": 0,
+    "visible_plants": 86,
+    "peak_plants": 90,
+    "flora_indirect_draws": 5,
+    "peak_grass_detail": 0,
+    "flora_dispatches": 1,
+    "pending_high": 268,
+    "worker_ms_per_patch": 4.9607,
+    "peak_worker_latency_ms": 218.0269,
+    "peak_staging_ms": 0.3862,
+    "split_children": 117,
+    "merged_parents": 0
+  },
+  "geometry-local-3": {
+    "frames": 74,
+    "eye": [
+      14999563844.09608,
+      253561.4724225567,
+      -863819.9999669351
+    ],
+    "cpu_ms": [
+      1.1456,
+      1.5792,
+      1.6822
+    ],
+    "wall_ms": [
+      9.3592,
+      10.5081,
+      10.5653
+    ],
+    "gpu_ms": [
+      8.9977,
+      10.0475,
+      10.0679
+    ],
+    "peak_draws": 391,
+    "terrain_draws": 391,
+    "vertices": 1753635,
+    "triangles": 3403264,
+    "peak_vram": 1669906432,
+    "peak_resident": 1872,
+    "uploaded_bytes": 8611200,
+    "pending_frames": 2,
+    "peak_pending": 12,
+    "settle_render_ms": 85.318,
+    "rotation": [
+      -0.19220519878069606,
+      -0.1293234205921327,
+      0.8071083026158873,
+      -0.5430550637794707
+    ],
+    "fov": 1.0471975511965976,
+    "peak_queue_to_staging_ms": 33.300462,
+    "peak_gpu_copy_ms": 0.22712,
+    "draw_calls": 471,
+    "dispatches": 4,
+    "peak_draw_calls": 471,
+    "peak_dispatches": 4,
+    "stones": 1162,
+    "stone_calls": 2,
+    "peak_asset_geometry_bytes": 0,
+    "peak_asset_pending": 0,
+    "asset_refused": 0,
+    "visible_plants": 14258,
+    "peak_plants": 14258,
+    "flora_indirect_draws": 5,
+    "peak_grass_detail": 6,
+    "flora_dispatches": 1,
+    "pending_high": 48,
+    "worker_ms_per_patch": 4.7748,
+    "peak_worker_latency_ms": 24.928,
+    "peak_staging_ms": 0.2236,
+    "split_children": 9,
+    "merged_parents": 0
+  },
+  "geometry-local-4": {
+    "frames": 72,
+    "eye": [
+      14999563844.575682,
+      253561.19360395375,
+      -863819.0501022602
+    ],
+    "cpu_ms": [
+      0.7692,
+      0.8581,
+      1.1509
+    ],
+    "wall_ms": [
+      6.9797,
+      7.1997,
+      7.2352
+    ],
+    "gpu_ms": [
+      6.7669,
+      6.8195,
+      6.8799
+    ],
+    "peak_draws": 200,
+    "terrain_draws": 200,
+    "vertices": 897000,
+    "triangles": 1740800,
+    "peak_vram": 1669906432,
+    "peak_resident": 1872,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 44.877,
+    "rotation": [
+      -0.2197363984871091,
+      -0.07337098017534531,
+      0.9227173496395091,
+      -0.30809950847455664
+    ],
+    "fov": 1.0471975511965976,
+    "peak_queue_to_staging_ms": 0,
+    "peak_gpu_copy_ms": 0,
+    "draw_calls": 257,
+    "dispatches": 4,
+    "peak_draw_calls": 257,
+    "peak_dispatches": 4,
+    "stones": 55,
+    "stone_calls": 2,
+    "peak_asset_geometry_bytes": 0,
+    "peak_asset_pending": 0,
+    "asset_refused": 0,
+    "visible_plants": 166,
+    "peak_plants": 14258,
+    "flora_indirect_draws": 5,
+    "peak_grass_detail": 7,
+    "flora_dispatches": 1,
+    "pending_high": 0,
+    "worker_ms_per_patch": null,
+    "peak_worker_latency_ms": 0,
+    "peak_staging_ms": 0.0001,
+    "split_children": 0,
+    "merged_parents": 0
+  }
+}

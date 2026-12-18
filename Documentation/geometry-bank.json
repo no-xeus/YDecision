@@ -1,0 +1,10 @@
+{
+  "format":"yd-relief/2", "uploads":64, "pixels":0.85, "density":0.42, "bank_buffer_m":6,
+  "anchor":{"up":[-0.43599946759965,0.253485,-0.86351017308879],"forward":[0,1,0]},
+  "camera":[0,-14],
+  "stamps":[
+    {"offset":[0,0],"profile":"gorge","turn":0,"radius":175,"height":31,"seed":92,"erosion":8},
+    {"offset":[0,0],"profile":"watershed","turn":0,"radius":175,"height":3,"seed":0,"erosion":32}
+  ],
+  "formations":[]
+}
