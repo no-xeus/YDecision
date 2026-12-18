@@ -9,7 +9,7 @@ struct Body;
 // support test uses chord distance first to reject the opposite hemisphere.
 class Geology {
 public:
-    enum class Profile { Sculpt, Glacial, Gorge, Dune, Shelf, Drift };
+    enum class Profile { Sculpt, Glacial, Gorge, Dune, Shelf, Drift, Soil };
     struct Stamp {
         glm::dvec3 centre, along;
         double radius, height;

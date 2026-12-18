@@ -9,3 +9,5 @@ G2 · Geometry and weather tests and parity passed. 16 steps moved 16842.4 m sum
 G3 · Adaptive pruning retains 100 m contact range and original morph distances. G3 dry plain has small visible ripples and 253 terrain draws at 540p. Geometry, world, conflict and parity passed. Parent residual is an estimate. Skirts remain necessary and visual crack freedom is unproven.
 
 G4 · G4 shows the exit and grass under a faceted vault. 22 m passage, 5760 triangles, 1453440 bytes. Sim walked from -14 to +17.794 m. Wall and roof rays hit, corridor ray clear. Single LOD keeps COLL on render mesh. Low texel density and arch UV warning. This covers a rock shell above ground only. Subsurface cuts, stacked levels and SDF comparisons remain open.
+
+G5 · Geometry, ecology, parity passed. G5 shows angular stones and a thin twig. Two survey soil patches sample signed centimetre-scale relief, while near blades contribute small tapered debris with zero additional vertices. No physics for litter. Existing mud and weather shading retained. Snow drift is static.

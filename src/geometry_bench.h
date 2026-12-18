@@ -53,6 +53,8 @@ inline void landscape(Body& b,const std::vector<Place>& spots) {
     stamp(12,P::Shelf,130,14,42);
     stamp(10,P::Dune,210,4,73);
     stamp(11,P::Drift,24,.24,27);
+    stamp(8,P::Soil,26,.095,52);
+    stamp(9,P::Soil,26,.085,93);
     b.geology=field;
     b.high+=300;
     b.low-=30;

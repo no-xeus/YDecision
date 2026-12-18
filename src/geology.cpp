@@ -29,6 +29,7 @@ static double shape(Geology::Profile profile,double x,double y,uint32_t seed) {
         return .43*std::sin(phase)+.12*std::sin(2*phase+.3)+detail;
     }
     case P::Shelf: return glm::smoothstep(.12,.25,x+warp)*(.84+detail);
+    case P::Soil: return .61*grain(12)+.26*grain(29)-.42*glm::smoothstep(.21,.57,grain(7));
     case P::Drift: return .5+.4*grain(5)+detail;
     default: throw std::invalid_argument("geology profile");
     }

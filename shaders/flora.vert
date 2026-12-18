@@ -46,7 +46,27 @@ void main() {
     uint m = 0u;
     float size = p.size * (1 - fade);   // grows out of the ground at the edge of where plants are made
 
-    if (draw <= 1u) {
+    // Repurpose three near blades for sub-step debris, without increasing
+    // the indirect vertex budget. The same cell edits and soil cover apply.
+    if (draw==0u && v>=234u && (p.seed & 3u)!=0u) {
+        uint q=(v-234u)/6u;
+        uint piece=q/3u;
+        vec3 r=rand3(p.seed+piece*3571u);
+        float angle=(float(q%3u)+c.x)*2.0943951;
+        float visibility=1.-smoothstep(8.,18.,length(p.pos));
+        bool wood=piece==0u && wet>.32;
+        float length_=wood ? .23+.29*r.x : .04+.07*r.z;
+        float radius=wood ? .018 : length_*.34;
+        vec3 along=normalize(ax*(.3+r.y)+ay*(r.x-.5));
+        vec3 across=cross(up,along);
+        n=up*cos(angle)+across*sin(angle);
+        vec3 root=(ax*(r.x-.5)+ay*(r.z-.5))*.34;
+        local=root+visibility*(along*(c.y-.5)*length_+n*radius*(1.-.6*c.y)+up*.009);
+        colour=wood ? vec3(.14,.08,.037) : mix(vec3(.26,.205,.135),vec3(.11,.105,.094),r.x);
+        colour*=1.-.33*clamp(pc.frame.weather.y+wet*.5,0.,1.);
+        m=1u;
+        ext=vec3(c,.75);
+    } else if (draw <= 1u) {
         // Blades: near sixteen of three segments, far six of one, wider.
         uint segs = draw == 0u ? 3u : 1u, per = segs * 6u, blade = v / per, seg = (v % per) / 6u;
         vec3 r = rand3(p.seed + blade * 7919u);

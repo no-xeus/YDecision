@@ -42,6 +42,15 @@ int main() {
     }
     require(change>100 && std::abs(mass)<.01);
     printf("transport L1 %.4f residual %.7f\n",change,mass);
+    Geology soil;
+    soil.add(b,{{1,0,0},{0,1,0},26,.095,Geology::Profile::Soil,52,16});
+    double variation=0;
+    for (int i=0;i<60;++i) {
+        double h=soil.offset({b.radius,i*.375,0});
+        require(std::abs(h)<.10);
+        variation+=std::abs(h);
+    }
+    require(variation>.1);
     auto level=max_level(b);
     double worst=0, chord=0;
     auto start=std::chrono::steady_clock::now();
