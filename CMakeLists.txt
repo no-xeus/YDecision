@@ -308,3 +308,9 @@ target_link_libraries(grass_test PRIVATE sim craft)
 set(grass_views "${CMAKE_SOURCE_DIR}/Documentation/evidence/planetary-geometry/grass")
 add_test(NAME grass COMMAND grass_test "${CMAKE_SOURCE_DIR}/models/grass/grass.bin"
   "${grass_views}/meadow.json" "${grass_views}/savanna.json" "${grass_views}/bank.json")
+
+add_executable(landing_test tests/landing_test.cpp)
+target_include_directories(landing_test PRIVATE src)
+target_link_libraries(landing_test PRIVATE sim craft)
+add_test(NAME landing COMMAND landing_test "${CMAKE_SOURCE_DIR}/Documentation/geometry-landing.json" "${CMAKE_BINARY_DIR}/assets/geometry")
+set_tests_properties(landing PROPERTIES FIXTURES_REQUIRED formations)

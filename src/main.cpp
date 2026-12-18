@@ -9,6 +9,7 @@
 #include "geometry_bench.h"
 #include "geometry_recipe.h"
 #include "passage_trial.h"
+#include "landing_trial.h"
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -31,7 +32,7 @@ using Clock = std::chrono::steady_clock;
 
 struct Options {
     std::string relief;
-    std::string shots, descent, only;   // only: pictures whose name has this in it
+    std::string shots, descent, landing, only;   // only: pictures whose name has this in it
     std::string assets = YD_ASSETS;     // where the benchmark assets are (cmake --build build --target assets)
     std::string asset_bench;            // folder for the asset benchmark's pictures and numbers
     std::string asset_stream;           // folder for the streaming and lifecycle benchmark (many distinct assets)
@@ -2411,6 +2412,82 @@ static void descent(const Options& o, const World& world) {
     printf("frames that waited for finer ground: %d of %d, most patches awaited %zu\n", waiting, frames, worst_missing);
 }
 
+// Fixed approach for comparing residency with a real terminal descent. The
+// distant trajectory is a prescribed transform. The last 24 m run in Jolt.
+static void landing(const Options& o, World& world) {
+    auto input=craft::json::read_file(o.relief);
+    if (!input) throw std::runtime_error("cannot read landing recipe");
+    auto& b=world.bodies.front();
+    auto config=survey::recipe(b,{},*input);
+    if (!config.region) throw std::invalid_argument("landing requires yd-relief/2");
+    const auto& region=*config.region;
+    std::filesystem::create_directories(o.landing);
+    auto folder=o.assets+"/geometry";
+    LandingTrial flight(world,region,folder);
+    Ecology state(b.radius);
+    state.weather.emplace(b);
+    if (state.weather->water(region.camera.up,0).depth>0)
+        throw std::runtime_error("landing point flooded");
+    Gpu gpu(nullptr,o.size,false,o.validate);
+    Renderer renderer(gpu,world);
+    renderer.upload_budget=config.uploads;
+    renderer.pixel_budget=config.pixels;
+    renderer.measure_geometry();
+    Scene scene;
+    scene.ecology=&state;
+    for (auto& rock:region.formations) {
+        auto id=renderer.assets().add(folder+"/"+rock.mesh+".yda");
+        scene.props.push_back({id,0x6a020001u+uint32_t(scene.props.size()),rock.position(b),rock.rotation()});
+    }
+    std::ofstream metrics(o.landing+"/landing.jsonl"), physics(o.landing+"/flight.csv");
+    physics<<"frame,scripted,altitude_m,legs,speed_m_s,rescues,tiles_built,collision_ms,waits,terrain_pending\n";
+    constexpr int approach=900,terminal=720;
+    // Keep the twelve readbacks until the timed run has finished. PNG
+    // encoding must not hold up the next frame's worker collection.
+    std::vector<std::pair<int,std::vector<uint8_t>>> pictures;
+    for (int i=-60;i<approach+terminal;++i) {
+        double begin=thread_ms();
+        auto start=Clock::now();
+        if (i<approach) {
+            double t=glm::smoothstep(0.,double(approach),double(i));
+            scene.ship=flight.start;
+            scene.ship.pos+=region.camera.up*std::expm1((1-t)*std::log1p(3000000.));
+        } else {
+            flight.step();
+            flight.step();
+            scene.ship=flight.sim.ship_now();
+        }
+        auto& cam=scene.cam;
+        double height=b.altitude(scene.ship.pos);
+        double angle=.28+1.14*glm::smoothstep(60.,35000.,height);
+        auto up=region.camera.up;
+        auto look=region.camera.forward*std::cos(angle)-up*std::sin(angle);
+        cam.pos=scene.ship.pos-28.*look;
+        cam.look_along(look,up);
+        renderer.replay_time(17.+std::max(i,0)/60.);
+        renderer.draw(scene,[](VkCommandBuffer){});
+        if (i<0) continue;
+        survey::sample(metrics,i,cam,renderer,gpu,thread_ms()-begin,
+                       std::chrono::duration<double,std::milli>(Clock::now()-start).count());
+        const auto& stats=flight.sim.stats;
+        physics<<i<<','<<(i<approach)<<','<<height<<','<<scene.ship.legs<<',';
+        if (i>=approach) physics<<glm::length(scene.ship.vel);
+        physics<<','<<stats.rescued<<','<<stats.built<<','<<stats.collision_ms<<','<<stats.waited
+               <<','<<renderer.stats.missing<<'\n';
+        if (i%150==0 || i==approach+terminal-1) {
+            auto& picture=pictures.emplace_back();
+            picture.first=i;
+            gpu.read_back(picture.second);
+        }
+    }
+    for (auto& [i,rgba]:pictures)
+        save_png(o.landing+"/flight-"+std::to_string(i)+".png",gpu.size,rgba);
+    if (!metrics.flush() || !physics.flush()) throw std::runtime_error("landing log write failed");
+    printf("terminal contact step %d, %d legs, rescues %d, impact %d\n",flight.first_contact,
+           scene.ship.legs,flight.sim.stats.rescued,flight.impact);
+    if (!flight.landed()) throw std::runtime_error("terminal descent did not settle");
+}
+
 static std::string metres(double m) {
     char s[48];
     if (m < 10e3)
@@ -3128,6 +3205,7 @@ int main(int argc, char** argv) {
         else if (a == "--only" && next) o.only = argv[++i];
         else if (a == "--overlay" && next) o.overlay = uint32_t(std::clamp(std::atoi(argv[++i]), 0, 3));
         else if (a == "--relief" && next) o.relief=argv[++i];
+        else if (a == "--landing" && next) o.landing=argv[++i];
         else if (a == "--descent" && next) o.descent = argv[++i];
         else if (a == "--size" && next && sscanf(next, "%ux%u", &o.size.width, &o.size.height) == 2 && o.size.width && o.size.height) ++i;
         else if (a == "--no-vsync") o.vsync = false;
@@ -3140,12 +3218,14 @@ int main(int argc, char** argv) {
         else if (a == "--asset-diverse" && next) o.asset_diverse = argv[++i];
         else if (a == "--asset-assembly" && i + 2 < argc) o.asset_assembly = argv[++i], o.assembly_out = argv[++i];
         else {
-            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--relief survey.json] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder | --asset-assembly manifest.yds folder | --asset-diverse folder] [--assets folder]\n");
+            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--relief survey.json] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --landing folder --relief region.json | --asset-bench folder | --asset-stream folder | --asset-assembly manifest.yds folder | --asset-diverse folder] [--assets folder]\n");
             return 2;
         }
     }
     try {
-        if (!o.relief.empty() && (o.shots.empty() || !(o.only=="geometry" || o.only.starts_with("geometry-"))))
+        if (!o.landing.empty() && (o.relief.empty() || !o.shots.empty() || !o.descent.empty()))
+            throw std::invalid_argument("--landing requires a separate --relief region.json run");
+        if (o.landing.empty() && !o.relief.empty() && (o.shots.empty() || !(o.only=="geometry" || o.only.starts_with("geometry-"))))
             throw std::invalid_argument("--relief requires --shots with --only geometry");
         World world;
         if (!o.asset_bench.empty()) asset_bench(o, world);
@@ -3154,6 +3234,7 @@ int main(int argc, char** argv) {
         else if (!o.asset_assembly.empty()) asset_assembly(o, world);
         else if (!o.asset_diverse.empty()) asset_diverse(o, world);
         else if (!o.shots.empty()) shots(o, world);
+        else if (!o.landing.empty()) landing(o,world);
         else if (!o.descent.empty()) descent(o, world);
         else play(o, world);
     } catch (const std::exception& e) {
