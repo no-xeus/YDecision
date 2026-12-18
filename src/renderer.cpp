@@ -364,6 +364,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const dvec3 right = cam.rot * dvec3(1, 0, 0), up = cam.rot * dvec3(0, 1, 0), back = cam.rot * dvec3(0, 0, 1);
     terrain::View view;
     view.pos = cam.pos;
+    view.focal = gpu_.size.height/(2*ty);
     view.planes[0] = glm::normalize(right - back * tx);
     view.planes[1] = glm::normalize(-right - back * tx);
     view.planes[2] = glm::normalize(up - back * ty);

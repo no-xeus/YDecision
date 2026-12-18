@@ -40,7 +40,13 @@ struct Vertex {
 static_assert(sizeof(Vertex) == 40);
 uint32_t pack_surface(const Biomes& b, double moisture);
 
+struct Error {
+    double bend=0, slope=0;
+    double threshold(double distance,double pitch,double focal) const;
+};
+
 struct Mesh {
+    Error error;
     bool channel = false;
     Key key;
     std::vector<Vertex> verts;
@@ -65,6 +71,7 @@ struct Draw {
 struct View {
     glm::dvec3 pos;                // world
     glm::dvec3 planes[4];          // inward normals of the sides of the picture, through the camera
+    double focal=0; // vertical focal length in pixels, zero disables screen-space pruning
 };
 
 class Streamer {
@@ -87,6 +94,7 @@ private:
         double reach;
         uint64_t used;
         bool channel;
+        Error error;
     };
     struct Wish {
         double order;   // smaller first

@@ -10,6 +10,11 @@ void require(bool ok) {
 }
 
 int main() {
+    Error flat{},rough{.4,.6};
+    require(flat.threshold(90,.4,1200)==90);
+    require(flat.threshold(800,5,1200)==480);
+    require(rough.threshold(800,5,1200)==800);
+    require(rough.threshold(800,5,300)<800);
     World world;
     auto b=world.bodies[0];
     auto field=std::make_shared<Geology>();

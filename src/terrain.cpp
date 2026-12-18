@@ -52,6 +52,16 @@ uint32_t pack_surface(const Biomes& b, double moisture) {
     return uint32_t(b.a) | uint32_t(b.b) << 4 | blend << 8 | wet << 12;
 }
 
+// Parent interpolation residual includes curvature and displacement. A
+// steep face gets a larger allowance for unresolved silhouette detail.
+// Never prune contact or let this heuristic skip two successive levels.
+double Error::threshold(double distance,double pitch,double focal) const {
+    if (focal<=0 || distance<=100) return distance;
+    double pixels=focal*(bend+.12*pitch*slope)/distance;
+    double weight=glm::smoothstep(.15,.85,pixels);
+    return std::max(100.,distance*(.60+.40*weight));
+}
+
 Mesh build(const Body& b, Key key) {
     constexpr int B = 2, W = N + 1 + 2 * B;   // a border of two, for normals that agree with the neighbours
     static thread_local std::array<dvec3, W * W> pos;
@@ -117,7 +127,10 @@ Mesh build(const Body& b, Key key) {
             o.pos = vec3(p - m.centre);
             o.height = float(high[at(i, j)]);
             o.morph = vec3(parent - p);
-            o.normal = pack_normal(vec3(normal(i, j, 1)));
+            auto fine=normal(i,j,1);
+            m.error.bend=std::max(m.error.bend,glm::length(parent-p));
+            m.error.slope=std::max(m.error.slope,1.-glm::dot(fine,glm::normalize(p)));
+            o.normal = pack_normal(vec3(fine));
             o.parent_normal = pack_normal(vec3(glm::normalize(normal(i - a, j - c, 2) + normal(i + a, j + c, 2))));
             if (planet) {
                 auto bits = banks[size_t(j*(N+1)+i)];
@@ -286,6 +299,7 @@ std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
                 n.centre = m.centre;
                 n.reach = m.reach;
                 n.channel = m.channel;
+                n.error = m.error;
                 n.used = frame_;
                 out.emplace_back(n.slot,std::move(m));
             }
@@ -294,7 +308,7 @@ std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
         if (!free_some()) continue;
         const uint32_t slot = free_.back();
         free_.pop_back();
-        nodes_[m.key.id()] = {m.key, slot, m.centre, m.reach, frame_, m.channel};
+        nodes_[m.key.id()] = {m.key, slot, m.centre, m.reach, frame_, m.channel, m.error};
         out.emplace_back(slot, std::move(m));
     }
     return out;
@@ -316,7 +330,8 @@ void Streamer::visit(Node& n, const View& view, const dvec3& local, std::vector<
     bool seen = true;
     for (const dvec3& p : view.planes) seen &= glm::dot(p, to) > -n.reach;
 
-    const double split = range(b, n.key.level);
+    const double limit=range(b,n.key.level);
+    const double split=n.error.threshold(limit,limit/(DETAIL*N),view.focal);
     const bool can_split = n.key.level < max_level(b);
     if (can_split && d < split) {
         Node* child[4];
