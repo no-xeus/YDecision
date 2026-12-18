@@ -51,7 +51,10 @@ public:
     // Checks only (Flora::readable before the renderer is made): the trees the last frame drew, world, with tall and kind.
     struct DrawnTree { glm::dvec3 root; double size; uint32_t kind; };
     std::vector<DrawnTree> trees_drawn();
+    void measure_geometry() { flora_.measure=true; }
     struct Stats {
+        double build_ms=0, latency_ms=0, staging_ms=0;
+        size_t pending=0, plants=0, splits=0, merges=0;
         size_t patches = 0, missing = 0, resident = 0, uploaded = 0, flora_patches = 0;
     } stats;
 
@@ -74,6 +77,7 @@ private:
     Gpu& gpu_;
     const World& world_;
     terrain::Streamer streamer_;
+    std::unordered_set<uint64_t> last_draws_;
     Sky sky_;
     Flora flora_;
     glm::dvec3 last_eye_{0};

@@ -3,6 +3,7 @@
 // Patches are made by worker threads; until all four are there the larger one stays, so there are never holes.
 #include "world.h"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -47,6 +48,7 @@ struct Error {
 
 struct Mesh {
     Error error;
+    double build_ms=0, latency_ms=0;
     bool channel = false;
     Key key;
     std::vector<Vertex> verts;
@@ -84,6 +86,8 @@ public:
     // Patches to draw now. Also decides what the workers do next.
     std::vector<Draw> select(const View& view);
     size_t missing() const { return missing_; }   // patches this view still waits for
+    static constexpr size_t MAX_QUEUE=256, MAX_BUSY=128;
+    size_t pending() const { return pending_; }
     size_t resident() const { return nodes_.size(); }
 
 private:
@@ -99,6 +103,7 @@ private:
     struct Wish {
         double order;   // smaller first
         Key key;
+        std::chrono::steady_clock::time_point requested{};
     };
     void work();
     void visit(Node& n, const View& view, const glm::dvec3& local, std::vector<Draw>& out);
@@ -113,7 +118,7 @@ private:
     glm::dvec3 last_eye_{0}, ahead_{0};
     double lead_ = 0;
     uint64_t frame_ = 0;
-    size_t missing_ = 0;
+    size_t missing_ = 0, pending_ = 0;
 
     std::mutex lock_;
     std::condition_variable wake_;

@@ -13,3 +13,5 @@ G4 · G4 shows the exit and grass under a faceted vault. 22 m passage, 5760 tria
 G5 · Geometry, ecology, parity passed. G5 shows angular stones and a thin twig. Two survey soil patches sample signed centimetre-scale relief, while near blades contribute small tapered debris with zero additional vertices. No physics for litter. Existing mud and weather shading retained. Snow drift is static.
 
 G6 · Four focused tests and parity passed. G6 reveals angular roots and regular branches. Near woody vertex invocations rise 312 to 840 per instance. Foliage and needles remain masked planes. Fallen trees, actual bone reduction and physical branch contacts remain open. See research notes for hardware exclusions.
+
+G7 · 256 queued plus 128 running or ready, priority replaced per selection, motion lead capped at 640 m. Three tests and parity passed. G7 shows the arch silhouette on a snowy shore. Frustum, horizon and existing GPU vegetation culling only. No depth-pyramid occlusion.

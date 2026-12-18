@@ -33,6 +33,8 @@ public:
     // Checks only (yd --craft-bench): the plants' buffer readable by the processor, and the trees the last frame made,
     // as the shader wrote them (root from the camera, tall, kind). Call with the card idle.
     static inline bool readable = false;
+    bool measure=false;
+    uint32_t previous=0;
     struct Drawn { glm::vec3 pos; float size; uint32_t kind; };
     std::vector<Drawn> trees() const;
 
@@ -50,5 +52,6 @@ private:
     Buffer changes_[Gpu::FRAMES];
     size_t capacity_[Gpu::FRAMES]{};
     uint32_t count_ = 0;
+    bool submitted_[Gpu::FRAMES]{};
     int last_ = 0;
 };

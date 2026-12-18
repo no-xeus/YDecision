@@ -35,7 +35,11 @@ inline void sample(std::ostream& log, int frame, const Camera& c, Renderer& r, G
     log << std::setprecision(17) << "{\"frame\":" << frame << ",\"eye\":[" << c.pos.x << ',' << c.pos.y << ',' << c.pos.z
         << "],\"cpu_ms\":" << cpu << ",\"wall_ms\":" << wall << ",\"gpu_ms\":" << gpu.gpu_ms
         << ",\"patches\":" << s.patches << ",\"resident\":" << s.resident << ",\"missing\":" << s.missing
-        << ",\"uploaded\":" << s.uploaded << ",\"flora_patches\":" << s.flora_patches
+        << ",\"uploaded\":" << s.uploaded
+        << ",\"build_ms\":" << s.build_ms << ",\"latency_ms\":" << s.latency_ms
+        << ",\"staging_ms\":" << s.staging_ms << ",\"pending\":" << s.pending
+        << ",\"plants\":" << s.plants << ",\"split_children\":" << s.splits << ",\"merged_parents\":" << s.merges
+        << ",\"flora_patches\":" << s.flora_patches
         << ",\"vram_bytes\":" << gpu.budget().first << "}\n";
 }
 }

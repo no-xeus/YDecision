@@ -32,6 +32,14 @@ Flora::~Flora() {
 VkDeviceAddress Flora::prepare(const std::vector<Patch>& patches, const Ecology* ecology) {
     count_ = uint32_t(std::min<size_t>(patches.size(), MOST));
     last_ = gpu_.frame;
+    // begin() has waited on this slot. Read only the coherent indirect
+    // counters in survey mode, never the device-local instance array.
+    previous=0;
+    if (measure && submitted_[last_]) {
+        auto head=static_cast<const Head*>(block_[last_].mapped);
+        for (int k=0;k<4;++k) previous+=std::min(head->draws[k][1],FLORA_CAP[k]);
+    }
+    submitted_[last_]=count_!=0;
     if (!count_) return 0;
     // The card has finished with this frame's buffer: Gpu::begin waited for it.
     auto* head = static_cast<Head*>(block_[gpu_.frame].mapped);

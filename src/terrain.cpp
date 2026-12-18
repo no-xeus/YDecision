@@ -202,14 +202,19 @@ Streamer::~Streamer() {
 void Streamer::work() {
     std::unique_lock l(lock_);
     for (;;) {
-        wake_.wait(l, [&] { return stop_ || !queue_.empty(); });
+        wake_.wait(l, [&] { return stop_ || (!queue_.empty() && busy_.size()<MAX_BUSY); });
         if (stop_) return;
-        const Key key = queue_.back().key;
+        const auto request=queue_.back();
+        const Key key = request.key;
         queue_.pop_back();
         busy_.insert(key.id());
         Body body = world_.bodies[key.body];
         l.unlock();
+        auto start=std::chrono::steady_clock::now();
         Mesh m = build(body, key);
+        auto end=std::chrono::steady_clock::now();
+        m.build_ms=std::chrono::duration<double,std::milli>(end-start).count();
+        m.latency_ms=std::chrono::duration<double,std::milli>(end-request.requested).count();
         l.lock();
         if (body.scars != world_.bodies[key.body].scars) {
             busy_.erase(key.id());
@@ -311,6 +316,7 @@ std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
         nodes_[m.key.id()] = {m.key, slot, m.centre, m.reach, frame_, m.channel, m.error};
         out.emplace_back(slot, std::move(m));
     }
+    if (!out.empty()) wake_.notify_all();
     return out;
 }
 
@@ -371,12 +377,12 @@ void Streamer::visit(Node& n, const View& view, const dvec3& local, std::vector<
 }
 
 std::vector<Draw> Streamer::select(const View& view) {
-    // Aim three view samples forward, capped to keep a jump from generating
+    // Aim four view samples forward, capped to keep a jump from generating
     // a second working set. Current visible detail always has priority.
     const dvec3 step = view.pos - last_eye_;
     last_eye_ = view.pos;
     const double moved = glm::length(step);
-    lead_ = frame_ && moved > 0.001 && moved < 200.0 ? std::min(3.0 * moved, 96.0) : 0.0;
+    lead_ = frame_ && moved > 0.001 && moved < 1500.0 ? std::min(4.0 * moved, 640.0) : 0.0;
     ahead_ = lead_ > 0 ? step * (lead_ / moved) : dvec3(0);
     ++frame_;
     missing_ = 0;
@@ -397,8 +403,11 @@ std::vector<Draw> Streamer::select(const View& view) {
     {
         std::lock_guard l(lock_);
         queue_.clear();   // what was wanted a moment ago and is no longer, is forgotten
-        for (const Wish& w : wishes_)
-            if (!busy_.contains(w.key.id())) queue_.push_back(w);
+        auto now=std::chrono::steady_clock::now();
+        for (auto it=wishes_.rbegin();it!=wishes_.rend() && queue_.size()<MAX_QUEUE;++it)
+            if (!busy_.contains(it->key.id())) queue_.push_back({it->order,it->key,now});
+        std::reverse(queue_.begin(),queue_.end());
+        pending_=queue_.size()+busy_.size();
     }
     wake_.notify_all();
     return out;

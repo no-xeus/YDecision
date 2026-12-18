@@ -19,6 +19,16 @@ int main() {
     require(rough.threshold(800,5,300)<800);
     World world;
     auto b=world.bodies[0];
+    {
+        Streamer stream(world,64,2);
+        for(int i=0;i<100;++i) {
+            stream.collect(4);
+            stream.select({b.pos+direction(i%6,i%2 ? .93 : -.93,.2)*b.radius,{}});
+            require(stream.resident()<=64 && stream.pending()<=Streamer::MAX_QUEUE+Streamer::MAX_BUSY);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        require(stream.resident()>=12);
+    }
     auto field=std::make_shared<Geology>();
     auto axis=glm::normalize(dvec3(1,1,1));
     field->add(b,{axis,{0,0,1},48,-3,Geology::Profile::Sculpt,7});

@@ -887,6 +887,7 @@ static void shots(const Options& o, World& world) {
     }
 
     if (geometry) {
+        r.measure_geometry();
         survey::device(gpu);
         const auto& b = world.bodies.front();
         trials.reserve(std::size(survey::sites));
@@ -2291,6 +2292,7 @@ static void descent(const Options& o, const World& world) {
     c.look_along(b.pos - c.pos, dvec3(0, 1, 0));
     for (int i = 0; i < 60; ++i) r.draw({c, {}, nullptr}, [](VkCommandBuffer) {});
 
+    r.measure_geometry();
     std::ofstream metrics(o.descent+"/descent.jsonl");
     if (!metrics) throw std::runtime_error("cannot open descent log");
     const int frames = 60 * 22;

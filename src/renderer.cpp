@@ -336,7 +336,13 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
 
     // New patches.
     const auto fresh = streamer_.collect(UPLOADS);
+    auto stamp=std::chrono::steady_clock::now();
     stats.uploaded = fresh.size();
+    stats.build_ms=stats.latency_ms=0;
+    for (auto& entry:fresh) {
+        stats.build_ms+=entry.second.build_ms;
+        stats.latency_ms=std::max(stats.latency_ms,entry.second.latency_ms);
+    }
     if (!fresh.empty()) {
         std::vector<VkBufferCopy> copies;
         for (size_t i = 0; i < fresh.size(); ++i) {
@@ -359,6 +365,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         vkCmdPipelineBarrier2(cmd, &d);
     }
 
+    stats.staging_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-stamp).count();
     // The camera sits at zero; only directions and differences reach the card, so floats are enough.
     const double ty = std::tan(cam.fov / 2), tx = ty * gpu_.size.width / gpu_.size.height;
     const dvec3 right = cam.rot * dvec3(1, 0, 0), up = cam.rot * dvec3(0, 1, 0), back = cam.rot * dvec3(0, 0, 1);
@@ -374,6 +381,23 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     std::sort(draws.begin(), draws.end(), [&](const terrain::Draw& a, const terrain::Draw& c) {
         return glm::length(a.centre + world_.bodies[a.key.body].pos - cam.pos) < glm::length(c.centre + world_.bodies[c.key.body].pos - cam.pos);
     });
+    stats.pending=streamer_.pending();
+    if (flora_.measure) {
+        stats.splits=stats.merges=0;
+        for (auto& d:draws) {
+            auto k=d.key;
+            for (int i=0;i<4;++i)
+                if (last_draws_.contains(k.child(i).id())) { ++stats.merges; break; }
+            if (k.level) {
+                --k.level;
+                k.x/=2;
+                k.y/=2;
+                stats.splits+=last_draws_.contains(k.id());
+            }
+        }
+        last_draws_.clear();
+        for (auto& d:draws) last_draws_.insert(d.key.id());
+    }
     stats.patches = draws.size();
     stats.missing = streamer_.missing();
     stats.resident = streamer_.resident();
@@ -472,6 +496,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     sky_.overlay = overlay;
     sky_.flora = flora_.prepare(plants, scene.ecology);
     last_eye_ = cam.pos;
+    stats.plants=flora_.previous;
     stats.flora_patches = flora_.patches();
     sky_.coverage = weather ? &weather->clouds() : nullptr;
     sky_.wind = sky_.weather = sky_.ocean = sky_.waves = vec4(0);
