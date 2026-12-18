@@ -18,7 +18,13 @@ void main() {
     vec3 dir = map_dir(m, (vec2(id) + 0.5) / MAP);
     texel = 2 * m.half_wide * m.radius / MAP;
     if (PART == 0) {
-        imageStore(high_out, ivec3(id, m.layer), vec4(m.kind == 0 ? planet_height(dir * m.radius) : moon_height(dir * m.radius)));
+        float h = m.kind == 0 ? planet_height(dir * m.radius) : moon_height(dir * m.radius);
+        if (pc.frame.stamps.count != 0u) {
+            vec3 ray = normalize(vec3(1., ((vec2(id)+.5)*(2./MAP)-1.)*m.half_wide));
+            for (uint i=0; i<pc.frame.stamps.count; ++i)
+                h += stampHeight(pc.frame.stamps.items[i],ray);
+        }
+        imageStore(high_out, ivec3(id, m.layer), vec4(h));
         return;
     }
     // Towards the sun along the ground. What stands there at height h throws its shadow down to where the ray that just passes

@@ -1,4 +1,5 @@
 #include "sky.h"
+#include "relief_stamps.h"
 #include "sites.h"
 #include <algorithm>
 #include <chrono>
@@ -67,11 +68,12 @@ struct FrameData {
     Sky::PropShadow props;
     glm::vec4 weather, ocean, waves;
     Weather::CloudMap coverage;
+    relief::Batch stamps;
 };
 static_assert(offsetof(FrameData, flora) == 1176 && offsetof(FrameData, props) == 1188 && sizeof(Sky::PropShadow) == 56);
 // Frame.weather onwards in shaders/common.glsl (scalar layout): after the assets' shadow map.
 static_assert(offsetof(FrameData, weather) == 1244 && offsetof(FrameData, coverage) == 1292 && sizeof(Weather::CloudMap) == 2197 * 4);
-static_assert(sizeof(FrameData) == 1292 + 2197 * 4);
+static_assert(offsetof(FrameData, stamps) == 1292 + 2197 * 4);
 static_assert(offsetof(FrameData, grade) == 972 && offsetof(FrameData, surface) == 1020);
 static_assert(offsetof(FrameData, stones) == 120 && offsetof(FrameData, air) == 164 && sizeof(Sky::Relief) == 68);
 
@@ -123,6 +125,15 @@ Sky::Sky(Gpu& gpu, const World& world) : gpu_(gpu), world_(world) {
     VkPipelineLayoutCreateInfo plci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 2, both, 1, &range};
     VK(vkCreatePipelineLayout(gpu.device, &plci, nullptr, &layout));
 
+    stampGrids_.resize(world.bodies.size());
+    for (size_t i=0; i<world.bodies.size(); ++i) {
+        const auto& b = world.bodies[i];
+        if (b.kind != Kind::Planet || !b.geology || !b.geology->count()) continue;
+        auto& grids = stampGrids_[i];
+        grids = gpu.make_buffer(b.geology->count()*relief::gridBytes,
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+        relief::pack(grids.mapped, *b.geology);
+    }
     for (Buffer& b : frames_) b = gpu.make_buffer(sizeof(FrameData), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
     eye_ = gpu.make_buffer(16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
     memset(eye_.mapped, 0, 16);
@@ -166,6 +177,7 @@ Sky::~Sky() {
     vkDestroyPipeline(gpu_.device, meter_, nullptr);
     for (Image* i : {&sun_, &again_, &dome_, &high_, &shade_, &puff_}) gpu_.drop(*i);
     for (Buffer& b : frames_) gpu_.drop(b);
+    for (Buffer& b : stampGrids_) if (b.buffer) gpu_.drop(b);
     gpu_.drop(eye_);
     vkDestroyPipelineLayout(gpu_.device, layout, nullptr);
     vkDestroySampler(gpu_.device, smooth_, nullptr);
@@ -337,6 +349,12 @@ VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposur
     const Body& b = world_.bodies[size_t(map_body_)];
     d.maps = uint32_t(good_);
     d.make = uint32_t(std::max(make_, 0));
+    d.stamps.count = 0;
+    const auto& grids = stampGrids_[size_t(map_body_)];
+    if (make_ >= 0 && grids.buffer) {
+        const auto& m = maps_[d.make];
+        relief::project(d.stamps, *b.geology, grids.address, b.radius, m.mid, m.east, m.north, m.half_wide, MAP);
+    }
     d.map_centre = vec3(b.pos - cam.pos);
     d.map_radius = float(b.radius);
     d.map_high = float(glm::length(cam.pos - b.pos) - b.radius);
@@ -424,7 +442,7 @@ void Sky::plan_relief(const Camera& cam, glm::dvec3 star) {
 void Sky::relief(VkCommandBuffer cmd) {
     if (make_ < 0) return;
     // A previous frame can still be sampling a layer being recycled.
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 0, nullptr);
     for (VkPipeline p : relief_) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p);

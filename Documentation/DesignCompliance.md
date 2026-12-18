@@ -47,7 +47,7 @@ Paths start in src unless qualified. Module stems include associated headers. Mi
 
 |System and source|Classification|Coverage and risk|
 |---|---|---|
-|Relief and integration · src/geology.*, world, terrain, sim, tests/contact_test.cpp|PARTIAL|Local cached transport and shared mesh contact. No global hydraulic rerouting. Shadow height lookup omits local stamps.|
+|Relief and integration · src/geology.*, world, terrain, sim, tests/contact_test.cpp|PARTIAL|Local cached transport and shared mesh contact. No global hydraulic rerouting. Shadow maps include resolved immutable stamps. Dynamic P7 depth remains absent from those maps.|
 |LOD and streaming · terrain, renderer, flora, shaders/flora.*|PARTIAL|Projected error gate, hard worker limits and per-frame indirect telemetry. No guarantee of silhouette continuity under saturation. Root and branch tubes have no added physics.|
 |Solid rock · tools/formation.py, proxy, yard, tests/passage_test.cpp|EXPERIMENTAL|Local .yda mesh and Jolt shell, clearance and traversal. No general Boolean subtraction or underground network.|
 |Authoring · src/geometry_recipe.h, geometry_bench.h, tools/geometry_report.py, tools/geometry_compare.py|EXPERIMENTAL|Versioned survey and native paired evidence. Limited anchors and material controls, no production editor.|

@@ -70,7 +70,7 @@ foreach(s terrain.vert terrain.frag thing.vert thing.frag asset.vert asset.frag 
   endif()
   add_custom_command(OUTPUT ${out}
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${out} ${CMAKE_SOURCE_DIR}/shaders/${s}
-    DEPENDS shaders/${s} ${extra_shader_deps} models/federation.inc shaders/common.glsl shaders/biome.glsl shaders/community.h shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl shaders/ship.glsl shaders/flora_hash.h VERBATIM)
+    DEPENDS shaders/${s} ${extra_shader_deps} models/federation.inc shaders/common.glsl shaders/stamps.glsl shaders/biome.glsl shaders/community.h shaders/light.glsl shaders/sets.glsl shaders/air.glsl shaders/relief.glsl shaders/clouds.glsl shaders/stones.glsl shaders/ship.glsl shaders/flora_hash.h VERBATIM)
   list(APPEND SPV ${out})
 endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/spv)
@@ -269,7 +269,7 @@ endif()
 set(parity ${CMAKE_BINARY_DIR}/spv/parity.comp.inc)
 add_custom_command(OUTPUT ${parity}
   COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${parity} ${CMAKE_SOURCE_DIR}/shaders/parity.comp
-  DEPENDS shaders/parity.comp shaders/leaves.glsl shaders/scars.glsl shaders/reserve.glsl shaders/height.glsl shaders/biome.glsl shaders/community.h shaders/flora_hash.h VERBATIM)
+  DEPENDS shaders/parity.comp shaders/stamps.glsl shaders/leaves.glsl shaders/scars.glsl shaders/reserve.glsl shaders/height.glsl shaders/biome.glsl shaders/community.h shaders/flora_hash.h VERBATIM)
 add_executable(world_gpu_test EXCLUDE_FROM_ALL tests/world_gpu_test.cpp src/gpu.cpp ${parity})
 target_include_directories(world_gpu_test PRIVATE src ${CMAKE_BINARY_DIR}/spv)
 target_link_libraries(world_gpu_test PRIVATE world thirdparty)

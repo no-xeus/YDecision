@@ -1,5 +1,6 @@
 // Exercise the actual relief functions and packed biome decoding on Vulkan.
 #include "gpu.h"
+#include "relief_stamps.h"
 #include "ecology.h"
 #include "terrain.h"
 #include "../shaders/flora_hash.h"
@@ -19,22 +20,39 @@ struct Sample {
     glm::vec2 extra;
     glm::vec4 woody;
     uint32_t ticket, fine, parent, mask, leafMismatch;
+    glm::vec2 tangent;
+    float offset;
 };
-static_assert(sizeof(Sample)==104);
+static_assert(sizeof(Sample)==116);
 
 int main() {
     Gpu gpu(nullptr,{64,64},false,true);
     World world;
     constexpr uint32_t count = 20480;
-    auto buffer = gpu.make_buffer(64+sizeof(Sample)*count,
+    auto buffer = gpu.make_buffer(64+sizeof(relief::Batch)+sizeof(Sample)*count,
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,true);
     auto* draws = static_cast<VkDrawIndirectCommand*>(buffer.mapped);
     constexpr unsigned free_slots = 1024;
     for (unsigned k=0; k<4; ++k)
         draws[k] = {FLORA_CORNERS[k],FLORA_CAP[k]-free_slots,0,FLORA_BASE[k]};
-    auto* samples = reinterpret_cast<Sample*>(draws+4);
+    auto* batch = reinterpret_cast<relief::Batch*>(draws+4);
+    auto* samples = reinterpret_cast<Sample*>(batch+1);
     std::vector<double> reference(count);
     auto body=world.bodies.front();
+    // Tilt the map and overlap rotated grids across three cube faces.
+    using glm::dvec3;
+    auto up=glm::normalize(dvec3(1,1,1));
+    auto east=glm::normalize(glm::cross(dvec3(0,1,0),up)), north=glm::cross(up,east);
+    Geology field;
+    field.add(body,{-up,east,100,10,Geology::Profile::Sculpt,1});
+    field.add(body,{up,north,540,135,Geology::Profile::Glacial,81,16});
+    field.add(body,{up*body.radius+east*180.,east+north,210,7,Geology::Profile::Dune,73,16});
+    field.add(body,{up,east,26,.095,Geology::Profile::Soil,52,16});
+    auto grids = gpu.make_buffer(field.count()*relief::gridBytes,
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,true);
+    relief::pack(grids.mapped,field);
+    relief::project(*batch,field,grids.address,body.radius,up,east,north,2000./body.radius,1024);
+    std::vector<double> offsets(count);
     auto key=terrain::under(0,glm::normalize(glm::dvec3(1,2,3)),terrain::max_level(body));
     auto centre=glm::normalize(terrain::build(body,key).centre)*body.radius;
     auto scars=std::make_shared<Scars>();
@@ -51,6 +69,9 @@ int main() {
         const Biomes pair{Biome(i%14),Biome(i/14%14),double(i/196%16)/30};
         const double radius = i%5==4 ? PlanetProfile::trial(32500e3).radius : b.radius;
         samples[i] = {glm::vec3(radius*d),spacing[i%5],terrain::pack_surface(pair,double(i%16)/15)};
+        samples[i].tangent=glm::vec2((i%160+.5)/80.-1,(i/160+.5)/64.-1)*float(600./body.radius);
+        auto uv=glm::dvec2(samples[i].tangent);
+        offsets[i]=field.offset(glm::normalize(up+east*uv.x+north*uv.y)*body.radius);
         auto& vertex=patch.verts[i%((terrain::N+1)*(terrain::N+1))];
         samples[i].fine=vertex.normal;
         samples[i].parent=vertex.parent_normal;
@@ -79,13 +100,18 @@ int main() {
     gpu.end();
     VK(vkDeviceWaitIdle(gpu.device));
     double worst[5]{}, sum[5]{};
-    unsigned errors = 0, leafErrors = 0;
+    unsigned errors = batch->count!=3, leafErrors = 0;
+    double maxOffset=0, meanOffset=0;
     unsigned claims[4][free_slots]{};
     for (unsigned k=0; k<4; ++k)
         if (draws[k].instanceCount != FLORA_CAP[k] || draws[k].firstInstance != FLORA_BASE[k] ||
             draws[k].vertexCount != FLORA_CORNERS[k] || draws[k].firstVertex != 0) ++errors;
     for (uint32_t i=0; i<count; ++i) {
         const auto& s = samples[i];
+        double delta=std::abs(s.offset-offsets[i]);
+        if (!(delta < .002)) ++errors;
+        maxOffset=std::max(maxOffset,delta);
+        meanOffset+=delta/count;
         if (s.leafMismatch) ++leafErrors;
         if (s.mask!=masks[i]) ++errors;
         auto limit = FLORA_CAP[i%4];
@@ -102,12 +128,14 @@ int main() {
     for (auto& partition : claims)
         for (auto writes : partition) if (writes != 1) ++errors;
     for (int j=0; j<5; ++j) printf("group %d mean %.6f max %.6f m\n",j,sum[j]*5/count,worst[j]);
+    printf("stamp displacement mean %.9f max %.9f m across %u points\n",meanOffset,maxOffset,count);
     errors += leafErrors;
     printf("%u differing UVs on 160x128 grid, four woody kinds\n",leafErrors);
     printf("%u errors across %u samples on %s\n",errors,count,gpu.name.c_str());
     vkDestroyPipeline(gpu.device,pipeline,nullptr);
     vkDestroyPipelineLayout(gpu.device,layout,nullptr);
     vkDestroyShaderModule(gpu.device,module,nullptr);
+    gpu.drop(grids);
     gpu.drop(buffer);
     return errors || Gpu::complaints;
 }

@@ -3,6 +3,7 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 #extension GL_EXT_scalar_block_layout : require
 #extension GL_EXT_buffer_reference : require
+#include "stamps.glsl"
 #include "height.glsl"
 #include "biome.glsl"
 #include "scars.glsl"
@@ -21,8 +22,10 @@ struct Sample {
     vec4 woody;
     uint ticket;
     uint fine, parent, mask, leafMismatch;
+    vec2 tangent;
+    float offset;
 };
-layout(buffer_reference, scalar) buffer Samples { uvec4 draws[4]; Sample data[]; };
+layout(buffer_reference, scalar) buffer Samples { uvec4 draws[4]; StampBatch stamps; Sample data[]; };
 layout(push_constant, scalar) uniform Push { Samples samples; } pc;
 void main() {
     uint i = gl_GlobalInvocationID.x;
@@ -40,5 +43,9 @@ void main() {
     for (uint species = 0u; species < 4u; ++species)
         if (leafCoverage(uv, species, false) != leafCoverage(uv, species, true))
             s.leafMismatch |= 1u << species;
+    s.offset = 0.;
+    vec3 ray = normalize(vec3(1.,s.tangent));
+    for (uint j=0; j<pc.samples.stamps.count; ++j)
+        s.offset += stampHeight(pc.samples.stamps.items[j],ray);
     pc.samples.data[i] = s;
 }

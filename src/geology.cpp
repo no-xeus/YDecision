@@ -76,7 +76,7 @@ static void erode(std::vector<float>& grid,int n,double pitch,unsigned steps) {
 void Geology::add(const Body& base,Stamp s) {
     auto up=glm::normalize(s.centre), right=glm::normalize(glm::cross(s.along,up));
     if (!(std::abs(glm::length(right)-1)<1e-8 && s.radius>=1 && s.radius<=base.radius*.1 &&
-          std::abs(s.height)<=std::min(s.radius,500.) && s.erosion<=128 && tiles.size()<64))
+          std::abs(s.height)<=std::min(s.radius,500.) && s.erosion<=128 && tiles.size()<limit))
         throw std::invalid_argument("geology stamp");
     Tile t{up*base.radius,right,glm::cross(up,right),s.radius,{}};
     t.grid.reserve((N+1)*(N+1));

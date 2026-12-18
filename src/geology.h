@@ -1,6 +1,7 @@
 #pragma once
 #include <glm/glm.hpp>
 #include <vector>
+#include <span>
 #include <cstdint>
 
 struct Body;
@@ -21,12 +22,13 @@ public:
     void add(const Body& base, Stamp stamp);
     double offset(glm::dvec3 p) const;
     size_t count() const { return tiles.size(); }
-private:
-    static constexpr int N=256;
+    static constexpr int N=256, limit=64;
     struct Tile {
         glm::dvec3 origin, right, forward;
         double radius;
         std::vector<float> grid;
     };
+    std::span<const Tile> layers() const { return tiles; }
+private:
     std::vector<Tile> tiles;
 };

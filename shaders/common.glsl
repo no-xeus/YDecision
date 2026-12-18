@@ -2,6 +2,8 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_buffer_reference2 : require
 
+#include "stamps.glsl"
+
 struct Vertex {
     vec3 pos;
     float height;
@@ -213,6 +215,7 @@ layout(buffer_reference, scalar) readonly buffer Frame {
     vec4 ocean; // radius, eye above tide, wave amplitude, local phase
     vec4 waves; // underwater depth, clock seconds, lightning, visibility weight
     float coverage[2197];
+    StampBatch stamps;
 };
 
 layout(push_constant, scalar) uniform Push {

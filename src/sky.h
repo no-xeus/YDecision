@@ -81,6 +81,7 @@ private:
     VkDescriptorPool pool_;
     VkDescriptorSet seen_[Gpu::FRAMES], made_[Gpu::FRAMES];
     VkSampler smooth_, repeat_, fine_;
+    std::vector<Buffer> stampGrids_;
     Buffer frames_[Gpu::FRAMES], eye_;
     std::vector<int> airy_;              // bodies with air
     std::vector<Image*> fresh_;          // not yet in their layout

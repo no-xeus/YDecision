@@ -1,5 +1,5 @@
 #include "../shaders/flora_hash.h"
-#include "geology.h"
+#include "relief_stamps.h"
 #include "terrain.h"
 #include <chrono>
 #include <cstdio>
@@ -37,6 +37,20 @@ int main() {
     require(std::abs(authored.height(axis)-b.height(axis)+3)<1e-8);
     require(authored.height(-axis)==b.height(-axis));
     require(field->offset(axis*b.radius+dvec3(100,0,0))==0);
+    {
+        relief::Batch batch{};
+        const auto east=glm::normalize(glm::cross(dvec3(0,1,0),axis));
+        const auto north=glm::cross(axis,east);
+        auto select=[&](dvec3 mid,double width){
+            relief::project(batch,*field,4096,b.radius,mid,east,north,width/b.radius,1024);
+            return batch.count;
+        };
+        require(select(axis,2000)==1 && batch.items[0].grid==4096);
+        require(select(-axis,2000)==0);
+        require(select(axis,32000)==0);
+        require(select(glm::normalize(axis*b.radius+east*4000.),2000)==0);
+        require(select(glm::normalize(axis*b.radius+east*2010.),2000)==1);
+    }
     Geology raw,wet,replay;
     Body dry=b; dry.rivers.reset();
     Geology::Stamp g{{1,0,0},{0,1,0},128,60,Geology::Profile::Gorge,8};

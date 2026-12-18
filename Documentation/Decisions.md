@@ -69,8 +69,9 @@
 
 |Status|Scope|Consequence|
 |---|---|---|
-|IMPLEMENTED|Optional cached tangent relief before P7, renderer split pruning and bounded preparation, common Jolt surface indices|Default heights, climate catalogue and save formats preserved. Shadow map parity still covers the base family only.|
+|IMPLEMENTED|Optional cached tangent relief before P7, renderer split pruning and bounded preparation, common Jolt surface indices|Default heights, climate catalogue and save formats preserved. Separate Vulkan checks cover base height and authored displacement.|
 |IMPLEMENTED|Seeded branch, root and debris triangles within raster Flora|Keep P3 identity, indirect instance capacities and existing solid trunk policy. Review near silhouettes and costs before art sign-off.|
 |EXPERIMENTAL|yd-relief/1 survey controls, 257² offsets per stamp, transport rates, rock shell geometry and dimensions|Provisional test values. No authored geography or map decision.|
 |DEFERRED|Volumetric editing, GPU occlusion and optional ray acceleration backend|Keep AMD raster support. No NVIDIA extension required.|
 |IMPLEMENTED|Canopy cards reuse interpolated atmospheric lighting beyond 24 m. Prune impossible candidate leaf cells.|P3 identities and indirect buffers unchanged. Retain pixel lighting near the eye and per-fragment terrain shadows.|
+|IMPLEMENTED|Reuse immutable relief grids for mountain shadows. Reject out-of-map and sub-texel tiles on the CPU.|Keep the existing map refresh schedule. No new device features. Dynamic damage needs a separate invalidation policy.|

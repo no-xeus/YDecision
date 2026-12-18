@@ -1,4 +1,4 @@
-"""Compare two native fixed-clock canopy runs. Requires ffmpeg and NumPy."""
+"""Compare two native fixed-clock geometry runs. Requires ffmpeg and NumPy."""
 import json
 from pathlib import Path
 import struct
@@ -29,9 +29,9 @@ def sample(path):
     return camera, counts, dict(cpu_ms=times('cpu_ms'), gpu_ms=times('gpu_ms'))
 
 
-def compare(before, after):
+def compare(before, after, *sites):
     result = {}
-    for scene in ('forest', 'canyon', 'recovery'):
+    for scene in sites or ('forest', 'canyon', 'recovery'):
         for index in range(5):
             name = f'geometry-{scene}-{index}'
             a, b = [root / (name+'.jsonl') for root in (before, after)]
@@ -47,4 +47,4 @@ def compare(before, after):
 
 
 if __name__ == '__main__':
-    print(json.dumps(compare(*map(Path, sys.argv[1:])), indent=2))
+    print(json.dumps(compare(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:]), indent=2))
