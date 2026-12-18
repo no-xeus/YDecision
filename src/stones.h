@@ -16,7 +16,7 @@ public:
     };
     Stones(Gpu& gpu, const World& world);
     ~Stones();
-    Seen update(const Camera& cam, const Site* site);
+    Seen update(const Camera& cam, const Site* site, double snow);
     void draw(VkCommandBuffer cmd) const;    // with the pipeline for stones bound
 
 private:

@@ -521,7 +521,9 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     sky_.pushers.fill(vec4(0));
     if (scene.person && scene.person->on_ground && !scene.person->aboard)
         sky_.pushers[0] = vec4(vec3(scene.person->feet - cam.pos), .65f);
-    push.frame = sky_.start(cmd, cam, exposure, grade, scene.site, stones_.update(cam, scene.site), scene.star);
+    const auto& ground=world_.nearest(cam.pos);
+    const double snow=weather && ground.kind==Kind::Planet ? weather->sample(cam.pos-ground.pos).snow*.1 : 0.;
+    push.frame = sky_.start(cmd, cam, exposure, grade, scene.site, stones_.update(cam, scene.site, snow), scene.star);
     vkCmdPushConstants(cmd, sky_.layout, Sky::STAGES, 0, sizeof push, &push);
     sky_.bind(cmd);
     sky_.tables(cmd);

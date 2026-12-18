@@ -1,5 +1,6 @@
 #include "stones.h"
-#include "terrain.h"
+#include "ground_detail.h"
+#include "geology.h"
 #include "sites.h"
 #include <algorithm>
 
@@ -29,7 +30,7 @@ static uint64_t mix(uint64_t h) {
     return h ^ h >> 32;
 }
 
-Stones::Seen Stones::update(const Camera& cam, const Site* site) {
+Stones::Seen Stones::update(const Camera& cam, const Site* site, double snow) {
     drawn_.clear();
     const Body& b = world_.nearest(cam.pos);
     const int index = int(&b - world_.bodies.data());
@@ -75,8 +76,15 @@ Stones::Seen Stones::update(const Camera& cam, const Site* site) {
                     --budget;
                     p.seed = uint32_t(h >> 32);
                     p.size = float(0.04 + 0.28 * std::pow(part(10), 5));
-                    const dvec3 d = glm::normalize(dir(double(x) + 0.25 + 0.5 * part(20), double(y) + 0.25 + 0.5 * part(40)));
-                    p.pos = d * (b.radius + b.height(d) + p.size * 0.12);
+                    const double u=(x+.25+.5*part(20))*wide-1, v=(y+.25+.5*part(40))*wide-1;
+                    if (b.geology && b.geology->count()) {
+                        auto support=terrain::footing(b,key.face,u,v);
+                        p.pos=support.point;
+                        if (support.up<.76) p.size=0;
+                    } else {
+                        auto d=terrain::direction(key.face,u,v);
+                        p.pos=d*(b.radius+b.height(d));
+                    }
                 }
             }
             const bool good = p.x == x && p.y == y && p.size > 0;
@@ -86,9 +94,9 @@ Stones::Seen Stones::update(const Camera& cam, const Site* site) {
                 const double away = glm::length(to);
                 // They grow out of the ground at the edge, small ones closer, so none pops up.
                 const double seen = std::min(range, 25 + 400.0 * p.size);
-                s.pos = vec3(to);
-                s.size = p.size * float(std::clamp((seen - away) / (seen * 0.2), 0.0, 1.0));
+                s.size = float(terrain::exposed_radius(p.size,snow)) * float(std::clamp((seen - away) / (seen * 0.2), 0.0, 1.0));
                 if (site && s.size > 0) s.size *= float(site->stone_scale(b.pos + p.pos));
+                s.pos=vec3(to + glm::normalize(p.pos)*(s.size*.12));
                 if (s.size > 0.004f && glm::dot(to, ahead) > -0.5) drawn_.push_back({i, away < 60.0 * p.size + 2});
             }
             out[i] = s;

@@ -1,5 +1,5 @@
 #include "geology.h"
-#include "terrain.h"
+#include "ground_detail.h"
 #include "travel.h"
 #include <cstdio>
 
@@ -14,7 +14,8 @@ int main() {
     }
     b.geology=field;
     Sim sim(world);
-    double worst=0;
+    if (terrain::exposed_radius(.04,1)!=0 || terrain::exposed_radius(.15,0)!=.15) return 3;
+    double worst=0,scatter=0,continuous=0;
     int hits=0;
     for (int site:{8,9,8}) {
         auto c=sites[site].cam;
@@ -28,6 +29,11 @@ int main() {
             int a=j*W+i;
             auto at=[&](int index){return glm::dvec3(mesh.verts[index].pos);};
             auto q=b.pos+(mesh.centre+(at(a)+at(a+1)+at(a+W+1))/3.);
+            auto coord=[&](double t){return 2*t/double(1u<<key.level)-1;};
+            auto atFace=terrain::footing(b,key.face,coord(key.x+(i+2./3)/terrain::N),
+                                                   coord(key.y+(j+1./3)/terrain::N));
+            scatter=std::max(scatter,glm::length(atFace.point-(q-b.pos)));
+            continuous=std::max(continuous,std::abs(b.altitude(q)));
             auto fraction=sim.ray(q+up*2.,q-up*2.);
             if (fraction>=1.) return 2;
             worst=std::max(worst,std::abs(4*fraction-2));
@@ -36,5 +42,6 @@ int main() {
     }
     printf("{\"ray_hits\":%d,\"max_m\":%.9f,\"tiles\":%zu,\"mean_build_ms\":%.4f,\"waits\":%d}\n",
         hits,worst,sim.stats.built,sim.stats.collision_ms/std::max<size_t>(1,sim.stats.built),sim.stats.waited);
-    return worst<.002 && hits==768 ? 0 : 1;
+    printf("scatter vs mesh %.9f m, continuous vs mesh %.9f m\n",scatter,continuous);
+    return scatter<.00001 && worst<.002 && hits==768 ? 0 : 1;
 }
