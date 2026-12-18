@@ -18,9 +18,9 @@ struct Sample {
     glm::vec4 soft, hard;
     glm::vec2 extra;
     glm::vec4 woody;
-    uint32_t ticket, fine, parent, mask;
+    uint32_t ticket, fine, parent, mask, leafMismatch;
 };
-static_assert(sizeof(Sample)==100);
+static_assert(sizeof(Sample)==104);
 
 int main() {
     Gpu gpu(nullptr,{64,64},false,true);
@@ -79,13 +79,14 @@ int main() {
     gpu.end();
     VK(vkDeviceWaitIdle(gpu.device));
     double worst[5]{}, sum[5]{};
-    unsigned errors = 0;
+    unsigned errors = 0, leafErrors = 0;
     unsigned claims[4][free_slots]{};
     for (unsigned k=0; k<4; ++k)
         if (draws[k].instanceCount != FLORA_CAP[k] || draws[k].firstInstance != FLORA_BASE[k] ||
             draws[k].vertexCount != FLORA_CORNERS[k] || draws[k].firstVertex != 0) ++errors;
     for (uint32_t i=0; i<count; ++i) {
         const auto& s = samples[i];
+        if (s.leafMismatch) ++leafErrors;
         if (s.mask!=masks[i]) ++errors;
         auto limit = FLORA_CAP[i%4];
         if (s.ticket < limit-free_slots) ++errors;
@@ -101,6 +102,8 @@ int main() {
     for (auto& partition : claims)
         for (auto writes : partition) if (writes != 1) ++errors;
     for (int j=0; j<5; ++j) printf("group %d mean %.6f max %.6f m\n",j,sum[j]*5/count,worst[j]);
+    errors += leafErrors;
+    printf("%u differing UVs on 160x128 grid, four woody kinds\n",leafErrors);
     printf("%u errors across %u samples on %s\n",errors,count,gpu.name.c_str());
     vkDestroyPipeline(gpu.device,pipeline,nullptr);
     vkDestroyPipelineLayout(gpu.device,layout,nullptr);

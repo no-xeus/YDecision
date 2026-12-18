@@ -43,3 +43,15 @@ Implemented and exercised locally are the immutable displacement interface, boun
 Final validation passed [51/51 CTests](evidence/planetary-geometry/final-tests.log) and [20,480/20,480 Radeon parity samples](evidence/planetary-geometry/after-parity.log). No sync validation complaints in the paired runs. The driver reports a nonconformance warning. An interrupted repeat descent was discarded and rerun to completion. The local comparison page was opened in headless Firefox. Earlier phase captures at 960×540 are for inspection only.
 
 Phase commits in order are G0 852d45f, G1 0d7ebca, G2 f96dd3e, G3 06429f1, G4 aa4d46f, G5 e457c0d, G6 8a1017b, G7 2f940f8, G8 098f166 and G9 ea911de. The G10 review commit includes this report, camera timing patch, native images and raw samples.
+
+## Follow-up · foliage cost at 90 m
+
+A fresh run of adf59c8 reproduced the high initial GPU times. The worst frames occurred early after switching views. Both runs keep the same 64 settled samples, including the slow ones. Under synchronization validation, native 2560×1440, RX 9070 XT, the new canopy path gave the following GPU times in milliseconds.
+
+|Camera|Prior p50 / p95 / p99|Current p50 / p95 / p99|Plants drawn|
+|---|---|---|---|
+|Forest|10.71 / 18.90 / 18.99|8.23 / 11.77 / 11.91|33,726|
+|Canyon|10.47 / 17.09 / 18.45|8.33 / 11.84 / 12.00|29,932|
+|Recovery|11.24 / 19.78 / 19.99|8.84 / 12.18 / 12.30|34,484|
+
+[Measurements and pixel checks](evidence/planetary-geometry/canopy/comparison.json) cover five heights per scene. All 15 runs retained camera poses and visible plant and terrain counts. At 90 m mean absolute difference was at most 0.0073 of 255 per channel, and one canyon pixel differed by more than five in any channel. Walking views have some larger individual differences. The existing card silhouettes remain conspicuous. This addresses the three earlier GPU p95 misses in the sampled views. No full-game frame budget guarantee. Seven focused CTests and Vulkan parity passed including four leaf masks on a 160×128 grid. See [evidence](evidence/planetary-geometry/canopy/).

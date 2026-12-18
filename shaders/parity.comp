@@ -8,6 +8,7 @@
 #include "scars.glsl"
 #include "flora_hash.h"
 #include "reserve.glsl"
+#include "leaves.glsl"
 layout(local_size_x=64) in;
 struct Sample {
     vec3 point;
@@ -19,7 +20,7 @@ struct Sample {
     vec2 extra;
     vec4 woody;
     uint ticket;
-    uint fine, parent, mask;
+    uint fine, parent, mask, leafMismatch;
 };
 layout(buffer_reference, scalar) buffer Samples { uvec4 draws[4]; Sample data[]; };
 layout(push_constant, scalar) uniform Push { Samples samples; } pc;
@@ -34,5 +35,10 @@ void main() {
     s.woody = mix(woody_community(int(s.surface & 15u),s.extra.x),
                   woody_community(int(s.surface >> 4 & 15u),s.extra.x),float(s.surface >> 8 & 15u)/30);
     s.ticket = reserve_plant(FloraCounters(pc.samples), i%4);
+    vec2 uv = vec2(i % 160u, i / 160u) / vec2(159., 127.);
+    s.leafMismatch = 0u;
+    for (uint species = 0u; species < 4u; ++species)
+        if (leafCoverage(uv, species, false) != leafCoverage(uv, species, true))
+            s.leafMismatch |= 1u << species;
     pc.samples.data[i] = s;
 }

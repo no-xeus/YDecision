@@ -1,0 +1,19 @@
+Test project /tmp/yd-geometry/build
+    Start  2: geometry
+1/7 Test  #2: geometry .........................   Passed    0.48 sec
+    Start  3: world
+2/7 Test  #3: world ............................   Passed    1.89 sec
+    Start  9: ecology
+3/7 Test  #9: ecology ..........................   Passed    0.04 sec
+    Start 10: weather
+4/7 Test #10: weather ..........................   Passed    0.41 sec
+    Start 13: conflict
+5/7 Test #13: conflict .........................   Passed    6.90 sec
+    Start 39: vessel
+6/7 Test #39: vessel ...........................   Passed    1.86 sec
+    Start 44: geometry_report
+7/7 Test #44: geometry_report ..................   Passed    0.07 sec
+
+100% tests passed, 0 tests failed out of 7
+
+Total Test time (real) =  11.66 sec

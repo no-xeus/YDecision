@@ -73,3 +73,4 @@
 |IMPLEMENTED|Seeded branch, root and debris triangles within raster Flora|Keep P3 identity, indirect instance capacities and existing solid trunk policy. Review near silhouettes and costs before art sign-off.|
 |EXPERIMENTAL|yd-relief/1 survey controls, 257² offsets per stamp, transport rates, rock shell geometry and dimensions|Provisional test values. No authored geography or map decision.|
 |DEFERRED|Volumetric editing, GPU occlusion and optional ray acceleration backend|Keep AMD raster support. No NVIDIA extension required.|
+|IMPLEMENTED|Canopy cards reuse interpolated atmospheric lighting beyond 24 m. Prune impossible candidate leaf cells.|P3 identities and indirect buffers unchanged. Retain pixel lighting near the eye and per-fragment terrain shadows.|

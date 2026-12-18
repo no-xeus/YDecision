@@ -4,6 +4,9 @@
 // three crossed cards. Which of the four draws this is follows from where the plant lies in the buffer.
 #include "common.glsl"
 #include "flora_hash.h"
+#include "sets.glsl"
+#include "air.glsl"
+#include "clouds.glsl"
 
 layout(location = 0) out vec3 from_camera;
 layout(location = 1) out vec3 normal;
@@ -11,6 +14,10 @@ layout(location = 2) out vec3 albedo;
 layout(location = 3) out vec3 card;          // xy: place on a card or blade, z: light that reaches inside
 layout(location = 4) flat out uint mode;     // 0 grass, 1 bark, 2 leaves, 3 far upright, 4 far from above; species << 4
 layout(location = 5) out vec3 up_out;
+layout(location = 6) out vec3 incident;
+layout(location = 7) out vec3 ambient;
+layout(location = 8) out vec3 extinction;
+layout(location = 9) out vec3 inscatter;
 
 const vec2 QUAD[6] = vec2[6](vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1));
 
@@ -227,6 +234,15 @@ void main() {
         colour = mix(colour, colour * vec3(1.5, 1.2, .7), dry * .6);
     }
     from_camera = p.pos + local;
+    // Atmospheric transport varies slowly over a distant crown. Keep
+    // pixel coverage, normals and mountain shadows in the fragment stage.
+    incident = ambient = extinction = inscatter = vec3(0);
+    if (m >= 2u) {
+        vec3 high;
+        if (!light_at(from_camera, incident, ambient, high)) incident = ambient = vec3(0);
+        float distance_ = max(length(from_camera), .001);
+        inscatter = through_air(from_camera / distance_, distance_, 5, extinction);
+    }
     normal = n;
     albedo = colour * (.85 + .3 * float(p.seed >> 24) / 255);
     card = ext;

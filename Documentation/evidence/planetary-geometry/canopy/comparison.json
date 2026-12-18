@@ -1,0 +1,467 @@
+{
+  "geometry-forest-0": {
+    "before": {
+      "cpu_ms": [
+        0.4235,
+        0.5639,
+        0.7387
+      ],
+      "gpu_ms": [
+        7.1583,
+        9.2038,
+        9.47
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        0.7258,
+        1.0292,
+        1.2175
+      ],
+      "gpu_ms": [
+        8.8729,
+        12.5614,
+        12.638
+      ]
+    },
+    "plants": 0,
+    "patches": 71,
+    "mean_abs_rgb8": 0.047687,
+    "max_abs_rgb8": 25,
+    "pixels_over_5": 30
+  },
+  "geometry-forest-1": {
+    "before": {
+      "cpu_ms": [
+        0.3436,
+        0.6525,
+        0.707
+      ],
+      "gpu_ms": [
+        6.8996,
+        7.8233,
+        7.8518
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        0.5153,
+        0.9885,
+        1.0933
+      ],
+      "gpu_ms": [
+        6.9184,
+        7.8876,
+        8.005
+      ]
+    },
+    "plants": 0,
+    "patches": 51,
+    "mean_abs_rgb8": 0.0,
+    "max_abs_rgb8": 0,
+    "pixels_over_5": 0
+  },
+  "geometry-forest-2": {
+    "before": {
+      "cpu_ms": [
+        0.8472,
+        1.3766,
+        1.4209
+      ],
+      "gpu_ms": [
+        10.7074,
+        18.8987,
+        18.9874
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        1.1432,
+        2.0006,
+        2.6989
+      ],
+      "gpu_ms": [
+        8.2311,
+        11.772,
+        11.9116
+      ]
+    },
+    "plants": 33726,
+    "patches": 254,
+    "mean_abs_rgb8": 0.007219,
+    "max_abs_rgb8": 1,
+    "pixels_over_5": 0
+  },
+  "geometry-forest-3": {
+    "before": {
+      "cpu_ms": [
+        3.8232,
+        4.0742,
+        4.1395
+      ],
+      "gpu_ms": [
+        8.4439,
+        9.4958,
+        9.6365
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        4.3279,
+        5.1328,
+        5.2561
+      ],
+      "gpu_ms": [
+        7.7148,
+        8.3717,
+        8.4739
+      ]
+    },
+    "plants": 38852,
+    "patches": 277,
+    "mean_abs_rgb8": 0.001518,
+    "max_abs_rgb8": 52,
+    "pixels_over_5": 54
+  },
+  "geometry-forest-4": {
+    "before": {
+      "cpu_ms": [
+        3.8138,
+        4.1521,
+        4.271
+      ],
+      "gpu_ms": [
+        6.5682,
+        6.6872,
+        6.6948
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        4.1487,
+        4.5122,
+        4.6121
+      ],
+      "gpu_ms": [
+        6.5601,
+        6.6953,
+        6.713
+      ]
+    },
+    "plants": 331,
+    "patches": 247,
+    "mean_abs_rgb8": 0.0,
+    "max_abs_rgb8": 0,
+    "pixels_over_5": 0
+  },
+  "geometry-canyon-0": {
+    "before": {
+      "cpu_ms": [
+        0.4657,
+        0.814,
+        0.8786
+      ],
+      "gpu_ms": [
+        8.9622,
+        12.3233,
+        12.3892
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        0.7088,
+        1.1352,
+        1.1941
+      ],
+      "gpu_ms": [
+        9.054,
+        12.3312,
+        12.3553
+      ]
+    },
+    "plants": 0,
+    "patches": 89,
+    "mean_abs_rgb8": 0.0,
+    "max_abs_rgb8": 0,
+    "pixels_over_5": 0
+  },
+  "geometry-canyon-1": {
+    "before": {
+      "cpu_ms": [
+        0.4302,
+        0.8512,
+        0.8672
+      ],
+      "gpu_ms": [
+        7.3022,
+        9.1347,
+        9.172
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        0.6276,
+        1.1638,
+        1.735
+      ],
+      "gpu_ms": [
+        7.3343,
+        9.2413,
+        9.2943
+      ]
+    },
+    "plants": 0,
+    "patches": 78,
+    "mean_abs_rgb8": 0.030674,
+    "max_abs_rgb8": 1,
+    "pixels_over_5": 0
+  },
+  "geometry-canyon-2": {
+    "before": {
+      "cpu_ms": [
+        1.1108,
+        2.0829,
+        2.1286
+      ],
+      "gpu_ms": [
+        10.4707,
+        17.0924,
+        18.4452
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        1.4089,
+        2.3346,
+        2.7127
+      ],
+      "gpu_ms": [
+        8.3251,
+        11.8376,
+        11.9984
+      ]
+    },
+    "plants": 29932,
+    "patches": 386,
+    "mean_abs_rgb8": 0.004191,
+    "max_abs_rgb8": 6,
+    "pixels_over_5": 1
+  },
+  "geometry-canyon-3": {
+    "before": {
+      "cpu_ms": [
+        3.9205,
+        4.3824,
+        4.8063
+      ],
+      "gpu_ms": [
+        9.7027,
+        12.2144,
+        12.2425
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        4.3357,
+        4.6134,
+        4.7415
+      ],
+      "gpu_ms": [
+        8.9258,
+        9.5844,
+        9.6225
+      ]
+    },
+    "plants": 32969,
+    "patches": 406,
+    "mean_abs_rgb8": 0.001411,
+    "max_abs_rgb8": 23,
+    "pixels_over_5": 27
+  },
+  "geometry-canyon-4": {
+    "before": {
+      "cpu_ms": [
+        3.3862,
+        3.5485,
+        3.7025
+      ],
+      "gpu_ms": [
+        7.2243,
+        7.2996,
+        7.3324
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        3.712,
+        3.846,
+        4.2607
+      ],
+      "gpu_ms": [
+        7.1612,
+        7.2858,
+        7.2886
+      ]
+    },
+    "plants": 220,
+    "patches": 197,
+    "mean_abs_rgb8": 0.0,
+    "max_abs_rgb8": 1,
+    "pixels_over_5": 0
+  },
+  "geometry-recovery-0": {
+    "before": {
+      "cpu_ms": [
+        0.396,
+        0.693,
+        0.7489
+      ],
+      "gpu_ms": [
+        8.6552,
+        11.7354,
+        11.743
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        0.6677,
+        1.0418,
+        1.0807
+      ],
+      "gpu_ms": [
+        8.6403,
+        11.6257,
+        11.7063
+      ]
+    },
+    "plants": 0,
+    "patches": 75,
+    "mean_abs_rgb8": 0.042073,
+    "max_abs_rgb8": 24,
+    "pixels_over_5": 87
+  },
+  "geometry-recovery-1": {
+    "before": {
+      "cpu_ms": [
+        0.3614,
+        0.6747,
+        0.7822
+      ],
+      "gpu_ms": [
+        6.988,
+        7.7906,
+        7.8892
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        0.5197,
+        0.8602,
+        0.8998
+      ],
+      "gpu_ms": [
+        6.8254,
+        7.7553,
+        7.9049
+      ]
+    },
+    "plants": 0,
+    "patches": 53,
+    "mean_abs_rgb8": 0.0,
+    "max_abs_rgb8": 0,
+    "pixels_over_5": 0
+  },
+  "geometry-recovery-2": {
+    "before": {
+      "cpu_ms": [
+        0.8665,
+        1.3179,
+        1.3555
+      ],
+      "gpu_ms": [
+        11.2407,
+        19.78,
+        19.9887
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        1.1303,
+        1.8856,
+        1.9378
+      ],
+      "gpu_ms": [
+        8.8372,
+        12.183,
+        12.3005
+      ]
+    },
+    "plants": 34484,
+    "patches": 236,
+    "mean_abs_rgb8": 0.001765,
+    "max_abs_rgb8": 1,
+    "pixels_over_5": 0
+  },
+  "geometry-recovery-3": {
+    "before": {
+      "cpu_ms": [
+        3.769,
+        3.8154,
+        3.8307
+      ],
+      "gpu_ms": [
+        8.9682,
+        10.6851,
+        10.7609
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        4.149,
+        4.447,
+        4.6064
+      ],
+      "gpu_ms": [
+        8.4725,
+        9.0227,
+        9.0818
+      ]
+    },
+    "plants": 39618,
+    "patches": 265,
+    "mean_abs_rgb8": 0.000226,
+    "max_abs_rgb8": 10,
+    "pixels_over_5": 3
+  },
+  "geometry-recovery-4": {
+    "before": {
+      "cpu_ms": [
+        3.7822,
+        4.1403,
+        4.3831
+      ],
+      "gpu_ms": [
+        6.7545,
+        6.8225,
+        6.8235
+      ]
+    },
+    "after": {
+      "cpu_ms": [
+        4.0944,
+        4.4475,
+        4.7287
+      ],
+      "gpu_ms": [
+        6.7355,
+        6.832,
+        6.8617
+      ]
+    },
+    "plants": 242,
+    "patches": 237,
+    "mean_abs_rgb8": 0.0,
+    "max_abs_rgb8": 0,
+    "pixels_over_5": 0
+  }
+}
