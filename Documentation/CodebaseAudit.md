@@ -276,3 +276,7 @@ No save format changed: follower and inceptor values are ordinary joint values.
   (warning only); tests `test_uv_inspect` (9); Python 103 OK, CTest 50/50. Over the 346 built files none fails; the MSF-33
   ailerons and flaps now warn UV_STRETCH (71–82% of surface over 2:1). Risk: padding is measured on a raster of at most
   2,048 px, so a gap under one raster pixel of a larger texture reads as touching.
+  PA5 bake check: `yda/bakecheck.py`, `yd-asset bakecheck`, META `pivot_offset`, tests `test_bakecheck` (4); Python 107 OK,
+  CTest 50/50. Bug fixed in `yda/build.py`: `if hkey` decided whether to bake, and `cache.Off.key` returns None, so
+  `--no-cache` builds shipped a flat normal map while reporting `highpoly: false`. Files built before `pivot_offset`
+  with a non-origin pivot are refused by bakecheck until rebuilt.

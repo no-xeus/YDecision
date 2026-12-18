@@ -388,10 +388,11 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
     lap('lod')
     log('%s: %s faces per LOD, texture %d px, %.0f px/m' % (r['id'], [l['faces'] for l in levels], size, density))
     high_maps, used_high = None, False
-    if hkey:
+    # high_wanted, not hkey, decides: with the cache off every key is None, and the bake must still run.
+    if high_wanted:
         high_maps = cache.get('high', hkey)
         if high_maps is not None: used_high = True
-    if hkey and high_maps is None:
+    if high_wanted and high_maps is None:
         hs = high_source(r, pivot, blender)
         if hs is not None and (blender is None or r['bake']['highpoly'] == 'cpu'):
             from . import transfer
@@ -457,7 +458,7 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
     meta = dict(
         id=r['id'], **{'class': r['class']}, description=r['description'], provenance=r['provenance'],
         tool=dict(name='yd-asset', version=VERSION), recipe_hash=recipe_hash(recipe), build_key=build_key, units='m', up='+y', front='-z',
-        pivot=r['pivot'], bounds=dict(min=lo.tolist(), max=hi.tolist(), radius=radius),
+        pivot=r['pivot'], pivot_offset=[round(float(v), 6) for v in pivot], bounds=dict(min=lo.tolist(), max=hi.tolist(), radius=radius),
         sockets=r['sockets'], grid=r.get('grid'),
         materials=[dict(name=n, preset=(s if isinstance(s, str) else s.get('preset')), **({'import': s['import']} if isinstance(s, dict) and 'import' in s else {}))
                    for n, s in r['materials'].items()],

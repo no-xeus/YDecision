@@ -74,7 +74,18 @@ yd-asset reference calibrate WS ID --anchor nose=0,0.8,-6.1 --anchor tail=0,1.1,
 yd-asset reference compare WS ID [--capture capture.json] [--out DIR]
 yd-asset component search [QUERY] [--category] [--max-size M] [--interface press] | inspect ID | list | register MANIFEST
 yd-asset uv FILE.yda [-o LAYOUT.png] [--json]     (built-asset command, like validate: its own JSON, not ydauthor/1)
+yd-asset bakecheck FILE.yda --high HIGH.obj [--samples N] [--json]   (built-asset command; exit 1 if over 5% inverted)
 ```
+
+`yd-asset bakecheck` (`yda.bakecheck`) reads what a compiled file's normal map draws, after UV regeneration, BC5
+compression and the stored tangent frames: points spread over LOD 0 by area take the map at their UV and are turned to
+world space, then compared with the nearest high-poly face (the file's `pivot_offset` applied, as the build applied it
+to its sources). It reports the angle error, and where the high-poly has detail (leaning over 5°) the share drawn
+leaning the same way, the opposite way (inverted channel, mirrored frame) or under a third as far (detail lost), and
+flat surface drawn leaning (bleeding). Regression cases (`asset/tests/test_bakecheck.py`): a CPU high-poly bump bake is
+drawn raised (100% agree, 0% inverted) and reading it with green inverted is caught (57% inverted); an imported glTF
+base colour of sRGB 186 comes out 186 in the BC7 sRGB albedo with roughness 64 untouched; an imported glTF normal map
+leaning along red leans the surface towards +u, along green towards the image's top.
 
 `yd-asset uv` reports a built file's UVs as the game will sample them: texel density (median, p5, p95 px/m) and
 stretch overall and per material (LOD 0 triangle ranges), surface area per material, chart count, the smallest gap
@@ -97,7 +108,7 @@ Units are metres and degrees. Ship axes are x right, y up, z back (−z forward)
 | PA2 | References and scale | Done: hash, annotate, calibrate, landmark error, silhouette IoU; used on the MSF-33 sheet (Benchmark A) and with the shared body seated (Benchmark C) |
 | PA3 | Precision geometry | Lofts, topology, analysis done; used on the fixture only |
 | PA4 | Material providers, cache, manifests | Done: Poly Haven, ambientCG, fixtures, offline mode |
-| PA5 | Layered materials, UV, baking | Source materials project at physical scale under existing layers; baking is the existing `yda` bake. UV inspection: `yd-asset uv`, stretch, padding and tangent-frame checks with regression cases (mirrored UVs on shared vertices, inverted handedness). Open: UDIM authoring, bake regression cases for inverted normal maps and colour space, edge wear, weave. Visual result not accepted (Benchmark B) |
+| PA5 | Layered materials, UV, baking | Source materials project at physical scale under existing layers; baking is the existing `yda` bake. UV inspection: `yd-asset uv`, stretch, padding and tangent-frame checks with regression cases (mirrored UVs on shared vertices, inverted handedness). Bake check of compiled files (`yd-asset bakecheck`) with regression cases for normal orientation, detail transfer and colour space; fixed a build that skipped the high-poly bake with the cache off. Open: UDIM authoring, mirrored-part bakes, edge wear, weave. Visual result not accepted (Benchmark B) |
 | PA6 | Component catalogue | Done: 13 entries, search, stale detection |
 | PA7 | Inspection and gates A–G | States, gates and authority done; studio captures done; gate evidence not automated |
 | PA8 | Spacecraft, planetary, character integration | Bindings exported; figure in Blender; not yet used by a ship |

@@ -120,6 +120,7 @@ def capabilities():
                     'reference compare WS ID': 'landmark errors in metres and region silhouette IoU against a workspace capture',
                     'component search [QUERY] [--category] [--max-size] [--interface]': 'catalogue search by metadata',
                     'component inspect ID | list | register MANIFEST': 'component facts | all | add one',
+                    'bakecheck FILE.yda --high HIGH.obj|.glb': 'the compiled normal map against its high-poly source: angle error, inverted, missed, bleeding (exit 1 if over 5% inverted)',
                     'uv FILE.yda [-o LAYOUT.png]': 'texel density and stretch per material, charts, padding and clean mips, tangent frame errors; layout picture',
                     'build, validate, views, compare, inspect, assemble, family, ops, hull, info, preview': 'the existing asset commands (unchanged)'},
                 blender_mcp=dict(optional=True, note='live Blender through MCP uses the same ydb modules; see Documentation/BlenderIntegration.md'))

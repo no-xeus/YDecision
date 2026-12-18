@@ -6,6 +6,7 @@
   yd-asset preview FILE.yda [-o OUT.png]    contact sheet
   yd-asset ops [--json]                     shapes, operations, material layers, presets, classes and their parameters
   yd-asset hull RECIPE.json [--hull NAME] [--rings OUT.json]   layered hull facts; interior rings for yd-craft
+  yd-asset bakecheck FILE.yda --high HIGH.obj   the compiled normal map against its high-poly source
   yd-asset uv FILE.yda [-o LAYOUT.png] [--json]   UV facts per material and a layout picture
   yd-asset capabilities | workspace | material | reference | component   production authoring (yda.author_cli)
 Exit status: 0 pass or warn, 1 fail, 2 bad input.
@@ -81,11 +82,24 @@ def main(argv=None):
     vw.add_argument('--focus', help='X,Y,Z@SPAN: frame SPAN metres round that point (close-ups)')
     uvp = sub.add_parser('uv', help='UV facts per material (density, stretch, charts, padding, tangent frames) and a layout picture')
     uvp.add_argument('file'); uvp.add_argument('-o', '--out', help='layout picture (PNG)'); uvp.add_argument('--json', action='store_true')
+    bk = sub.add_parser('bakecheck', help="the compiled normal map against the high-poly it was baked from (inverted, missed, bleeding)")
+    bk.add_argument('file'); bk.add_argument('--high', required=True, help='high-poly OBJ or GLB, in the asset frame')
+    bk.add_argument('--samples', type=int, default=4000); bk.add_argument('--json', action='store_true')
     from . import author_cli
     author_cli.register(sub)
     a = ap.parse_args(argv)
     if a.cmd in author_cli.COMMANDS: return author_cli.run(a)
     try:
+        if a.cmd == 'bakecheck':
+            import numpy as np
+            from . import bakecheck, importers
+            sc = importers.load(a.high)
+            Ps, Ts, o = [], [], 0
+            for part in sc.parts: Ps.append(part.P); Ts.append(np.asarray(part.T) + o); o += len(part.P)
+            r = bakecheck.check(a.file, np.vstack(Ps), np.vstack(Ts), a.samples)
+            print(json.dumps(r) if a.json else '%s: %d samples, hit %.0f%%, angle median %.1f p95 %.1f deg; detail %d: agree %.0f%%, inverted %.0f%%, missed %.0f%%; flat drawn leaning %.1f%%'
+                  % (a.file, r['samples'], 100 * r['hit'], r['angle_deg'][0], r['angle_deg'][1], r['detail'], 100 * r['agree'], 100 * r['inverted'], 100 * r['missed'], 100 * r['false_tilt']))
+            return 1 if r['inverted'] > 0.05 else 0
         if a.cmd == 'uv':
             from . import uvreport
             r = uvreport.report(a.file, a.out)
