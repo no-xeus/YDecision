@@ -51,6 +51,28 @@ views agree on a gear-down height of 0.257 × length, 4.89 m at 19.00 m, against
 original is ranked above proposed numbers, so the master takes 19.00 × 14.80 m and about 4.9 m gear down (to fix
 once the gear is posed down and measured), recorded as a deviation from the proposed 4.20 m.
 
+## B · Master manifest (measured)
+
+`cd tools && python3 -B -m msf33.master SHEET` writes `tools/msf33/master.json` (ydmaster/1): the side view's upper
+and lower lines and the top view's half-width every 0.0025 of length, the brief's 15 stations, the ground line (wheel
+bottoms) and front-view fin tips, in the generator's frame (length 17.9 m, so shape is fixed before the one scale to
+19.00 m). Gear legs and wheels are bridged out of the lower line and marked `bridged` (u 0.12–0.175 nose leg, 0.28–0.335
+nose wheel well, 0.60–0.67 main gear, 0.73–0.785 across the ventral fin, which is an interpretation).
+
+Generator body against the manifest, where the two describe the same thing (ahead of the canopy and the wing roots):
+
+| u | Figure 1 depth | Generator depth | Figure 1 half-width | Generator half-width |
+|---|---|---|---|---|
+| 0.05 | 0.71 m | 0.47 m | 0.40 m | 0.52 m |
+| 0.10 | 1.17 m | 0.75 m | 0.60 m | 0.79 m |
+| 0.15 | 1.55 m | 0.96 m | 0.69 m | 1.00 m |
+| 0.20 | 1.77 m (with canopy) | 1.17 m (body) | 0.81 m | 1.15 m |
+
+So the study's forebody is too shallow (about 0.64 of the sheet's depth) and too wide in plan (up to 0.34 m a side): it
+reads as a flat slab where the sheet has a deeper, narrower nose with a low tip and a rising upper line. Aft of u 0.2
+the silhouettes include the canopy, nacelles, fins and wings, so those rows are compared after the master parts exist.
+Front view: fin tips at ±0.108 of span from the centre, 0.152 of span above the wing tips.
+
 ## B · Rebuild and validate the shape: plan
 
 * A master landmark and section manifest measured from Figure 1 at the brief's normalised stations (and finer where
