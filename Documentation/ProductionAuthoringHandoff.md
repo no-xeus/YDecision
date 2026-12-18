@@ -183,7 +183,16 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
      in `build/benchmarks/pa5/` (local, not committed). The creator called the after preview good (2026-12-18):
      visual acceptance of the preview, not production approval. Not checked: mip levels above 0, negative `scale` on a part
      (same `mesh.transform` path as `mirror`).
-   * Coating edge wear between the two tries of Benchmark B, and a procedural weave for fabric (§15).
+   * Done, creator review needed: coating edge wear and procedural weave (§15). `edge_wear` takes `chips` (metres):
+     flakes from cell noise, likelier on convex edges and thinning off them, none on gentle curves (curvature under
+     0.25, e.g. a 45 mm roll); without `chips` the old band is unchanged. Height kind `weave`: plain weave, round
+     yarns over one crossing and under the next, pitch `scale`, faded to flat below 2 texels a thread. Board: layered
+     coating with 3 mm chips, procedural fabric with a 4 mm weave (4 texels a thread at 1,024 px/m). Tests in
+     `test_texture`. Pictures: `build/benchmarks/pa5/pair_coating.png` and `pair_fabric.png` (before | after, the
+     engine's light differs between the runs), full sets in `board_before/` and `board_after/` (local).
+     Bug fixed on the way: the texture stage's cache key left out the material code (`material.py`, `noise.py`,
+     library), so a layer change alone kept every built file "up to date" with old texels (test
+     `test_build.CacheKeys`). Every asset rebuilds its textures once.
    * Done: colour space of imported emission and opacity maps. The native file has no slot for either (albedo,
      normal, orm), and the importer dropped them without a word. Now each source material records what it loses
      (emission map or factor, MASK/BLEND opacity, MTL `d`/`Tr`/`Ke`/`map_Ke`/`map_d`, other material extensions) and

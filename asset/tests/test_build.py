@@ -131,5 +131,15 @@ class Build(unittest.TestCase):
             with self.assertRaises(ValueError): spec.defaults(bad)
 
 
+
+class CacheKeys(unittest.TestCase):
+    def test_textures_keyed_on_material_code(self):
+        # a change to material synthesis alone (material.py) once left built files "up to date" with old texels
+        from yda import cache
+        missing = set(cache.CODE['material']) - set(cache.CODE['textures'])
+        self.assertFalse(missing, missing)
+        self.assertIn('bake.py', cache.CODE['textures'])
+
+
 if __name__ == '__main__':
     unittest.main()

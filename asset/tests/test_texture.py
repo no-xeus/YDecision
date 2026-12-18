@@ -57,6 +57,50 @@ class Texture(unittest.TestCase):
         self.assertGreater(metal.max(), 0.5)                    # some edges are worn to steel
         self.assertLess(metal.mean(), 0.3)
 
+    def _flat(self, texel, n=400):
+        x, y = np.meshgrid((np.arange(n) + 0.5) * texel, (np.arange(n) + 0.5) * texel)
+        P = np.column_stack([x.ravel(), y.ravel(), np.zeros(n * n)])
+        N = np.tile([0, 0, 1.0], (n * n, 1))
+        return P, N
+
+    def test_weave_alternates_and_fades(self):
+        P, N = self._flat(0.0005, 160)                         # 0.5 mm texels, 80 mm square
+        L = {'type': 'height', 'kind': 'weave', 'scale': 0.004, 'amp': 0.001}
+        h = material._layer(material.Ctx(P, N, np.ones(len(P)), np.zeros(len(P)), texel=0.0005), L, len(P))[1]
+        at = lambda x, y: h[np.argmin(np.linalg.norm(P[:, :2] - [x, y], axis=1))]
+        c = [[at((i + 0.5) * 0.004, (j + 0.5) * 0.004) for i in range(4)] for j in range(4)]
+        # every crossing has a thread on top (high), and the gaps between threads are low
+        self.assertGreater(min(min(r) for r in c), 0.0007, c)
+        self.assertLess(at(0.004, 0.004), 0.0003)              # a hole where four threads part
+        # over one, under the next: the pattern repeats every two pitches (16 texels), not every one (8)
+        g = h.reshape(160, 160)
+        one = np.abs(g[:, 8:] - g[:, :-8]).mean(); two = np.abs(g[:, 16:] - g[:, :-16]).mean()
+        self.assertGreater(one, 5 * two + 1e-5, (one, two))
+        # a pitch of 2 texels or less is not drawn at all (no moire)
+        h2 = material._layer(material.Ctx(P, N, np.ones(len(P)), np.zeros(len(P)), texel=0.002), L, len(P))[1]
+        self.assertEqual(np.abs(h2).max(), 0.0)
+
+    def test_edge_wear_chips_break_up(self):
+        # an edge along x at y 0: convexity falls off over 4 mm. A band (old formula) is worn all along the edge;
+        # chips leave unworn gaps along it and thin out away from it.
+        P, N = self._flat(0.0005, 400)
+        P[:, 1] -= 0.1
+        curv = 0.85 * np.exp(-(P[:, 1] / 0.004) ** 2)
+        ctx = material.Ctx(P, N, np.ones(len(P)), curv, texel=0.0005)
+        band = material._layer(ctx, {'type': 'edge_wear', 'width': 1.0, 'scale': 0.05, 'seed': 3}, len(P))[0]
+        chip = material._layer(ctx, {'type': 'edge_wear', 'width': 1.0, 'scale': 0.05, 'seed': 3, 'chips': 0.004}, len(P))[0]
+        on = np.abs(P[:, 1]) < 0.001; near = (np.abs(P[:, 1]) > 0.003) & (np.abs(P[:, 1]) < 0.005); far = np.abs(P[:, 1]) > 0.02
+        self.assertGreater(band[on].mean(), 0.95)                      # the band: worn everywhere on the edge
+        self.assertTrue(0.3 < chip[on].mean() < 0.9, chip[on].mean())  # chips: worn in places
+        self.assertGreater(chip[on].mean(), chip[near].mean() + 0.1)   # thinning off the edge
+        self.assertLess(chip[far].mean(), 0.01)                        # flat paint stays painted
+        runs = np.diff((chip[on] > 0.5).astype(int)).__abs__().sum()
+        self.assertGreater(runs, 20)                                   # many gaps, not one long strip
+        # a gentle curve (a 45 mm roll: curvature 0.22 everywhere) is not salted with single flakes
+        roll = material.Ctx(P, N, np.ones(len(P)), np.full(len(P), 0.22), texel=0.0005)
+        r = material._layer(roll, {'type': 'edge_wear', 'width': 1.0, 'scale': 0.05, 'seed': 3, 'chips': 0.004}, len(P))[0]
+        self.assertLess((r > 0.5).mean(), 0.001)
+
     def test_voxel_ao_enclosed(self):
         outer = geom.box((1, 1, 1))
         R = mesh.to_render(outer, np.zeros((len(outer.T), 3, 2)))

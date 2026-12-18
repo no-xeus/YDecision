@@ -18,7 +18,8 @@ ROW = 1.2
 
 # Physical intent, per type: what each variant is, and why. Values are linear albedo, roughness, metalness.
 COAT_P = {'albedo': [0.040, 0.042, 0.046], 'rough': 0.55, 'metal': 0, 'variation': 0.05, 'scale': 0.4}
-WEAR = [{'type': 'edge_wear', 'width': 1.0, 'amount': 0.8, 'scale': 0.05, 'to': 'bare_steel', 'seed': 3},
+# chipped edges (3 mm flakes): a band of one width was either a bright rim line or nothing (Benchmark B, first runs)
+WEAR = [{'type': 'edge_wear', 'width': 1.0, 'amount': 0.8, 'scale': 0.05, 'chips': 0.003, 'to': 'bare_steel', 'seed': 3},
         {'type': 'grime', 'scale': 0.25, 'seed': 4},
         {'type': 'scratches', 'density': 10, 'length': 0.06, 'width': 0.0004, 'seed': 5, 'to': {'albedo': [0.09, 0.09, 0.095], 'rough': 0.35, 'metal': 0}}]
 TYPES = {
@@ -45,8 +46,9 @@ TYPES = {
     'fabric': dict(
         title='Woven fabric (seat upholstery, webbing)',
         procedural={'albedo': [0.050, 0.060, 0.075], 'rough': 0.92, 'metal': 0, 'variation': 0.08, 'scale': 0.05,
-                    'layers': [{'type': 'height', 'kind': 'grooves', 'direction': [1, 0, 0], 'scale': 0.002, 'amp': 0.00012},
-                               {'type': 'height', 'kind': 'grooves', 'direction': [0, 1, 0], 'scale': 0.002, 'amp': 0.00012}]},
+                    # a plain weave of 4 mm pitch (webbing, heavy canvas): 4 texels a thread at the hero 1,024 px/m;
+                    # two crossed 2 mm groove layers were under what the texture can draw and read as nothing
+                    'layers': [{'type': 'height', 'kind': 'weave', 'scale': 0.004, 'amp': 0.0004}]},
         imported={'source': 'ph_rough_linen', 'tint': [0.32, 0.40, 0.52]},
         layered={'source': 'ph_rough_linen', 'tint': [0.32, 0.40, 0.52], 'layers': [{'type': 'grime', 'scale': 0.15, 'seed': 10}, {'type': 'dust', 'facing': 0.6, 'scale': 0.1, 'seed': 11}]}),
     'insulation': dict(

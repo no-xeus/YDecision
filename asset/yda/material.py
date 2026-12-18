@@ -7,8 +7,10 @@ and may add `height` (metres, + is out). Every layer takes amount (0..1), seed, 
   tint       broad colour variation          to, scale
   grime      dirt in occluded places         to, power, scale
   dust       on surfaces facing up           to, scale, facing (0..1)
-  height     kind fbm|ridged|cells|grooves|pillows (quilting: direction, direction2, fullness), amp, scale
-  edge_wear  paint worn off convex edges     to, width (higher: wider), scale
+  height     kind fbm|ridged|cells|grooves|pillows (quilting: direction, direction2, fullness)|weave (plain weave:
+             scale = thread pitch, direction = warp, direction2 = weft, thread 0..1 of the pitch), amp, scale
+  edge_wear  paint worn off convex edges     to, width (higher: wider), scale; chips (metres, optional): worn in
+             patches of that size, densest on the edge and thinning off it, instead of a band
   rust       spots from cavities, with drips to, scale, coverage (fraction rusted), drips (metres)
   scratches  thin straight lines             to, density, length (metres), width (metres)
   moss       on top, in cracks               to, facing, scale
@@ -92,7 +94,17 @@ def _layer(ctx, L, n):
     elif kind == 'edge_wear':
         w = float(L.get('width', 2.0))
         nz = ctx.noise(noise.fbm, s, seed, octaves=6)
-        m = smooth(0.45, 0.62, ctx.curv * w + nz * 0.3 + 0.12)
+        if 'chips' in L:
+            # chipped paint: an edge term (convexity, varied along the edge at `scale`) decides how likely wear is;
+            # cell noise at chip size decides where, so the edge breaks up into flakes and islands instead of a line
+            c = max(float(L['chips']), 2 * ctx.texel)
+            edge = np.clip(ctx.curv * w, 0, 1) * (0.55 + 0.9 * np.clip(nz + 0.5, 0, 1))
+            flakes = ctx.noise(noise.cells, c, seed + 17) + 0.35 * ctx.noise(noise.fbm, c * 0.5, seed + 18, octaves=3)
+            m = smooth(-0.03, 0.03, edge * 0.8 - flakes)           # flakes span about 0.1..1 (median 0.5)
+            m *= smooth(0.25, 0.45, ctx.curv * w)                  # edges only: a gentle curve (r 45 mm: 0.22) gets
+                                                                   # no salt of single flakes where low noise dips
+        else:
+            m = smooth(0.45, 0.62, ctx.curv * w + nz * 0.3 + 0.12)
         h = -m * 0.00015
     elif kind == 'rust':
         cov = float(np.clip(L.get('coverage', 0.15), 0.001, 0.999))
@@ -146,6 +158,21 @@ def _layer(ctx, L, n):
             d2 = np.asarray(L.get('direction2', [1, -1, 0]), float); d2 /= np.linalg.norm(d2)
             fu = (ctx.P @ d1 / s) % 1.0; fv = (ctx.P @ d2 / s) % 1.0
             h = amp * (np.sin(np.pi * fu) * np.sin(np.pi * fv)) ** float(L.get('fullness', 0.5))
+        elif k == 'weave':
+            # plain weave: warp threads along `direction`, weft along `direction2`, each passing over one crossing and
+            # under the next (alternating row to row), round in section. A pitch under 4 texels cannot be drawn: it
+            # fades to flat by 2 texels rather than turning into moire.
+            d1 = np.asarray(L.get('direction', [1, 0, 0]), float); d1 /= np.linalg.norm(d1)
+            d2 = np.asarray(L.get('direction2', [0, 1, 0]), float); d2 -= d1 * (d2 @ d1); d2 /= np.linalg.norm(d2)
+            th = float(L.get('thread', 0.8))
+            a, b = ctx.P @ d1 / s, ctx.P @ d2 / s
+            ia, ib = np.floor(a), np.floor(b)
+            across = lambda f: np.sqrt(np.clip(1 - ((2 * (f % 1.0) - 1) / th) ** 2, 0, 1))   # yarn section, 0 in the gap
+            pw, pf = across(b), across(a)
+            zw = 0.5 * np.cos(np.pi * (a - 0.5 + ib)) + 0.5 * pw        # warp: up over even crossings
+            zf = -0.5 * np.cos(np.pi * (b - 0.5 + ia)) + 0.5 * pf       # weft: the other way
+            z = np.maximum(np.where(pw > 0, zw, -1), np.where(pf > 0, zf, -1))
+            h = amp * (np.clip(z, -1, 1) + 1) / 2 * np.clip((s / ctx.texel - 2) / 2, 0, 1)
         else:
             fn = {'fbm': noise.fbm, 'ridged': noise.ridged}[k]
             h = amp * ctx.noise(fn, s, seed, octaves=int(L.get('octaves', 5)))
