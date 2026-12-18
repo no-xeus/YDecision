@@ -2,6 +2,7 @@
 #include "relief_stamps.h"
 #include "terrain.h"
 #include <chrono>
+#include <map>
 #include <cstdio>
 #include <stdexcept>
 using namespace terrain;
@@ -51,6 +52,30 @@ int main() {
         require(select(glm::normalize(axis*b.radius+east*4000.),2000)==0);
         require(select(glm::normalize(axis*b.radius+east*2010.),2000)==1);
     }
+    // Compare every duplicate cube edge vertex, including all eight
+    // corners, on both ends of a morph. Keep bank and wear bits in the test.
+    for (unsigned level:{0u,2u}) {
+        using Pair=std::pair<uint32_t,uint32_t>;
+        std::map<std::array<int,3>,Pair> edges;
+        unsigned duplicates=0,mismatch=0, side=1u<<level;
+        for (uint8_t face=0;face<6;++face)
+            for (unsigned y=0;y<side;++y) for (unsigned x=0;x<side;++x) {
+                if (x && y && x+1<side && y+1<side) continue;
+                auto patch=build(authored,{0,face,uint8_t(level),x,y});
+                for (unsigned i=0;i<=N;++i) for (unsigned j=0;j<=N;++j) {
+                    unsigned u=x*N+i,v=y*N+j;
+                    if (u && v && u<side*N && v<side*N) continue;
+                    auto d=glm::ivec3(glm::round(1e6*direction(face,2.*u/(side*N)-1,2.*v/(side*N)-1)));
+                    auto& vertex=patch.verts[j*(N+1)+i];
+                    Pair normals{vertex.normal,vertex.parent_normal};
+                    auto [it,inserted]=edges.emplace(std::array{d.x,d.y,d.z},normals);
+                    duplicates+=!inserted;
+                    mismatch+=it->second!=normals;
+                }
+            }
+        printf("L%u seam mismatches %u / %u\n",level,mismatch,duplicates);
+        require(duplicates>=12*side*N && mismatch==0);
+    }
     Geology raw,wet,replay;
     Body dry=b; dry.rivers.reset();
     Geology::Stamp g{{1,0,0},{0,1,0},128,60,Geology::Profile::Gorge,8};
@@ -83,7 +108,8 @@ int main() {
     runoff.add(dry,rain);
     Geology natural;
     natural.add(dry,rain);
-    auto& delta=runoff.layers().back().grid;
+    auto layers=runoff.layers();
+    const auto& delta=layers.back().grid;
     require(natural.layers().front().grid!=delta);
     double balance=0, moved=0, peak=0;
     for (size_t i=0;i<delta.size();++i) {

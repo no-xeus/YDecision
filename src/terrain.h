@@ -57,6 +57,7 @@ struct Mesh {
 };
 
 glm::dvec3 direction(int face, double u, double v);         // u, v in -1..1
+glm::dvec3 seam_normal(const Body& body, glm::dvec3 up, double step);
 Key under(int body, const glm::dvec3& dir, int level);   // the patch that holds a direction
 double range(const Body& b, int level);                     // a patch of this level splits when nearer than this
 int max_level(const Body& b);

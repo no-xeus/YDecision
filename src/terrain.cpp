@@ -15,7 +15,21 @@ static const double QUARTER = 0.78539816339744830962;
 dvec3 direction(int face, double u, double v) {
     const dvec3 n = AXES[face], a(n.y, n.z, n.x), b = glm::cross(n, a);   // a x b = n
     // The tangent makes patches nearly the same size across a face.
-    return glm::normalize(n + a * std::tan(u * QUARTER) + b * std::tan(v * QUARTER));
+    auto tangent=[](double t){ return std::abs(t)==1 ? t : std::tan(t*QUARTER); };
+    return glm::normalize(n + a*tangent(u) + b*tangent(v));
+}
+
+// A face-local halo samples a different pair of slopes on either side of
+// an edge. At shared vertices use the same tangent stencil on every face.
+dvec3 seam_normal(const Body& b, dvec3 up, double step) {
+    // At least two components tie on an edge, so Y cannot be parallel.
+    const auto right=glm::normalize(glm::cross(dvec3(0,1,0),up));
+    auto sample=[&](dvec3 offset){
+        auto d=glm::normalize(up+offset*step);
+        return d*(b.radius+b.height(d));
+    };
+    auto slope=[&](dvec3 axis){ return sample(axis)-sample(-axis); };
+    return glm::normalize(glm::cross(slope(right),slope(glm::cross(up,right))));
 }
 
 Key under(int body, const dvec3& dir, int level) {
@@ -80,6 +94,9 @@ Mesh build(const Body& b, Key key) {
             pos[at(i, j)] = d * (b.radius + h);
         }
     auto normal = [&](int i, int j, int s) {
+        auto u=key.x*N+i, v=key.y*N+j;
+        if (u==0 || v==0 || u==total || v==total)
+            return seam_normal(b,glm::normalize(pos[at(i,j)]),2*QUARTER*s/total);
         return glm::normalize(glm::cross(pos[at(i + s, j)] - pos[at(i - s, j)], pos[at(i, j + s)] - pos[at(i, j - s)]));
     };
 
@@ -250,7 +267,15 @@ static bool samples(Key key, const Scars::Mark& mark) {
     auto n=AXES[key.face], a=dvec3(n.y,n.z,n.x);
     double depth=glm::dot(n,mark.centre);
     if (depth<=mark.radius) return false;
+    // At a face boundary, off-grid normal samples may hit a small scar
+    // missed by the regular lattice test. The caller already checked reach.
     double scale=double(uint64_t(N)<<key.level)*.5;
+    auto near_seam=[&](dvec3 axis,uint32_t k){
+        if (k!=0 && k+1!=(1u<<key.level)) return false;
+        const double edge=std::abs(depth-std::abs(glm::dot(mark.centre,axis)))/std::sqrt(2.);
+        return edge<=mark.radius+glm::length(mark.centre)*2*QUARTER/scale;
+    };
+    if (near_seam(a,key.x) || near_seam(glm::cross(n,a),key.y)) return true;
     double margin=scale*mark.radius/((depth-mark.radius)*QUARTER);
     auto overlaps=[&](dvec3 axis,uint32_t k) {
         double u=scale*(1+std::atan(glm::dot(axis,mark.centre)/depth)/QUARTER)-double(k)*N;

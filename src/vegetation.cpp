@@ -100,7 +100,11 @@ Vegetation::Potential Vegetation::cell(const Body& b, int, uint32_t face, uint32
     const dvec3 A = pos(I0, J0), B = pos(I0 + 1, J0), C = pos(I0, J0 + 1), D = pos(I0 + 1, J0 + 1);
     const dvec3 local = q.x >= q.y ? A + (B - A) * double(q.x) + (D - B) * double(q.y) : A + (C - A) * double(q.y) + (D - C) * double(q.x);
     if (glm::length(local) < b.radius + b.sea + .3) return out;   // under the sea
-    auto normal = [&](int64_t I, int64_t J) { return glm::normalize(glm::cross(pos(I + 1, J) - pos(I - 1, J), pos(I, J + 1) - pos(I, J - 1))); };
+    auto normal = [&](int64_t I, int64_t J) {
+        if (!I || !J || I==total || J==total)
+            return terrain::seam_normal(b,glm::normalize(pos(I,J)),1.5707963267948966/total);
+        return glm::normalize(glm::cross(pos(I + 1, J) - pos(I - 1, J), pos(I, J + 1) - pos(I, J - 1)));
+    };
     const dvec3 up = glm::normalize(local);
     const dvec3 n = glm::normalize(glm::mix(glm::mix(normal(I0, J0), normal(I0 + 1, J0), double(q.x)),
                                             glm::mix(normal(I0, J0 + 1), normal(I0 + 1, J0 + 1), double(q.x)), double(q.y)));
