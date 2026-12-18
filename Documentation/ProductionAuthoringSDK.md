@@ -75,6 +75,7 @@ yd-asset reference compare WS ID [--capture capture.json] [--out DIR]
 yd-asset component search [QUERY] [--category] [--max-size M] [--interface press] | inspect ID | list | register MANIFEST
 yd-asset uv FILE.yda [-o LAYOUT.png] [--json]     (built-asset command, like validate: its own JSON, not ydauthor/1)
 yd-asset bakecheck FILE.yda --high HIGH.obj [--samples N] [--json]   (built-asset command; exit 1 if over 5% inverted)
+yd-asset mcp                                       (authoring MCP server on stdio, optional: AuthoringMCP.md)
 ```
 
 `yd-asset bakecheck` (`yda.bakecheck`) reads what a compiled file's normal map draws, after UV regeneration, BC5

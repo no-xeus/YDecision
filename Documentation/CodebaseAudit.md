@@ -280,3 +280,5 @@ No save format changed: follower and inceptor values are ordinary joint values.
   CTest 50/50. Bug fixed in `yda/build.py`: `if hkey` decided whether to bake, and `cache.Off.key` returns None, so
   `--no-cache` builds shipped a flat normal map while reporting `highpoly: false`. Files built before `pivot_offset`
   with a non-origin pivot are refused by bakecheck until rebuilt.
+  §25: `yda/mcp_server.py` (`yd-asset mcp`), tests `test_mcp_server` (5), evaluation AuthoringMCP.md. Risk: long tools
+  (workspace_build 43 s) block the session without progress; tool schemas are written beside argparse and can drift.

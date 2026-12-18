@@ -6,6 +6,7 @@
   yd-asset preview FILE.yda [-o OUT.png]    contact sheet
   yd-asset ops [--json]                     shapes, operations, material layers, presets, classes and their parameters
   yd-asset hull RECIPE.json [--hull NAME] [--rings OUT.json]   layered hull facts; interior rings for yd-craft
+  yd-asset mcp                       authoring MCP server on stdio (optional)
   yd-asset bakecheck FILE.yda --high HIGH.obj   the compiled normal map against its high-poly source
   yd-asset uv FILE.yda [-o LAYOUT.png] [--json]   UV facts per material and a layout picture
   yd-asset capabilities | workspace | material | reference | component   production authoring (yda.author_cli)
@@ -82,6 +83,7 @@ def main(argv=None):
     vw.add_argument('--focus', help='X,Y,Z@SPAN: frame SPAN metres round that point (close-ups)')
     uvp = sub.add_parser('uv', help='UV facts per material (density, stretch, charts, padding, tangent frames) and a layout picture')
     uvp.add_argument('file'); uvp.add_argument('-o', '--out', help='layout picture (PNG)'); uvp.add_argument('--json', action='store_true')
+    sub.add_parser('mcp', help='YDecision authoring MCP server on stdio (optional; Documentation/AuthoringMCP.md)')
     bk = sub.add_parser('bakecheck', help="the compiled normal map against the high-poly it was baked from (inverted, missed, bleeding)")
     bk.add_argument('file'); bk.add_argument('--high', required=True, help='high-poly OBJ or GLB, in the asset frame')
     bk.add_argument('--samples', type=int, default=4000); bk.add_argument('--json', action='store_true')
@@ -90,6 +92,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd in author_cli.COMMANDS: return author_cli.run(a)
     try:
+        if a.cmd == 'mcp':
+            from . import mcp_server
+            return mcp_server.serve()
         if a.cmd == 'bakecheck':
             import numpy as np
             from . import bakecheck, importers

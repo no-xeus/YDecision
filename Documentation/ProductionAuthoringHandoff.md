@@ -164,5 +164,17 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
 5. **Benchmark D** (done as above). Next: register `door_industrial` in the component catalogue once reviewed; wire the
    leaf as an opening in a ship definition (`door_hinge`) and in a settlement layout; check the hull paint mismatch.
 6. Point `--by creator` reviews at the creator only; production approval is theirs.
+7. **PA5 open cases** (noted 2026-12-18; done so far: `yd-asset uv`, `yd-asset bakecheck`, validator TANGENT_FRAME,
+   UV_PADDING, UV_STRETCH, the `--no-cache` bake fix):
+   * UDIM authoring and its conversion to the native atlas or trim representation (§16); no code yet.
+   * Bakes on mirrored parts: a high-poly bake on a part mirrored with `mirror` or a negative scale, checked with
+     `bakecheck` (§17 "mirrored texture errors"); only the synthetic mirrored-UV case is tested.
+   * Texture bleeding at chart borders in baked maps (`bakecheck` false_tilt covers flat areas only, not borders).
+   * Coating edge wear between the two tries of Benchmark B, and a procedural weave for fabric (§15).
+   * Colour space of imported textures other than base colour: emission and opacity maps have no case yet.
+   * MSF-33 UVs against the brief: the ailerons and flaps warn UV_STRETCH (71–82% of their surface over 2:1), and the
+     exterior gets about 25–64 px/m where the brief asks 512–1,024 px/m (`yd-asset uv`).
+8. **§25 authoring MCP** (evaluated, Documentation/AuthoringMCP.md; adoption PROPOSED). If adopted: progress messages
+   for builds, schemas from argparse, reference and acquire tools, a recorded session through Claude Code and Codex.
 
 Push: `git push -u origin feature/production-authoring` (the branch was created tracking the msf33 branch; `-u` fixes it).
