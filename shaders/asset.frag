@@ -15,6 +15,8 @@ layout(location = 2) in vec4 tangent_in;
 layout(location = 3) in vec2 uv;
 layout(location = 4) in vec2 colour;
 layout(location = 5) flat in uint instance;
+layout(location = 6) in vec3 asset_pos;
+layout(location = 7) in vec3 asset_normal;
 layout(location = 0) out vec4 color;
 
 vec4 sample_slot(uint base, uint slot, vec2 at) {
@@ -26,6 +28,21 @@ vec4 sample_slot(uint base, uint slot, vec2 at) {
     return texture(asset_tex[nonuniformEXT(base + slot)], at);
 }
 float max3(vec3 v) { return max(v.x, max(v.y, v.z)); }
+
+// The detail slot (asset/yda/detail.py): a tiling map `tile` metres across, projected along the asset's three axes and
+// blended by its normal. r, g lean the normal along each plane's (u, v); b, a are roughness and albedo ratios / 2. The
+// albedo's alpha is how much of it a texel takes. Returns (tilt in asset space, roughness ratio, albedo ratio).
+struct Detail { vec3 tilt; float rough, albedo; };
+Detail detail_at(uint base, vec3 p, vec3 nrm, float tile) {
+    vec3 w = pow(abs(nrm), vec3(4)); w /= max(w.x + w.y + w.z, 1e-6);
+    vec4 x = sample_slot(base, 3, p.zy / tile), y = sample_slot(base, 3, p.xz / tile), z = sample_slot(base, 3, p.xy / tile);
+    vec2 tx = x.rg * 2 - 1, ty = y.rg * 2 - 1, tz = z.rg * 2 - 1;
+    Detail d;
+    d.tilt = w.x * vec3(0, tx.y, tx.x) + w.y * vec3(ty.x, 0, ty.y) + w.z * vec3(tz.x, tz.y, 0);
+    d.rough = 2 * (w.x * x.b + w.y * y.b + w.z * z.b);
+    d.albedo = 2 * (w.x * x.a + w.y * y.a + w.z * z.a);
+    return d;
+}
 
 // asset/yda/preview.py render(): one sun, a two-colour sky and GGX, without shadows, in asset space; then its tone curve.
 vec3 as_preview(vec3 albedo, vec3 orm, vec3 n, vec3 v, float vao) {
@@ -54,10 +71,18 @@ void main() {
     vec3 N = normalize(normal_in);
     if (OPEN >= 1 && !gl_FrontFacing) N = -N;
     vec3 T = normalize(tangent_in.xyz - N * dot(N, tangent_in.xyz)), B = cross(N, T) * tangent_in.w;
-    vec3 albedo = sample_slot(a.textures, 0, uv).rgb;
+    vec4 albedo_w = sample_slot(a.textures, 0, uv);
+    vec3 albedo = albedo_w.rgb;
     vec2 nxy = sample_slot(a.textures, 1, uv).rg * 2 - 1;
     vec3 orm = sample_slot(a.textures, 2, uv).rgb;
     vec3 n = normalize(T * nxy.x + B * nxy.y + N * sqrt(max(1 - dot(nxy, nxy), 0)));
+    if (a.detail > 0 && albedo_w.a > 0.004) {
+        Detail d = detail_at(a.textures, asset_pos, normalize(asset_normal), a.detail);
+        vec3 tilt = turn(a.rot, d.tilt);
+        n = normalize(n + albedo_w.a * (tilt - n * dot(tilt, n)));
+        orm.g = clamp(orm.g * mix(1, d.rough, albedo_w.a), 0.02, 1);
+        albedo = clamp(albedo * mix(1, d.albedo, albedo_w.a), 0, 1);
+    }
     vec3 v = -normalize(from_camera);
     float far = length(from_camera), pixel = far * pc.up.w * 2 / pc.back.w;
 

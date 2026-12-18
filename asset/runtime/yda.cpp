@@ -134,7 +134,7 @@ std::optional<MeshView> read_mesh(std::span<const uint8_t> p, const Chunk& c, ui
 }
 
 std::optional<TextureView> read_texture(std::span<const uint8_t> p, const Chunk& c, std::string* e) {
-    if (c.type != TEXM || c.index > ORM) return fail(e, "not a texture chunk"), std::nullopt;
+    if (c.type != TEXM || c.index >= SLOTS) return fail(e, "not a texture chunk"), std::nullopt;
     if (c.p0 != SLOT_FORMAT[c.index]) return fail(e, "texture: wrong format for its slot"), std::nullopt;
     if (c.p1 == 0 || c.p1 > limit::TEXTURE || p.size() != c.size || p.size() != texture_bytes(c.p1)) return fail(e, "texture: payload size disagrees with its width"), std::nullopt;
     return TextureView{c.index, c.level, c.p0, c.p1, p};
@@ -210,7 +210,7 @@ std::optional<Asset> Asset::open(std::span<const uint8_t> b, std::string* e) {
     if (h.flags || h.reserved[0] || h.reserved[1]) return fail(e, "unknown header flags"), std::nullopt;
     if (h.chunks == 0 || h.chunks > limit::CHUNKS || h.lods == 0 || h.lods > limit::LODS) return fail(e, "implausible chunk or LOD count"), std::nullopt;
     if (h.groups != h.lods) return fail(e, "group count differs from LOD count"), std::nullopt;
-    if (h.textures > 3) return fail(e, "more texture slots than albedo, normal and ORM"), std::nullopt;
+    if (h.textures > SLOTS) return fail(e, "more texture slots than albedo, normal, ORM and detail"), std::nullopt;
     for (int k = 0; k < 3; ++k)
         if (!finite(h.bounds_min[k]) || !finite(h.bounds_max[k]) || h.bounds_min[k] > h.bounds_max[k] ||
             std::fabs(h.bounds_min[k]) > limit::EXTENT || std::fabs(h.bounds_max[k]) > limit::EXTENT)

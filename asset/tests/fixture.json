@@ -65,5 +65,20 @@
  ],
  "collision": {
   "mode": "parts"
+ },
+ "detail": {
+  "procedural": {
+   "preset": "bare_steel",
+   "layers": [
+    {
+     "type": "scratches"
+    }
+   ]
+  },
+  "tile_m": 0.25,
+  "size": 64,
+  "materials": [
+   "paint"
+  ]
  }
 }

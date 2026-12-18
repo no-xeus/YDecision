@@ -35,7 +35,8 @@ are generated, PNG is an LFS type, and AGENTS.md asks for bakes to be staged sep
 | LODs | `lod` | Quadric half-edge collapse that keeps UV seams, material borders, open borders and creases. Switch distances come from measured error |
 | Bake | `bake` | Per texel: position, normal, tangent frame, convexity and voxel ambient occlusion. Blender Cycles bakes high-poly normals and AO when available |
 | Materials | `material` | Calibrated presets plus layers (wear, rust, grime, moss, scratches, stripes, relief), synthesised in world space |
-| Textures | `texture` | Mip chains. BC7 sRGB albedo, BC5 normal and BC7 ORM, using the portrait pipeline's own encoders |
+| Textures | `texture` | Mip chains. BC7 sRGB albedo (alpha: detail weight), BC5 normal, BC7 ORM and, where the recipe asks, BC7 detail, using the portrait pipeline's own encoders |
+| Detail | `detail` | The detail slot: a tiling map (scan or procedural) high-passed at the unique texel, its META `texture.detail` |
 | Collision | `collision` | Per-part boxes and hulls, one hull, a voxel-split decomposition, or a static mesh |
 | Container | `export` | `.yda`, ordered coarse to fine for streaming |
 | Checks | `validate` | 25 checks, see below. Exit status 1 on any failure |
@@ -57,6 +58,12 @@ are generated, PNG is an LFS type, and AGENTS.md asks for bakes to be staged sep
   Rust `coverage` is the fraction of open surface that rusts.
 * **Textures**: `atlas` (unique UVs, baked occlusion and wear) or `trim` (horizontal strips per material, u repeats,
   one sheet shared by a whole kit). Trim noise tiles along u, and occlusion goes into vertex colour.
+* **Detail** (PA5, MSF-33 densities): `"detail": {"source": "acg_metal027", "tile_m": 0.25, "size": 512}` (or
+  `"procedural": {material spec}`) adds a fourth texture slot, a tiling map the engine repeats over the asset in asset
+  space, projected along three axes (no UVs, no seams), at size / tile_m px/m whatever the asset's own density. It
+  carries normal tilt, roughness and albedo ratios, high-passed at the unique map's texel so the two do not double up.
+  `materials` names those that take it (default all but glazing; the albedo alpha holds the weight), `strength` 0..1.
+  Files without it are unchanged and cost the shader nothing.
 * **Surface** (MSF-33 P2): `"surface": {"kind": "glazing", "opacity": 0.08}` makes the whole asset see-through glass.
   The metadata carries it (opaque files are unchanged, byte for byte), and the game draws such assets after the opaque
   scene in their own blended pass (`Assets::draw_glazed`, asset.frag `OPEN 2`). That pass writes no depth and casts no
@@ -233,6 +240,7 @@ Each check passes, warns or fails, and the report gives the value and limit. To 
 | LOD0_BUDGET | Fewer segments, or a first LOD ratio under 1 |
 | LOD_CHAIN | Ratios must fall. Seam-heavy UVs limit reduction: fewer charts |
 | TEXTURES | Writer bug |
+| DETAIL | The detail slot and META `texture.detail` disagree (writer bug); as a warning, the detail is not at least twice the unique density: raise its `size`, shrink `tile_m` or drop it |
 | ALBEDO_RANGE, METAL_ALBEDO | Use presets, or keep custom albedo within physical ranges |
 | ROUGHNESS | Nothing real is a mirror. Raise `rough`. Glazing is the exception: there it fails above 0.3 (frosted) |
 | NORMAL_MAP | Height amplitudes too large for their scale |

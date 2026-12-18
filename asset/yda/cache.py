@@ -27,7 +27,7 @@ CODE = {
                  'library/materials.py', 'library/texset.py'),
     # textures are made from the synthesised materials: their code keys them too, or a change to a layer (material.py)
     # leaves every built file "up to date" with the old texels
-    'textures': ('texture.py', 'raster.py', 'build.py', '../../models/portrait/pack.py', 'material.py', 'noise.py', 'bake.py',
+    'textures': ('texture.py', 'raster.py', 'build.py', 'detail.py', '../../models/portrait/pack.py', 'material.py', 'noise.py', 'bake.py',
                  'transfer.py', 'nearest.py', 'importers.py', 'png.py', 'library/materials.py', 'library/texset.py'),
 }
 _code = {}

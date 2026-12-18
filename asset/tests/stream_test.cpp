@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
 
     const yda::Facts f = yda::facts(*a);
     check(f.id == "test_fixture" && f.lods == 4 && f.groups == 4, "facts: id, LODs, groups");
+    check(f.mips[yda::DETAIL] > 0 && f.detail_tile_m == 0.25, "facts: the detail slot and its tile", f.detail_tile_m);
     check(f.error_m.size() == 4 && f.error_m[0] == 0 && f.error_m[3] > f.error_m[1], "facts: LOD errors from the metadata, growing", f.error_m.back());
     uint64_t payload = 0;
     for (const auto& c : a->chunks())

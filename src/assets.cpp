@@ -10,7 +10,8 @@ using glm::vec3;
 using glm::vec4;
 
 namespace {
-constexpr uint32_t SETS = 256, SLOTS = SETS * 3;               // texture sets of three, shared where the sheets are the same
+constexpr uint32_t PER = yda::SLOTS;                           // albedo, normal, ORM, detail (an empty detail stays blank)
+constexpr uint32_t SETS = 256, SLOTS = SETS * PER;             // texture sets, shared where the sheets are the same
 constexpr uint64_t VERTEX_ARENA = 96ull << 20, INDEX_ARENA = 48ull << 20, RANGES = 1 << 16;
 constexpr uint64_t STAGING = 32ull << 20;                      // per frame; the largest level that can stream (4096 px BC7 is 16 MiB)
 constexpr uint32_t INSTANCES = 1 << 18, DRAWS = 1 << 13;
@@ -25,15 +26,16 @@ struct InstanceData {
     vec4 rot;
     uint32_t material;    // of the whole draw, in the material view; else ~0
     uint32_t lod;
-    uint32_t textures;    // first of its three descriptors
+    uint32_t textures;    // first of its four descriptors
     float fade;           // 0 whole; > 0 coming in, < 0 going out, by that share
     uint32_t id;          // of the prop, to find its own shadow box among the things
     uint32_t levels;      // finest texture level on the card, for mode 5
     int32_t self;         // its own shadow box among the things, or -1
     float glow;           // > 0: inside a ship, lit by its cabin lamps at this strength instead of sun and sky
     float opacity;        // glazing: share of the light from behind it stopped at normal incidence; else 1
+    float detail;         // metres one detail tile covers in asset space; 0: no detail slot
 };
-static_assert(sizeof(InstanceData) == 68);
+static_assert(sizeof(InstanceData) == 72);
 struct FrameData {
     VkDeviceAddress vertices, instances, ranges;
     uint32_t mode;
@@ -47,17 +49,17 @@ double seconds() { return std::chrono::duration<double>(std::chrono::steady_cloc
 constexpr uint32_t NO_SLOT = ~0u;
 }  // namespace
 
-// One albedo, normal and ORM on the card. Assets whose metadata gives the same texture key (every level of every
+// One albedo, normal, ORM and (where the file has one) detail map on the card. Assets whose metadata gives the same texture key (every level of every
 // slot, see yda::Facts) share one; an asset without content digests has one of its own. A set holds descriptor slots
 // only while some level of it is on the card.
 struct Assets::Textures {
     yda::Digest key{};
     bool shareable = false;
     uint32_t number = 0;                  // for the plan: who shares with whom
-    uint32_t set = NO_SLOT;               // descriptors 3 * set .. + 2, while on the card
-    Image image[3];
-    uint32_t top[3] = {99, 99, 99};       // file level held as the image's level 0; 99: none
-    uint32_t mips[3] = {}, width[3] = {}, format[3] = {};
+    uint32_t set = NO_SLOT;               // descriptors PER * set .. + PER - 1, while on the card
+    Image image[PER];
+    uint32_t top[PER] = {99, 99, 99, 99}; // file level held as the image's level 0; 99: none
+    uint32_t mips[PER] = {}, width[PER] = {}, format[PER] = {};
     std::vector<uint64_t> cost;           // what each group adds to it on the card
 };
 
@@ -166,7 +168,7 @@ void Assets::sleep(Entry& e) {
         bool others = false;
         for (const Entry& o : entries_) others |= &o != &e && o.textures.get() == &t && o.resident > 0;
         if (!others) {
-            for (uint32_t s = 0; s < 3; ++s) {
+            for (uint32_t s = 0; s < PER; ++s) {
                 retire(t.image[s]);
                 t.image[s] = {};
                 t.top[s] = 99;
@@ -184,7 +186,7 @@ void Assets::sleep(Entry& e) {
 
 void Assets::release_set(Textures& t) {
     if (t.set == NO_SLOT) return;
-    for (uint32_t s = 0; s < 3; ++s) slot_views_[t.set * 3 + s] = VK_NULL_HANDLE;
+    for (uint32_t s = 0; s < PER; ++s) slot_views_[t.set * PER + s] = VK_NULL_HANDLE;
     // Frames still in flight may name it; it is handed out again only after they are done.
     retired_.push_back({frame_ + Gpu::FRAMES, {}, 0, 0, 0, 0, 0, 0, t.set});
     t.set = NO_SLOT;
@@ -291,7 +293,7 @@ void Assets::open_head(Entry& e, std::vector<uint8_t> b) {
             t->shareable = bool(e.facts.texture_key);
             if (t->shareable) t->key = *e.facts.texture_key;
             t->number = next_sheet_++;
-            for (uint32_t s = 0; s < 3; ++s)
+            for (uint32_t s = 0; s < PER; ++s)
                 if (const yda::Chunk* c = e.file->find(yda::TEXM, s, 0)) t->mips[s] = uint32_t(e.file->mips(s)), t->width[s] = c->p1, t->format[s] = c->p0;
             t->cost.assign(e.texture_cost, e.texture_cost + e.facts.groups);
             e.textures = t;
@@ -463,7 +465,7 @@ bool Assets::upload(VkCommandBuffer cmd, Entry& e, uint32_t group, std::span<con
     if (!icopy.empty()) vkCmdCopyBuffer(cmd, staging_[gpu_.frame].buffer, indices_.buffer, uint32_t(icopy.size()), icopy.data());
 
     // Texture levels: each slot gets a new image from its finest new level down, with the old levels copied across.
-    for (uint32_t s = 0; s < 3; ++s) {
+    for (uint32_t s = 0; s < PER; ++s) {
         uint32_t lo = 99;
         for (auto& [c, p] : levels)
             if (c->index == s) lo = std::min<uint32_t>(lo, c->level);
@@ -501,7 +503,7 @@ bool Assets::upload(VkCommandBuffer cmd, Entry& e, uint32_t group, std::span<con
                      VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         t.image[s] = fresh;
         t.top[s] = lo;
-        slot_views_[t.set * 3 + s] = fresh.view;
+        slot_views_[t.set * PER + s] = fresh.view;
     }
     stats.uploaded += need;
     if (group < e.evicted.size() && e.evicted[group]) ++stats.restores, e.evicted[group] = false;
@@ -526,12 +528,12 @@ void Assets::shrink_textures(VkCommandBuffer cmd, Textures& t) {
     for (const Entry& e : entries_)
         if (e.textures.get() == &t && e.resident > 0) need = std::min(need, e.facts.lods - e.resident);
     bool any = false;
-    for (uint32_t s = 0; s < 3; ++s) {
+    for (uint32_t s = 0; s < PER; ++s) {
         if (t.top[s] == 99 || need <= t.top[s]) continue;
         any = true;
         Image old = t.image[s];
         t.image[s] = {};
-        slot_views_[t.set * 3 + s] = VK_NULL_HANDLE;
+        slot_views_[t.set * PER + s] = VK_NULL_HANDLE;
         if (need < t.mips[s]) {
             // A smaller image with the coarser levels, copied on the card.
             const uint32_t count = t.mips[s] - need, side = std::max(t.width[s] >> need, 1u);
@@ -549,7 +551,7 @@ void Assets::shrink_textures(VkCommandBuffer cmd, Textures& t) {
             gpu_.barrier(cmd, small.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT,
                          VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             t.image[s] = small;
-            slot_views_[t.set * 3 + s] = small.view;
+            slot_views_[t.set * PER + s] = small.view;
         }
         t.top[s] = need < t.mips[s] ? need : 99;
         retire(old);
@@ -781,7 +783,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
             if (!m.on) return;
             const uint64_t pass = e.glazed ? 2 : e.open_sided ? 1 : 0;   // drawn in this order: closed, open, glazed
             const uint64_t key = pass << 62 | uint64_t(p.asset) << 24 | lod << 16 | 0xffff;
-            const InstanceData d{at, p.scale, rot, 0xffffffffu, lod, tx_.set * 3, fade, p.id, levels, own == shades.end() ? -1 : own->second, p.glow, e.opacity};
+            const InstanceData d{at, p.scale, rot, 0xffffffffu, lod, tx_.set * PER, fade, p.id, levels, own == shades.end() ? -1 : own->second, p.glow, e.opacity, float(e.facts.detail_tile_m)};
             if (mode != 4) {
                 items.push_back({key, d});
                 return;
@@ -851,7 +853,7 @@ void Assets::update(VkCommandBuffer cmd, std::span<const Prop> props, const Came
             while (lod + 1 < e.facts.lods && !e.meshes[lod].on) ++lod;
             if (!e.meshes[lod].on) continue;
             const InstanceData dd{vec3(p.pos - cam.pos), p.scale, vec4(float(p.rot.x), float(p.rot.y), float(p.rot.z), float(p.rot.w)), 0xffffffffu, lod,
-                                  e.textures->set * 3, 0, p.id, 0, -1, 0.f, 1.f};
+                                  e.textures->set * PER, 0, p.id, 0, -1, 0.f, 1.f, 0.f};
             cast.push_back({uint64_t(p.asset) << 24 | uint64_t(lod) << 16, dd});
             ++stats.casters;
             stats.casters_unseen += !seen_ids.count(p.id);

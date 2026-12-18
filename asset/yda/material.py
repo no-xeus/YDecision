@@ -58,10 +58,11 @@ def resolve(spec):
 
 
 class Ctx:
-    """What the synthesis knows at each texel: P, N (world), ao, curv; period tiles noise along x (trim sheets)."""
-    def __init__(self, P, N, ao, curv, period=None, texel=0.002, base=None):
+    """What the synthesis knows at each texel: P, N (world), ao, curv; period tiles noise along x (trim sheets), and
+    along y as well with period_y (a detail tile, yda.detail)."""
+    def __init__(self, P, N, ao, curv, period=None, texel=0.002, base=None, period_y=False):
         ao = np.clip(np.nan_to_num(np.asarray(ao, float), nan=1.0), 0, 1)     # 1 open .. 0 enclosed, never outside
-        self.P, self.N, self.ao, self.curv, self.period, self.texel = P, N, ao, curv, period, texel
+        self.P, self.N, self.ao, self.curv, self.period, self.texel, self.period_y = P, N, ao, curv, period, texel, period_y
         self.base = base    # per texel albedo (n,3), rough, metal from an imported material, in place of the preset
 
     def noise(self, fn, scale, seed, P=None, **k):
@@ -69,7 +70,7 @@ class Ctx:
         per = None
         if self.period:
             cells = max(1, round(self.period / scale)); scale = self.period / cells
-            per = (cells, None, None)
+            per = (cells, cells if self.period_y else None, None)
         return fn(P / scale, seed=seed, period=per, **k)
 
 

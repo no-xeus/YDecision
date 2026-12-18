@@ -44,14 +44,15 @@ struct Facts {
     double cull_m = 0;                 // under 4 pixels from here (1080p, 60 degrees)
     std::vector<double> error_m;       // per LOD, finest first
     std::vector<uint64_t> group_bytes; // payload bytes each group puts on the card: meshes and texture levels
-    uint32_t lods = 0, groups = 0, mips[3] = {};
+    uint32_t lods = 0, groups = 0, mips[SLOTS] = {};
     uint32_t width = 0;                // of the albedo's level 0
+    double detail_tile_m = 0;          // metres one detail tile covers; 0: no detail slot (asset/yda/detail.py)
 
     // Content digests from the metadata (tool 1.1 on), checked against the chunk table: one per mesh, texture level and
     // the collision. `content` is false for older files, which then share nothing.
     bool content = false;
     std::vector<Digest> mesh_digest;                 // per LOD
-    std::array<std::vector<Digest>, 3> level_digest; // per slot, level 0 first
+    std::array<std::vector<Digest>, SLOTS> level_digest; // per slot, level 0 first
     Digest collision_digest{}, asset_digest{};
     // What a texture set is: every level of every slot, its format and size, and which group brings which level. Two
     // assets with the same key show the same texels at every level, so they may share one set on the card.

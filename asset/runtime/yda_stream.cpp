@@ -149,9 +149,9 @@ void content_of(const Asset& a, Facts& f) {
     if (!meshes) return;
     const auto coll = parse_hex(meta_string(m, "content", "collision")), all = parse_hex(meta_string(m, "content", "asset"));
     if (!coll || !all) return;
-    static constexpr std::string_view NAMES[3] = {"albedo", "normal", "orm"};
-    std::array<std::vector<Digest>, 3> levels;
-    for (uint32_t s = 0; s < 3; ++s) {
+    static constexpr std::string_view NAMES[SLOTS] = {"albedo", "normal", "orm", "detail"};
+    std::array<std::vector<Digest>, SLOTS> levels;
+    for (uint32_t s = 0; s < SLOTS; ++s) {
         const int mips = a.mips(s);
         if (mips <= 0) continue;
         auto d = digests(m, {"content", "textures", NAMES[s]}, size_t(mips));
@@ -167,7 +167,7 @@ void content_of(const Asset& a, Facts& f) {
     const char tag[] = "yda texture set 1";
     k.update(tag, sizeof tag);
     k.update(&f.lods, 4);
-    for (uint32_t s = 0; s < 3; ++s) {
+    for (uint32_t s = 0; s < SLOTS; ++s) {
         const Chunk* c = a.find(TEXM, s, 0);
         const uint32_t head[3] = {c ? c->p0 : 0, c ? c->p1 : 0, uint32_t(f.level_digest[s].size())};
         k.update(head, sizeof head);
@@ -180,7 +180,7 @@ void content_of(const Asset& a, Facts& f) {
 const Digest* expected(const Facts& f, const Chunk& c) {
     if (!f.content) return nullptr;
     if (c.type == MESH) return c.index < f.mesh_digest.size() ? &f.mesh_digest[c.index] : nullptr;
-    if (c.type == TEXM) return c.index < 3 && c.level < f.level_digest[c.index].size() ? &f.level_digest[c.index][c.level] : nullptr;
+    if (c.type == TEXM) return c.index < SLOTS && c.level < f.level_digest[c.index].size() ? &f.level_digest[c.index][c.level] : nullptr;
     if (c.type == COLL) return &f.collision_digest;
     return nullptr;
 }
@@ -270,7 +270,8 @@ Facts facts(const Asset& a) {
     f.group_bytes.assign(f.groups, 0);
     for (const Chunk& c : a.chunks())
         if (c.type == MESH || c.type == TEXM) f.group_bytes[c.group] += c.size;
-    for (uint32_t s = 0; s < 3; ++s) f.mips[s] = uint32_t(std::max(a.mips(s), 0));
+    for (uint32_t s = 0; s < SLOTS; ++s) f.mips[s] = uint32_t(std::max(a.mips(s), 0));
+    f.detail_tile_m = f.mips[DETAIL] ? meta_number(m, "texture", "detail_tile_m").value_or(0) : 0;
     if (const Chunk* c = a.find(TEXM, ALBEDO, 0)) f.width = c->p1;
     content_of(a, f);
     return f;

@@ -55,6 +55,10 @@ def defaults(r):
     r.setdefault('pivot', 'origin' if r['class'] == 'kit' else 'bottom_center')
     r.setdefault('provenance', dict(source='procedural', author='yd-asset', licence='project'))
     r.setdefault('sockets', []); r.setdefault('description', '')
+    if r.get('detail') is not None:
+        from .detail import check
+        if not isinstance(r['materials'], dict): raise ValueError('materials must be an object')
+        check(r['detail'], list(r['materials']))
     surf = dict(kind='opaque'); surf.update(r.get('surface', {})); r['surface'] = surf
     if surf['kind'] not in ('opaque', 'glazing'): raise ValueError('surface.kind %r: opaque or glazing' % surf['kind'])
     if surf['kind'] == 'glazing':

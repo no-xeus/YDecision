@@ -213,6 +213,9 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
        It needs either tiling detail textures at physical scale over low-density unique maps (a new texture layer in
        the format and `shaders/asset.frag`, which samples three slots through one UV set) or geometry cut into
        strip-height bands for trim sheets. Engine and format decision.
+     - Detail slot built on the creator's request (2026-12-18): recipe `detail` (AssetAuthoring.md), fourth slot,
+       triplanar in asset.frag. Next: choose per MSF-33 material a scan and tile (graphite, panel paint), add it in
+       `tools/msf33/recipes.py`, rebuild and measure against 512-1,024 px/m; CPU views do not draw it yet.
 8. Done: **Benchmark D leaf nondeterminism** (found 2026-12-18 by the first real Claude session through the MCP server).
    Cause: the exact boolean is multithreaded. Repeat runs gave the same triangles (as a set) in a different vertex, face
    and loop order, with coordinates differing by about 1e-8 m, and the simplifier breaks ties by order (4 GLB variants

@@ -34,7 +34,7 @@ assert HEADER.size == 64 and CHUNK.size == 32 and VERTEX.itemsize == 32 and MESH
 fourcc = lambda s: struct.unpack('<I', s.encode())[0]
 META, COLL, MESH, TEXM = (fourcc(s) for s in ('META', 'COLL', 'MESH', 'TEXM'))
 NAMES = {META: 'META', COLL: 'COLL', MESH: 'MESH', TEXM: 'TEXM'}
-SLOTS = ('albedo', 'normal', 'orm')
+SLOTS = ('albedo', 'normal', 'orm', 'detail')   # detail only where the recipe asks for it (yda.detail)
 
 
 def oct_pack(n):

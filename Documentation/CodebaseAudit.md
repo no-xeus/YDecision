@@ -308,6 +308,15 @@ No save format changed: follower and inceptor values are ordinary joint values.
   Benchmark B board rebuilt with both (Vulkan pictures, functional evidence only). Bug fixed in `yda/cache.py`: the
   textures stage was keyed on texture.py, raster.py, build.py only, so material synthesis changes did not rebuild
   built files (test `test_build.CacheKeys`). Python 132 OK, CTest 50/50.
+  PA5 detail slot (2026-12-18, creator's request): `yda/detail.py` (recipe `detail`, scan or procedural, periodic FFT
+  high-pass at the unique texel), `material.Ctx(period_y=)`, `texture.encode('detail')`, albedo alpha = weight,
+  META texture.detail / detail_tile_m, validator DETAIL; `yda.h` SLOTS = 4 (SLOT_FORMAT[3] BC7 linear), stream facts
+  `detail_tile_m`; `src/assets.cpp` sets of 4 descriptors, InstanceData.detail (72 bytes, as asset.glsl);
+  asset.vert passes asset-space position and normal (locations 6, 7); asset.frag `detail_at` triplanar, skipped where
+  the tile is 0. Fixture carries a procedural detail; tests `test_detail` (5), asset_test/stream_test updated.
+  Python 137 OK, CTest 50/50. Vulkan pair picture: functional evidence only. Risks: three extra samples per pixel on
+  assets that have it (not measured); the tilt is the same in world space on opposite faces, so the far face sees
+  the relief inverted (invisible on noise, visible on directional patterns); CPU views (`yd-asset views`) ignore it.
   §25: `yda/mcp_server.py` (`yd-asset mcp`), tests `test_mcp_server` (9), evaluation AuthoringMCP.md. Since 0.2.0 each
   call is a child process in its own group (progress from YD_PROGRESS log lines, heartbeat, cancel kills the group).
   Risk: tool schemas are written beside argparse and can drift.

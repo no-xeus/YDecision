@@ -19,8 +19,11 @@ namespace yda {
 constexpr uint32_t fourcc(const char (&s)[5]) { return uint32_t(s[0]) | uint32_t(s[1]) << 8 | uint32_t(s[2]) << 16 | uint32_t(s[3]) << 24; }
 constexpr uint32_t MAGIC = fourcc("YDA1"), VERSION = 1;
 constexpr uint32_t META = fourcc("META"), COLL = fourcc("COLL"), MESH = fourcc("MESH"), TEXM = fourcc("TEXM");
-enum Slot : uint32_t { ALBEDO = 0, NORMAL = 1, ORM = 2 };   // BC7 sRGB, BC5, BC7 (r occlusion, g roughness, b metal)
-constexpr uint32_t SLOT_FORMAT[3] = {146, 141, 145};       // VK_FORMAT_BC7_SRGB_BLOCK, BC5_UNORM_BLOCK, BC7_UNORM_BLOCK
+// BC7 sRGB (a: detail weight), BC5, BC7 (r occlusion, g roughness, b metal), BC7 detail (asset/yda/detail.py: a tiling
+// map of tilt, roughness and albedo ratios; only in files whose META texture.detail gives its tile_m)
+enum Slot : uint32_t { ALBEDO = 0, NORMAL = 1, ORM = 2, DETAIL = 3 };
+constexpr uint32_t SLOTS = 4;
+constexpr uint32_t SLOT_FORMAT[SLOTS] = {146, 141, 145, 145};   // VK_FORMAT_BC7_SRGB_BLOCK, BC5_UNORM_BLOCK, BC7_UNORM_BLOCK
 
 // What the reader accepts at most. Larger values are refused as damage, not allocated.
 namespace limit {

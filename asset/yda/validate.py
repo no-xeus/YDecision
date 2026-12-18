@@ -6,6 +6,7 @@ Codes (Documentation/AssetAuthoring.md explains each and what to change):
   UV_STRETCH TEXEL_DENSITY
   LOD0_BUDGET LOD_CHAIN TEXTURES ALBEDO_RANGE METAL_ALBEDO ROUGHNESS NORMAL_MAP COLLISION COLLISION_FIT SCALE PIVOT HIGHPOLY
   IMPORT_DROPPED (warning: an imported material's emission, opacity or other extension is not carried)
+  DETAIL (the detail slot and its META texture.detail agree)
   CONTENT (digests in the metadata match the payloads; files from before tool 1.1 have none and only warn)
 """
 import numpy as np
@@ -53,7 +54,7 @@ def content_check(path, meta):
             m = c.get('meshes', [])
             want = m[idx] if idx < len(m) else None
         elif t == export.TEXM:
-            levels = c.get('textures', {}).get(export.SLOTS[idx] if idx < 3 else '', [])
+            levels = c.get('textures', {}).get(export.SLOTS[idx] if idx < len(export.SLOTS) else '', [])
             want = levels[lvl] if lvl < len(levels) else None
         elif t == export.COLL: want = c.get('collision')
         else: continue
@@ -144,6 +145,16 @@ def check(path):
         if not lv or lv[0][0] != fmt or lv[0][1] != size or size & (size - 1): tex_ok = False; continue
         if sorted(lv) != list(range(int(np.log2(size)) - 1)): tex_ok = False
     r.add('TEXTURES', tex_ok, size, msg='need albedo BC7 sRGB, normal BC5, ORM BC7, square power of two, mips to 4x4')
+    dt = meta.get('texture', {}).get('detail')
+    if dt or 'detail' in a['textures']:
+        lv = a['textures'].get('detail', {}); ds = lv[0][1] if lv else 0
+        ok = bool(dt) and bool(lv) and lv[0][0] == texture.BC7_UNORM and ds == dt.get('size') and not ds & (ds - 1) \
+            and sorted(lv) == list(range(int(np.log2(ds)) - 1)) and dt.get('tile_m', 0) > 0
+        r.add('DETAIL', ok, dt.get('density') if dt else None, msg='detail slot: BC7 linear, square power of two with mips to 4x4, '
+              'and META texture.detail with its tile_m and size')
+        if ok and dt['density'] < 2 * meta['texture'].get('density', 0):
+            r.add('DETAIL', False, dt['density'], 2 * meta['texture']['density'], warn=True,
+                  msg='the detail is not finer than the unique maps: raise its size or shrink its tile_m, or drop it')
     if tex_ok:
         k = 1 if size >= 512 else 0           # half resolution is plenty for range checks
         n = size >> k

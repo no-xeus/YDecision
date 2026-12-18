@@ -10,6 +10,8 @@ layout(location = 2) out vec4 tangent;
 layout(location = 3) out vec2 uv;
 layout(location = 4) out vec2 colour;
 layout(location = 5) flat out uint instance;
+layout(location = 6) out vec3 asset_pos;      // asset space, for the detail slot's triplanar projection
+layout(location = 7) out vec3 asset_normal;
 
 void main() {
     AssetInstance a = asset_frame.instances.i[gl_InstanceIndex];
@@ -21,6 +23,8 @@ void main() {
     uv = unpackHalf2x16(v.uv0);
     colour = unpackUnorm4x8(v.colour).rg;
     instance = gl_InstanceIndex;
+    asset_pos = v.pos;
+    asset_normal = unpack(v.normal);
     if (SHADE == 0) {
         gl_Position = pc.clip * vec4(from_camera, 1);
     } else {

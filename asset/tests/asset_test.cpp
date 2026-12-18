@@ -79,7 +79,7 @@ static void damage(const std::vector<uint8_t>& good, const yda::Asset& a) {
     refused("negative radius", [](auto& b) { putf(b, 40, -1); });
     refused("no LODs", [](auto& b) { put32(b, 44, 0); });
     refused("LOD count absurd", [](auto& b) { put32(b, 44, 99); });
-    refused("four texture slots", [](auto& b) { put32(b, 48, 4); });
+    refused("five texture slots", [](auto& b) { put32(b, 48, 5); });
     refused("group count differs", [](auto& b) { put32(b, 52, 7); });
     refused("header reserved set", [](auto& b) { put32(b, 56, 1); });
 
@@ -208,7 +208,7 @@ int main(int argc, char** argv) {
     if (!a) return 1;
     const yda::Header& h = a->header();
     check(h.lods == 4, "four LODs", h.lods);
-    check(h.textures == 3, "three texture slots", h.textures);
+    check(h.textures == 4, "four texture slots: the fixture has a detail map", h.textures);
     check(a->finest_lod() == 0, "whole file: LOD 0 available", a->finest_lod());
     check(a->meta().find("\"id\":\"test_fixture\"") != std::string_view::npos, "metadata names the asset");
     check(!a->collision().empty(), "collision present", double(a->collision().size()));
@@ -262,7 +262,7 @@ int main(int argc, char** argv) {
     std::span<const uint8_t> part(bytes.data(), a->bytes_for(0));
     auto s = yda::Asset::open(part, &err);
     check(bool(s) && s->finest_lod() == int(h.lods) - 1, "group 0: coarsest LOD drawable", s ? s->finest_lod() : -9);
-    bool mips = s && s->finest_mip(yda::ALBEDO) > 0 && s->finest_mip(yda::NORMAL) > 0 && s->finest_mip(yda::ORM) > 0;
+    bool mips = s && s->finest_mip(yda::ALBEDO) > 0 && s->finest_mip(yda::NORMAL) > 0 && s->finest_mip(yda::ORM) > 0 && s->finest_mip(yda::DETAIL) > 0;
     check(mips && !s->texture(yda::ALBEDO, 0), "group 0: small mips only", s ? s->finest_mip(yda::ALBEDO) : -1);
     check(s && s->select_lod(0.5, fov, 1080) == h.lods - 1, "close up, only what is loaded is chosen");
     s->extend(std::span<const uint8_t>(bytes.data(), a->bytes_for(1)));

@@ -217,7 +217,7 @@ def _atlas_textures(r, R, size, density, high_maps=None, log=print, sources=(), 
     pad = r['texture']['padding'] * 2
     from .raster import dilate
     return dict(albedo=dilate(albedo, mask, pad), normal=dilate(normal, mask, pad), orm=dilate(orm, mask, pad),
-                mask=mask, curv=curv)
+                mask=mask, curv=curv, facemat=dilate(facemat[..., None].astype(float), mask, pad)[..., 0].round().astype(int))
 
 
 def source_key(spec):
@@ -244,8 +244,10 @@ def _trim_textures(r, size, density, log=print):
     src_normal = np.dstack([np.zeros((size, size)), np.zeros((size, size)), np.ones((size, size))])   # library sources' own normals
     ys, xs = np.mgrid[0:size, 0:size]
     period = size / density
+    facemat = np.full((size, size), -1)
     for name, (v0, v1) in r['texture']['strips'].items():
         rows = (ys >= v0 * size) & (ys < v1 * size)
+        facemat[rows] = list(r['materials']).index(name)
         x, y = (xs[rows] + 0.5) / density, (ys[rows] + 0.5 - v0 * size) / density
         P = np.column_stack([x, y, np.zeros_like(x)])
         N = np.tile([0, 0, 1.0], (len(x), 1))
@@ -268,7 +270,8 @@ def _trim_textures(r, size, density, log=print):
     hy = np.zeros_like(height); hy[1:-1] = (height[2:] - height[:-2]) / 2 * density
     n = np.dstack([-hx, -hy, np.ones_like(height)]); n /= np.linalg.norm(n, axis=-1, keepdims=True)
     n = bake.blend_normals(src_normal, n)
-    return dict(albedo=albedo, normal=n, orm=np.dstack([np.ones_like(rough), rough, metal]), mask=np.ones((size, size), bool))
+    return dict(albedo=albedo, normal=n, orm=np.dstack([np.ones_like(rough), rough, metal]), mask=np.ones((size, size), bool),
+                facemat=facemat)
 
 
 def _collision(r, parts, R_list, pivot):
@@ -360,7 +363,9 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
     hkey = cache.key('high', lkey, r['bake'], [p for p in r['parts'] if p.get('detail') == 'high' or 'high' in p], imports,
                      bver if blender is not None else 'cpu') if high_wanted else None
     srcs = {n: source_key(m) for n, m in r['materials'].items() if isinstance(m, dict) and 'source' in m}
-    tkey = cache.key('textures', lkey, hkey, r['materials'], r['texture'], r['bake'], imports, bool(pngs), srcs or None)
+    if r.get('detail', {}).get('source'): srcs = dict(srcs, _detail=source_key(r['detail']))
+    tkey = cache.key('textures', lkey, hkey, r['materials'], r['texture'], r['bake'], imports, bool(pngs), srcs or None,
+                     *([r['detail']] if r.get('detail') else []))
     ckey = cache.key('collision', lkey, r['collision'])
     build_key = cache.key('textures:build', gkey, lkey, hkey, tkey, ckey, recipe_hash(recipe), VERSION, {k: r.get(k) for k in ('sockets', 'grid', 'description', 'provenance', 'class', 'id')},
                           *([r['surface']] if r['surface']['kind'] != 'opaque' else []))
@@ -442,11 +447,21 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
         else:
             tex = _trim_textures(r, size, density, log)
         lap('bake')
+        if r.get('detail'):
+            # the detail slot: a tiling map over the unique ones; the albedo's alpha says where and how much (yda.detail)
+            from . import detail as DT
+            dimg, dmeta = DT.make(r['detail'], density)
+            w = DT.weights(r['detail'], list(r['materials']), tex['facemat'], r['surface']['kind'] == 'glazing')
+            tex['albedo'] = np.dstack([tex['albedo'][..., :3], w])
+            tex['detail'] = dimg
+            log('  detail %s: %d px over %.3g m (%.0f px/m), high-passed at %.2f detail texels'
+                % (dmeta.get('source', 'procedural'), dmeta['size'], dmeta['tile_m'], dmeta['density'], dmeta['highpass_texels']))
         enc = {}
         for slot in export.SLOTS:
+            if slot not in tex: continue
             fmt, data = texture.encode(slot, tex[slot])
-            enc[slot] = (fmt, size, data)
-        T = dict(enc=enc)
+            enc[slot] = (fmt, size if slot != 'detail' else tex[slot].shape[0], data)
+        T = dict(enc=enc, detail=dmeta if r.get('detail') else None)
         if pngs:
             T['pngs'] = {}
             for slot in ('albedo', 'normal', 'orm'):
@@ -487,7 +502,8 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
                         **(_source_meta(s['source']) if isinstance(s, dict) and s.get('source') else {}))
                    for n, s in r['materials'].items()],
         texture=dict(mode=r['texture']['mode'], size=size, density_target=r['texture']['density'], density=density,
-                     density_stats=dens, slots=list(export.SLOTS), strips=r['texture'].get('strips'),
+                     density_stats=dens, slots=[s for s in export.SLOTS if s in enc], strips=r['texture'].get('strips'),
+                     **({'detail': T['detail'], 'detail_tile_m': T['detail']['tile_m']} if T.get('detail') else {}),
                      capped=bool(texture_max) and texture_max < spec.CLASSES[r['class']]['max_size']),
         lods=[dict(faces=l['faces'], vertices=len(R['P']), error_m=l['error_m'], distance_m=l['distance_m']) for l, R in zip(levels, R_list)],
         cull_distance_m=float(lod.switch_distance(2 * radius, screen_px=4.0)),

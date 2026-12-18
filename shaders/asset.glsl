@@ -13,13 +13,14 @@ struct AssetInstance {
     vec4 rot;
     uint material;       // of the whole draw in the material view, else ~0
     uint lod;
-    uint textures;       // first of three descriptors: albedo, normal, ORM
+    uint textures;       // first of four descriptors: albedo, normal, ORM, detail
     float fade;          // 0 whole; > 0 coming in, < 0 going out, by that share
     uint id;
     uint levels;         // finest texture level on the card
     int self;            // its own shadow box among the things, or -1
     float glow;          // > 0: inside a ship, lit by its cabin lamps at this strength instead of sun and sky; < 0: a glazed room, sun and sky plus its lamps
     float opacity;       // glazing: light from behind stopped at normal incidence; else 1
+    float detail;        // metres one detail tile covers in asset space; 0: no detail slot (asset/yda/detail.py)
 };
 layout(buffer_reference, scalar) readonly buffer AssetVertices { AssetVertex v[]; };
 layout(buffer_reference, scalar) readonly buffer AssetInstances { AssetInstance i[]; };

@@ -62,12 +62,14 @@ def _renorm(n):
 def encode(kind, a):
     e = _encoders()
     levels = mips(a)
-    if kind == 'albedo':
-        prep = lambda x: np.concatenate([to8(srgb(x[..., :3])), np.full(x.shape[:2] + (1,), 255.0)], 2)
+    if kind == 'albedo':   # a fourth channel is the detail weight (linear), else opaque
+        prep = lambda x: np.concatenate([to8(srgb(x[..., :3])), to8(x[..., 3:4]) if x.shape[-1] > 3 else np.full(x.shape[:2] + (1,), 255.0)], 2)
         return BC7_SRGB, [e['bc7'](prep(x)) for x in levels]
     if kind == 'orm':
         prep = lambda x: np.concatenate([to8(x[..., :3]), np.full(x.shape[:2] + (1,), 255.0)], 2)
         return BC7_UNORM, [e['bc7'](prep(x)) for x in levels]
+    if kind == 'detail':   # tilt, roughness and albedo ratios, linear (yda.detail)
+        return BC7_UNORM, [e['bc7'](to8(x[..., :4])) for x in levels]
     if kind == 'normal':   # renormalised per level, so distant mips do not flatten
         return BC5_UNORM, [e['bc5'](to8(_renorm(x)[..., :2] * 0.5 + 0.5)) for x in levels]
     raise ValueError(kind)
