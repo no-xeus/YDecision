@@ -8,6 +8,7 @@
 #include "yard.h"
 #include "geometry_bench.h"
 #include "geometry_recipe.h"
+#include "passage_trial.h"
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -304,6 +305,8 @@ static void shots(const Options& o, World& world) {
     const auto spots=places(world);
     const Body original=world.bodies.front();
     survey::Settings config;
+    std::optional<PassageTrial> buried;
+    if (o.only=="buried") buried=PassageTrial::excavate(world.bodies.front(),spots[9].cam);
     if (geometry) {
         auto text=craft::json::read_file(o.relief.empty() ? YD_RELIEF : o.relief);
         if (!text) throw std::runtime_error("cannot read relief recipe");
@@ -895,8 +898,21 @@ static void shots(const Options& o, World& world) {
         }
     }
 
+    if (buried) {
+        const auto& b=world.bodies.front();
+        auto path=o.assets+"/geometry/tunnel.yda";
+        if (!std::filesystem::exists(path)) throw std::runtime_error("build the formations target");
+        auto asset=r.assets().add(path);
+        r.replay_time(17.);
+        for (double z : {-28.,-14.,0.,9.,16.}) {
+            Scene v{buried->eye(b,z)};
+            v.props.push_back({asset,0x6a010001,buried->centre,buried->rot});
+            all.push_back({"buried"+std::to_string(int(z)),v});
+        }
+    }
     if (geometry) {
         r.measure_geometry();
+        r.replay_time(17.);
         survey::device(gpu);
         const auto& b = world.bodies.front();
         trials.reserve(std::size(survey::sites));
@@ -1018,7 +1034,7 @@ static void shots(const Options& o, World& world) {
         }
         std::vector<uint8_t> rgba;
         gpu.read_back(rgba);
-        const std::string path = o.shots + "/" + (geometry ? p.name : std::to_string(n)) + ".png";
+        const std::string path = o.shots + "/" + (geometry || buried ? p.name : std::to_string(n)) + ".png";
         save_png(path, gpu.size, rgba);
         const auto [used, budget] = gpu.budget();
         printf("%s %ux%u mean16 ground=%.3f flora_compute=%.3f flora_draw=%.3f water=%.3f compute_peak=%.3f ms flora_patches=%zu memory=%.0f/%.0f MiB\n",
@@ -2299,6 +2315,7 @@ static void descent(const Options& o, const World& world) {
     const dvec3 sun = glm::normalize(-b.pos), side = glm::normalize(glm::cross(sun, dvec3(0, 1, 0)));
     Camera c = camera_at(b, sun * 0.5 + side, 3e6, sun, 0);
     c.look_along(b.pos - c.pos, dvec3(0, 1, 0));
+    r.replay_time(17.);
     for (int i = 0; i < 60; ++i) r.draw({c, {}, nullptr}, [](VkCommandBuffer) {});
 
     r.measure_geometry();
@@ -2321,6 +2338,7 @@ static void descent(const Options& o, const World& world) {
         const dvec3 want = glm::normalize(ahead * 0.35 - up);
         in.move = alt > 30 ? glm::inverse(c.rot) * want : glm::inverse(c.rot) * ahead;
         c.step(world, in, dt);
+        r.replay_time(17.+i*dt);
         const double thread_start=thread_ms();
         const auto t0 = Clock::now();
         r.draw({c, {}, nullptr}, [](VkCommandBuffer) {});
@@ -2340,6 +2358,20 @@ static void descent(const Options& o, const World& world) {
         }
         next += std::chrono::microseconds(16667);   // as a 60 Hz screen would
         std::this_thread::sleep_until(next);
+    }
+    // A rapid reversal on the same hot landing footprint, timed separately.
+    std::ofstream turns(o.descent+"/turns.jsonl");
+    if (!turns) throw std::runtime_error("cannot open turn log");
+    auto heading=c.rot;
+    auto axis=glm::normalize(c.pos-b.pos);
+    for (int i=0;i<240;++i) {
+        c.rot=glm::angleAxis(glm::radians(180.)*std::sin(i*.042),axis)*heading;
+        r.replay_time(17.+(frames+i)*dt);
+        auto start=Clock::now();
+        double begin=thread_ms();
+        r.draw({c,{},nullptr},[](VkCommandBuffer){});
+        survey::sample(turns,i,c,r,gpu,thread_ms()-begin,
+                       std::chrono::duration<double,std::milli>(Clock::now()-start).count());
     }
     std::sort(cpu.begin(), cpu.end());
     std::sort(card.begin(), card.end());

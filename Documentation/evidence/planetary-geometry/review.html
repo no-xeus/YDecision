@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YD · Geometry review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;width:min(96vw,151vh);background:#101618;color:#d9e3e3;font:15px system-ui}
+header,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:15px 0}
+h1{font-size:17px;font-weight:600;margin:0 auto 0 0}
+select,button{background:#1d282c;color:inherit;font:inherit;border:1px solid #486068;border-radius:4px;padding:6px}
+figure{margin:0;position:relative;aspect-ratio:16/9;overflow:hidden;background:#192125}
+img{position:absolute;width:100%;height:100%;inset:0}
+#bar{position:absolute;height:100%;width:2px;background:#fff9de}
+input{width:100%;margin:12px 0 0;accent-color:#ffc783;cursor:ew-resize}
+footer{color:#98aeb4;font-size:13px;margin-top:2px}
+a{color:#ffc783}
+#full{margin-left:auto}
+</style>
+<header>
+<h1>YD &nbsp; / &nbsp; Geometry review</h1>
+<select id="site" aria-label="Environment"></select>
+<select id="view" aria-label="Camera"></select>
+<button id="prev" aria-label="Previous environment">←</button>
+<button id="next" aria-label="Next environment">→</button>
+</header>
+<figure>
+<img id="after" alt="Feature build. Check local LFS files if missing.">
+<img id="before" alt="Engine baseline. Check local LFS files if missing.">
+<div id="bar"></div>
+</figure>
+<input id="split" type="range" min="0" max="100" step=".1" value="50" aria-label="Before and after divider">
+<footer>
+<a id="left">Before</a> · 925783b
+<span id="full">RX 9070 XT &nbsp; / &nbsp; 2560 × 1440 native</span>
+<a id="right">After</a>
+</footer>
+<script>
+const el = id => document.getElementById(id);
+const site = el('site'), view = el('view'), split = el('split');
+const scenes = {forest:'Temperate forest',alpine:'Alpine valley',canyon:'River canyon',arch:'Coastal arch',
+    dunes:'Dunes',snow:'Snow valley',cave:'Rock passage',recovery:'Recovery',damage:'Impact',descent:'Orbital descent'};
+for (const [key,label] of Object.entries(scenes)) site.add(new Option(label,key));
+function show() {
+    const n = view.selectedIndex;
+    const file = (site.value === 'descent' ? 'descent_'+String(n).padStart(2,'0') : 'geometry-'+site.value+'-'+n)+'.png';
+    el('left').href = el('before').src = 'before/'+file;
+    el('right').href = el('after').src = 'after/'+file;
+}
+function choose() {
+    const n = view.selectedIndex;
+    view.replaceChildren();
+    const labels = site.value === 'descent' ? Array.from({length:11},(_,i)=>2*i+' s') :
+        ['Orbit · 550 km','Atmosphere · 8 km','Low flight · 90 m','Walking · 1.65 m','Close · 55 cm'];
+    for (const label of labels) view.add(new Option(label));
+    view.selectedIndex = n<0 || n>=labels.length ? 3 : n;
+    show();
+}
+function move(step) {
+    site.selectedIndex = (site.selectedIndex+step+site.length)%site.length;
+    choose();
+}
+function divide() {
+    el('before').style.clipPath = 'inset(0 '+(100-split.value)+'% 0 0)';
+    el('bar').style.left = split.value+'%';
+}
+site.onchange=choose;
+view.onchange=show;
+el('prev').onclick=()=>move(-1);
+el('next').onclick=()=>move(1);
+split.oninput=divide;
+choose();
+divide();
+</script>
+</html>

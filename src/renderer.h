@@ -47,6 +47,7 @@ public:
     CameraGrade grade;
     float exposure = 1;                  // on top of what the eye does by itself
     uint32_t overlay = 0;                // F2: 0 none, 1 biomes, 2 moisture and trees, 3 detail against pixel size
+    void replay_time(double seconds) { sky_.replay_time=seconds; }
     void hurry() { sky_.at_once = true; }   // for single pictures
     // Checks only (Flora::readable before the renderer is made): the trees the last frame drew, world, with tall and kind.
     struct DrawnTree { glm::dvec3 root; double size; uint32_t kind; };

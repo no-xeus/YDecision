@@ -1,0 +1,107 @@
+Test project /tmp/yd-geometry/build
+      Start  1: contact
+ 1/51 Test  #1: contact .................................   Passed    0.21 sec
+      Start  2: geometry
+ 2/51 Test  #2: geometry ................................   Passed    0.43 sec
+      Start  3: world
+ 3/51 Test  #3: world ...................................   Passed    1.75 sec
+      Start  4: sim
+ 4/51 Test  #4: sim .....................................   Passed    4.07 sec
+      Start  5: ship
+ 5/51 Test  #5: ship ....................................   Passed    3.19 sec
+      Start  6: grip
+ 6/51 Test  #6: grip ....................................   Passed    1.88 sec
+      Start  7: figure
+ 7/51 Test  #7: figure ..................................   Passed    0.66 sec
+      Start  8: site
+ 8/51 Test  #8: site ....................................   Passed    0.33 sec
+      Start  9: ecology
+ 9/51 Test  #9: ecology .................................   Passed    0.03 sec
+      Start 10: weather
+10/51 Test #10: weather .................................   Passed    0.36 sec
+      Start 11: fauna
+11/51 Test #11: fauna ...................................   Passed    0.89 sec
+      Start 12: civilisation
+12/51 Test #12: civilisation ............................   Passed    5.94 sec
+      Start 13: conflict
+13/51 Test #13: conflict ................................   Passed    6.78 sec
+      Start 14: craft
+14/51 Test #14: craft ...................................   Passed    0.07 sec
+      Start 15: craft_systems
+15/51 Test #15: craft_systems ...........................   Passed    7.99 sec
+      Start 16: craft_flight
+16/51 Test #16: craft_flight ............................   Passed    1.77 sec
+      Start 17: craft_joints
+17/51 Test #17: craft_joints ............................   Passed    0.10 sec
+      Start 18: craft_damage
+18/51 Test #18: craft_damage ............................   Passed    1.27 sec
+      Start 19: craft_compile
+19/51 Test #19: craft_compile ...........................   Passed    0.04 sec
+      Start 20: craft_jolt
+20/51 Test #20: craft_jolt ..............................   Passed    0.01 sec
+      Start 21: craft_cli_compile
+21/51 Test #21: craft_cli_compile .......................   Passed    0.00 sec
+      Start 22: craft_blender
+22/51 Test #22: craft_blender ...........................   Passed    0.31 sec
+      Start 23: craft_bench_fixtures
+23/51 Test #23: craft_bench_fixtures ....................   Passed    0.05 sec
+      Start 24: craft_bench_bench_hybrid_40_current
+24/51 Test #24: craft_bench_bench_hybrid_40_current .....   Passed    0.00 sec
+      Start 25: craft_bench_bench_hybrid_40_valid
+25/51 Test #25: craft_bench_bench_hybrid_40_valid .......   Passed    0.00 sec
+      Start 26: craft_bench_bench_capital_400_current
+26/51 Test #26: craft_bench_bench_capital_400_current ...   Passed    0.00 sec
+      Start 27: craft_bench_bench_capital_400_valid
+27/51 Test #27: craft_bench_bench_capital_400_valid .....   Passed    0.06 sec
+      Start 28: craft_cli_simulate
+28/51 Test #28: craft_cli_simulate ......................   Passed    0.02 sec
+      Start 29: craft_hull_rings
+29/51 Test #29: craft_hull_rings ........................   Passed    0.15 sec
+      Start 30: craft_hull_rings_current
+30/51 Test #30: craft_hull_rings_current ................   Passed    0.00 sec
+      Start 31: craft_routes
+31/51 Test #31: craft_routes ............................   Passed    0.00 sec
+      Start 32: craft_routes_asset
+32/51 Test #32: craft_routes_asset ......................   Passed    0.14 sec
+      Start 33: craft_format
+33/51 Test #33: craft_format ............................   Passed    0.04 sec
+      Start 34: craft_cli_legacy_utility
+34/51 Test #34: craft_cli_legacy_utility ................   Passed    0.00 sec
+      Start 35: craft_cli_test_tug
+35/51 Test #35: craft_cli_test_tug ......................   Passed    0.00 sec
+      Start 36: craft_cli_test_two_deck
+36/51 Test #36: craft_cli_test_two_deck .................   Passed    0.00 sec
+      Start 37: craft_cli_test_aircraft
+37/51 Test #37: craft_cli_test_aircraft .................   Passed    0.00 sec
+      Start 38: craft_cli_test_lander
+38/51 Test #38: craft_cli_test_lander ...................   Passed    0.00 sec
+      Start 39: vessel
+39/51 Test #39: vessel ..................................   Passed    1.83 sec
+      Start 45: asset_fixture
+40/51 Test #45: asset_fixture ...........................   Passed    0.13 sec
+      Start 46: asset_assembly
+41/51 Test #46: asset_assembly ..........................   Passed    0.13 sec
+      Start 40: proxy
+42/51 Test #40: proxy ...................................   Passed    0.25 sec
+      Start 41: passage_build
+43/51 Test #41: passage_build ...........................   Passed    0.32 sec
+      Start 42: passage
+44/51 Test #42: passage .................................   Passed    0.28 sec
+      Start 43: recipe
+45/51 Test #43: recipe ..................................   Passed    0.35 sec
+      Start 44: geometry_report
+46/51 Test #44: geometry_report .........................   Passed    0.04 sec
+      Start 47: asset
+47/51 Test #47: asset ...................................   Passed    0.01 sec
+      Start 48: asset_stream
+48/51 Test #48: asset_stream ............................   Passed    3.95 sec
+      Start 49: asset_damage
+49/51 Test #49: asset_damage ............................   Passed    0.12 sec
+      Start 50: asset_py
+50/51 Test #50: asset_py ................................   Passed   10.09 sec
+      Start 51: asset_blender
+51/51 Test #51: asset_blender ...........................   Passed    2.81 sec
+
+100% tests passed, 0 tests failed out of 51
+
+Total Test time (real) =  58.91 sec

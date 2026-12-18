@@ -64,3 +64,12 @@
 |IMPLEMENTED|Prop::hold: assets kept resident without drawing; SDK ships hold their pieces while the eye is within 1.5 km|Required geometry ready on sudden camera cuts; costs the whole ship's coarse-to-distance groups on the card.|
 |PROPOSED|test_aircraft gains two roomless damage regions; a roomless region's hole is its lost structure layer|Fixture change made on request; serviced from outside.|
 |PROPOSED|SDK ship geometry in the game is benchmark geometry from tools/craft_assets.py (boxes, flat paint, cabin-lamp interiors, damage as engine boxes), kept in the build tree apart from production art|Shows scale, layout and streaming only. Art direction for SDK ships stays open.|
+
+## Planetary geometry review branch
+
+|Status|Scope|Consequence|
+|---|---|---|
+|IMPLEMENTED|Optional cached tangent relief before P7, renderer split pruning and bounded preparation, common Jolt surface indices|Default heights, climate catalogue and save formats preserved. Shadow map parity still covers the base family only.|
+|IMPLEMENTED|Seeded branch, root and debris triangles within raster Flora|Keep P3 identity, indirect instance capacities and existing solid trunk policy. Review near silhouettes and costs before art sign-off.|
+|EXPERIMENTAL|yd-relief/1 survey controls, 257² offsets per stamp, transport rates, rock shell geometry and dimensions|Provisional test values. No authored geography or map decision.|
+|DEFERRED|Volumetric editing, GPU occlusion and optional ray acceleration backend|Keep AMD raster support. No NVIDIA extension required.|

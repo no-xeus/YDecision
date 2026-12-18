@@ -32,6 +32,7 @@ public:
     void meter(VkCommandBuffer cmd);     // after the picture is drawn
     void bind(VkCommandBuffer cmd);
 
+    double replay_time=-1;            // negative for the live clock
     bool at_once = false;                // the eye needs no time to get used to the light
     uint32_t overlay = 0;                // debug views of the ground, see Frame.overlay in shaders/common.glsl
     const Weather::CloudMap* coverage = nullptr;

@@ -207,3 +207,7 @@ Tables are in AssetAuthoring.md.
 Pre-existing on engine: a hard dark square in "from behind, as T shows it".
 Not checked: play in a window, a restart with placed assets (the yard is not saved), plants growing through props, and
 other devices. Not merged into engine; that waits for review.
+
+## Planetary geometry review
+
+The geometry branch starts at engine 925783b. [Progress and numbers](PlanetaryGeometryProgress.md) and [technical audit](PlanetaryGeometry.md) distinguish opt-in survey edits from changes in normal rendering. The shared Jolt template matched 768 sampled triangle centres within 0.006 mm. The independent shadow shader family remains subject to float error and omits the local stamps. Terrain vertex stride, shared Flora cell hashes, P7 ledger and authored inputs remain intact. Inspect the close and low-flight benchmarks before approving any default quality setting. Several 90 m views missed the frame budget. The passage trial exercises a rock shell over a local cut. Neither an arbitrary volumetric world nor a route through multiple subterranean rooms was tested.

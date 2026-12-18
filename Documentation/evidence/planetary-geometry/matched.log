@@ -1,0 +1,336 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+extension VK_KHR_8bit_storage
+extension VK_KHR_16bit_storage
+extension VK_KHR_acceleration_structure
+extension VK_KHR_bind_memory2
+extension VK_KHR_buffer_device_address
+extension VK_KHR_calibrated_timestamps
+extension VK_KHR_compute_shader_derivatives
+extension VK_KHR_cooperative_matrix
+extension VK_KHR_copy_commands2
+extension VK_KHR_copy_memory_indirect
+extension VK_KHR_create_renderpass2
+extension VK_KHR_dedicated_allocation
+extension VK_KHR_deferred_host_operations
+extension VK_KHR_depth_clamp_zero_one
+extension VK_KHR_depth_stencil_resolve
+extension VK_KHR_descriptor_update_template
+extension VK_KHR_device_address_commands
+extension VK_KHR_device_fault
+extension VK_KHR_device_group
+extension VK_KHR_draw_indirect_count
+extension VK_KHR_driver_properties
+extension VK_KHR_dynamic_rendering
+extension VK_KHR_dynamic_rendering_local_read
+extension VK_KHR_extended_flags
+extension VK_KHR_external_fence
+extension VK_KHR_external_fence_fd
+extension VK_KHR_external_memory
+extension VK_KHR_external_memory_fd
+extension VK_KHR_external_semaphore
+extension VK_KHR_external_semaphore_fd
+extension VK_KHR_format_feature_flags2
+extension VK_KHR_fragment_shader_barycentric
+extension VK_KHR_fragment_shading_rate
+extension VK_KHR_get_memory_requirements2
+extension VK_KHR_global_priority
+extension VK_KHR_image_format_list
+extension VK_KHR_imageless_framebuffer
+extension VK_KHR_incremental_present
+extension VK_KHR_index_type_uint8
+extension VK_KHR_internally_synchronized_queues
+extension VK_KHR_line_rasterization
+extension VK_KHR_load_store_op_none
+extension VK_KHR_maintenance1
+extension VK_KHR_maintenance2
+extension VK_KHR_maintenance3
+extension VK_KHR_maintenance4
+extension VK_KHR_maintenance5
+extension VK_KHR_maintenance6
+extension VK_KHR_maintenance7
+extension VK_KHR_maintenance8
+extension VK_KHR_maintenance9
+extension VK_KHR_maintenance10
+extension VK_KHR_maintenance11
+extension VK_KHR_map_memory2
+extension VK_KHR_multiview
+extension VK_KHR_pipeline_binary
+extension VK_KHR_pipeline_executable_properties
+extension VK_KHR_pipeline_library
+extension VK_KHR_present_id
+extension VK_KHR_present_id2
+extension VK_KHR_present_wait
+extension VK_KHR_present_wait2
+extension VK_KHR_push_descriptor
+extension VK_KHR_ray_query
+extension VK_KHR_ray_tracing_maintenance1
+extension VK_KHR_ray_tracing_pipeline
+extension VK_KHR_ray_tracing_position_fetch
+extension VK_KHR_relaxed_block_layout
+extension VK_KHR_robustness2
+extension VK_KHR_sampler_mirror_clamp_to_edge
+extension VK_KHR_sampler_ycbcr_conversion
+extension VK_KHR_separate_depth_stencil_layouts
+extension VK_KHR_shader_abort
+extension VK_KHR_shader_atomic_int64
+extension VK_KHR_shader_bfloat16
+extension VK_KHR_shader_clock
+extension VK_KHR_shader_constant_data
+extension VK_KHR_shader_draw_parameters
+extension VK_KHR_shader_expect_assume
+extension VK_KHR_shader_float16_int8
+extension VK_KHR_shader_float_controls
+extension VK_KHR_shader_float_controls2
+extension VK_KHR_shader_fma
+extension VK_KHR_shader_integer_dot_product
+extension VK_KHR_shader_maximal_reconvergence
+extension VK_KHR_shader_non_semantic_info
+extension VK_KHR_shader_quad_control
+extension VK_KHR_shader_relaxed_extended_instruction
+extension VK_KHR_shader_subgroup_extended_types
+extension VK_KHR_shader_subgroup_rotate
+extension VK_KHR_shader_subgroup_uniform_control_flow
+extension VK_KHR_shader_terminate_invocation
+extension VK_KHR_shader_untyped_pointers
+extension VK_KHR_spirv_1_4
+extension VK_KHR_storage_buffer_storage_class
+extension VK_KHR_swapchain
+extension VK_KHR_swapchain_maintenance1
+extension VK_KHR_swapchain_mutable_format
+extension VK_KHR_synchronization2
+extension VK_KHR_timeline_semaphore
+extension VK_KHR_unified_image_layouts
+extension VK_KHR_uniform_buffer_standard_layout
+extension VK_KHR_variable_pointers
+extension VK_KHR_vertex_attribute_divisor
+extension VK_KHR_video_decode_av1
+extension VK_KHR_video_decode_h264
+extension VK_KHR_video_decode_h265
+extension VK_KHR_video_decode_queue
+extension VK_KHR_video_decode_vp9
+extension VK_KHR_video_encode_av1
+extension VK_KHR_video_encode_h264
+extension VK_KHR_video_encode_h265
+extension VK_KHR_video_encode_intra_refresh
+extension VK_KHR_video_encode_quantization_map
+extension VK_KHR_video_encode_queue
+extension VK_KHR_video_maintenance1
+extension VK_KHR_video_maintenance2
+extension VK_KHR_video_queue
+extension VK_KHR_vulkan_memory_model
+extension VK_KHR_workgroup_memory_explicit_layout
+extension VK_KHR_zero_initialize_workgroup_memory
+extension VK_EXT_4444_formats
+extension VK_EXT_attachment_feedback_loop_dynamic_state
+extension VK_EXT_attachment_feedback_loop_layout
+extension VK_EXT_border_color_swizzle
+extension VK_EXT_buffer_device_address
+extension VK_EXT_calibrated_timestamps
+extension VK_EXT_color_write_enable
+extension VK_EXT_conditional_rendering
+extension VK_EXT_conservative_rasterization
+extension VK_EXT_custom_border_color
+extension VK_EXT_custom_resolve
+extension VK_EXT_depth_bias_control
+extension VK_EXT_depth_clamp_control
+extension VK_EXT_depth_clamp_zero_one
+extension VK_EXT_depth_clip_control
+extension VK_EXT_depth_clip_enable
+extension VK_EXT_depth_range_unrestricted
+extension VK_EXT_descriptor_buffer
+extension VK_EXT_descriptor_heap
+extension VK_EXT_descriptor_indexing
+extension VK_EXT_device_address_binding_report
+extension VK_EXT_device_fault
+extension VK_EXT_device_generated_commands
+extension VK_EXT_device_memory_report
+extension VK_EXT_discard_rectangles
+extension VK_EXT_display_control
+extension VK_EXT_dynamic_rendering_unused_attachments
+extension VK_EXT_extended_dynamic_state
+extension VK_EXT_extended_dynamic_state2
+extension VK_EXT_extended_dynamic_state3
+extension VK_EXT_external_memory_acquire_unmodified
+extension VK_EXT_external_memory_dma_buf
+extension VK_EXT_external_memory_host
+extension VK_EXT_fragment_shader_interlock
+extension VK_EXT_global_priority
+extension VK_EXT_global_priority_query
+extension VK_EXT_graphics_pipeline_library
+extension VK_EXT_hdr_metadata
+extension VK_EXT_host_image_copy
+extension VK_EXT_host_query_reset
+extension VK_EXT_image_2d_view_of_3d
+extension VK_EXT_image_drm_format_modifier
+extension VK_EXT_image_robustness
+extension VK_EXT_image_sliced_view_of_3d
+extension VK_EXT_image_view_min_lod
+extension VK_EXT_index_type_uint8
+extension VK_EXT_inline_uniform_block
+extension VK_EXT_legacy_vertex_attributes
+extension VK_EXT_line_rasterization
+extension VK_EXT_load_store_op_none
+extension VK_EXT_map_memory_placed
+extension VK_EXT_memory_budget
+extension VK_EXT_memory_priority
+extension VK_EXT_mesh_shader
+extension VK_EXT_multi_draw
+extension VK_EXT_mutable_descriptor_type
+extension VK_EXT_nested_command_buffer
+extension VK_EXT_non_seamless_cube_map
+extension VK_EXT_pci_bus_info
+extension VK_EXT_physical_device_drm
+extension VK_EXT_pipeline_creation_cache_control
+extension VK_EXT_pipeline_creation_feedback
+extension VK_EXT_pipeline_library_group_handles
+extension VK_EXT_pipeline_robustness
+extension VK_EXT_post_depth_coverage
+extension VK_EXT_present_timing
+extension VK_EXT_primitive_restart_index
+extension VK_EXT_primitive_topology_list_restart
+extension VK_EXT_primitives_generated_query
+extension VK_EXT_private_data
+extension VK_EXT_provoking_vertex
+extension VK_EXT_queue_family_foreign
+extension VK_EXT_robustness2
+extension VK_EXT_sample_locations
+extension VK_EXT_sampler_filter_minmax
+extension VK_EXT_scalar_block_layout
+extension VK_EXT_separate_stencil_usage
+extension VK_EXT_shader_atomic_float
+extension VK_EXT_shader_atomic_float2
+extension VK_EXT_shader_demote_to_helper_invocation
+extension VK_EXT_shader_float8
+extension VK_EXT_shader_image_atomic_int64
+extension VK_EXT_shader_module_identifier
+extension VK_EXT_shader_object
+extension VK_EXT_shader_replicated_composites
+extension VK_EXT_shader_split_barrier
+extension VK_EXT_shader_stencil_export
+extension VK_EXT_shader_subgroup_ballot
+extension VK_EXT_shader_subgroup_vote
+extension VK_EXT_shader_uniform_buffer_unsized_array
+extension VK_EXT_shader_viewport_index_layer
+extension VK_EXT_subgroup_size_control
+extension VK_EXT_swapchain_maintenance1
+extension VK_EXT_texel_buffer_alignment
+extension VK_EXT_tooling_info
+extension VK_EXT_transform_feedback
+extension VK_EXT_vertex_attribute_divisor
+extension VK_EXT_vertex_input_dynamic_state
+extension VK_EXT_ycbcr_2plane_444_formats
+extension VK_EXT_ycbcr_image_arrays
+extension VK_EXT_zero_initialize_device_memory
+extension VK_AMD_buffer_marker
+extension VK_AMD_draw_indirect_count
+extension VK_AMD_gcn_shader
+extension VK_AMD_gpu_shader_half_float
+extension VK_AMD_gpu_shader_int16
+extension VK_AMD_memory_overallocation_behavior
+extension VK_AMD_mixed_attachment_samples
+extension VK_AMD_shader_ballot
+extension VK_AMD_shader_core_properties
+extension VK_AMD_shader_core_properties2
+extension VK_AMD_shader_early_and_late_fragment_tests
+extension VK_AMD_shader_explicit_vertex_parameter
+extension VK_AMD_shader_image_load_store_lod
+extension VK_AMD_shader_trinary_minmax
+extension VK_GOOGLE_decorate_string
+extension VK_GOOGLE_hlsl_functionality1
+extension VK_GOOGLE_user_type
+extension VK_INTEL_shader_integer_functions2
+extension VK_MESA_image_alignment_control
+extension VK_NV_compute_shader_derivatives
+extension VK_VALVE_mutable_descriptor_type
+extension VK_VALVE_shader_mixed_float_dot_product
+extension VK_VALVE_video_encode_rgb_conversion
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.845 flora_compute=0.000 flora_draw=0.000 water=0.475 compute_peak=0.000 ms flora_patches=0 memory=1593/13732 MiB
+build/matched/geometry-forest-0.png  geometry-forest-0                   115 patches, complete after  861 ms, 8.06 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=7.132 flora_compute=0.000 flora_draw=0.000 water=0.423 compute_peak=0.000 ms flora_patches=0 memory=1593/13732 MiB
+build/matched/geometry-forest-1.png  geometry-forest-1                    98 patches, complete after  723 ms, 5.71 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=5.804 flora_compute=0.196 flora_draw=8.495 water=0.372 compute_peak=0.237 ms flora_patches=222 memory=1593/13732 MiB
+build/matched/geometry-forest-2.png  geometry-forest-2                   455 patches, complete after 1168 ms, 11.28 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=3.142 flora_compute=0.238 flora_draw=4.028 water=0.318 compute_peak=0.242 ms flora_patches=238 memory=1593/13740 MiB
+build/matched/geometry-forest-3.png  geometry-forest-3                   483 patches, complete after  652 ms, 6.59 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=3.974 flora_compute=0.202 flora_draw=0.186 water=0.486 compute_peak=0.203 ms flora_patches=142 memory=1593/13740 MiB
+build/matched/geometry-forest-4.png  geometry-forest-4                   329 patches, complete after  441 ms, 5.32 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.923 flora_compute=0.000 flora_draw=0.000 water=0.375 compute_peak=0.000 ms flora_patches=0 memory=1593/13736 MiB
+build/matched/geometry-alpine-0.png  geometry-alpine-0                   106 patches, complete after  808 ms, 7.24 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=7.328 flora_compute=0.000 flora_draw=0.000 water=0.419 compute_peak=0.000 ms flora_patches=0 memory=1593/13736 MiB
+build/matched/geometry-alpine-1.png  geometry-alpine-1                    93 patches, complete after  784 ms, 6.16 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=11.276 flora_compute=0.443 flora_draw=0.014 water=0.351 compute_peak=0.510 ms flora_patches=229 memory=1593/13736 MiB
+build/matched/geometry-alpine-2.png  geometry-alpine-2                   472 patches, complete after 1018 ms, 8.58 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=5.644 flora_compute=0.502 flora_draw=0.047 water=0.270 compute_peak=0.504 ms flora_patches=237 memory=1593/13744 MiB
+build/matched/geometry-alpine-3.png  geometry-alpine-3                   497 patches, complete after  603 ms, 6.16 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.431 flora_compute=0.496 flora_draw=0.013 water=0.475 compute_peak=0.497 ms flora_patches=38 memory=1593/13748 MiB
+build/matched/geometry-alpine-4.png  geometry-alpine-4                   198 patches, complete after  473 ms, 5.52 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.836 flora_compute=0.000 flora_draw=0.000 water=0.501 compute_peak=0.000 ms flora_patches=0 memory=1593/13720 MiB
+build/matched/geometry-canyon-0.png  geometry-canyon-0                   111 patches, complete after  800 ms, 6.97 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.797 flora_compute=0.000 flora_draw=0.000 water=0.548 compute_peak=0.000 ms flora_patches=0 memory=1593/13720 MiB
+build/matched/geometry-canyon-1.png  geometry-canyon-1                    84 patches, complete after  701 ms, 5.71 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.828 flora_compute=0.207 flora_draw=9.120 water=0.525 compute_peak=0.248 ms flora_patches=206 memory=1593/13720 MiB
+build/matched/geometry-canyon-2.png  geometry-canyon-2                   413 patches, complete after 1151 ms, 10.62 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.419 flora_compute=0.243 flora_draw=6.091 water=0.623 compute_peak=0.246 ms flora_patches=217 memory=1593/13720 MiB
+build/matched/geometry-canyon-3.png  geometry-canyon-3                   436 patches, complete after  790 ms, 6.95 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.547 flora_compute=0.210 flora_draw=0.071 water=0.501 compute_peak=0.214 ms flora_patches=77 memory=1593/13720 MiB
+build/matched/geometry-canyon-4.png  geometry-canyon-4                   221 patches, complete after  473 ms, 5.44 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.861 flora_compute=0.000 flora_draw=0.000 water=0.429 compute_peak=0.000 ms flora_patches=0 memory=1593/13720 MiB
+build/matched/geometry-arch-0.png  geometry-arch-0                     114 patches, complete after  823 ms, 7.44 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.850 flora_compute=0.000 flora_draw=0.000 water=0.430 compute_peak=0.000 ms flora_patches=0 memory=1593/13720 MiB
+build/matched/geometry-arch-1.png  geometry-arch-1                      79 patches, complete after  685 ms, 5.61 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=12.421 flora_compute=0.460 flora_draw=0.188 water=0.396 compute_peak=0.500 ms flora_patches=195 memory=1593/13720 MiB
+build/matched/geometry-arch-2.png  geometry-arch-2                     406 patches, complete after  996 ms, 9.07 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=5.068 flora_compute=0.499 flora_draw=0.312 water=0.298 compute_peak=0.500 ms flora_patches=217 memory=1593/13736 MiB
+build/matched/geometry-arch-3.png  geometry-arch-3                     436 patches, complete after  614 ms, 6.19 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.259 flora_compute=0.495 flora_draw=0.012 water=0.469 compute_peak=0.497 ms flora_patches=126 memory=1593/13740 MiB
+build/matched/geometry-arch-4.png  geometry-arch-4                     301 patches, complete after  458 ms, 5.50 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.776 flora_compute=0.000 flora_draw=0.000 water=0.461 compute_peak=0.000 ms flora_patches=0 memory=1593/13736 MiB
+build/matched/geometry-dunes-0.png  geometry-dunes-0                    113 patches, complete after  802 ms, 7.47 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.962 flora_compute=0.000 flora_draw=0.000 water=0.425 compute_peak=0.000 ms flora_patches=0 memory=1593/13736 MiB
+build/matched/geometry-dunes-1.png  geometry-dunes-1                     95 patches, complete after  714 ms, 5.64 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=12.359 flora_compute=0.422 flora_draw=0.183 water=0.357 compute_peak=0.497 ms flora_patches=234 memory=1593/13736 MiB
+build/matched/geometry-dunes-2.png  geometry-dunes-2                    468 patches, complete after 1068 ms, 9.80 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.760 flora_compute=0.497 flora_draw=0.585 water=0.294 compute_peak=0.499 ms flora_patches=245 memory=1593/13736 MiB
+build/matched/geometry-dunes-3.png  geometry-dunes-3                    489 patches, complete after  619 ms, 6.13 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.261 flora_compute=0.492 flora_draw=0.085 water=0.471 compute_peak=0.494 ms flora_patches=164 memory=1593/13744 MiB
+build/matched/geometry-dunes-4.png  geometry-dunes-4                    349 patches, complete after  467 ms, 5.46 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.985 flora_compute=0.000 flora_draw=0.000 water=0.391 compute_peak=0.000 ms flora_patches=0 memory=1593/13744 MiB
+build/matched/geometry-snow-0.png  geometry-snow-0                     111 patches, complete after  816 ms, 7.26 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=7.293 flora_compute=0.000 flora_draw=0.000 water=0.416 compute_peak=0.000 ms flora_patches=0 memory=1593/13752 MiB
+build/matched/geometry-snow-1.png  geometry-snow-1                      89 patches, complete after  778 ms, 5.99 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=11.369 flora_compute=0.174 flora_draw=0.016 water=0.349 compute_peak=0.195 ms flora_patches=229 memory=1593/13748 MiB
+build/matched/geometry-snow-2.png  geometry-snow-2                     410 patches, complete after  998 ms, 8.55 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=8.069 flora_compute=0.509 flora_draw=0.047 water=0.263 compute_peak=0.511 ms flora_patches=244 memory=1593/13748 MiB
+build/matched/geometry-snow-3.png  geometry-snow-3                     484 patches, complete after  705 ms, 6.67 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.487 flora_compute=0.187 flora_draw=0.015 water=0.466 compute_peak=0.188 ms flora_patches=49 memory=1593/13748 MiB
+build/matched/geometry-snow-4.png  geometry-snow-4                     173 patches, complete after  463 ms, 5.38 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.874 flora_compute=0.000 flora_draw=0.000 water=0.476 compute_peak=0.000 ms flora_patches=0 memory=1593/13748 MiB
+build/matched/geometry-cave-0.png  geometry-cave-0                     114 patches, complete after  816 ms, 7.65 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=7.103 flora_compute=0.000 flora_draw=0.000 water=0.427 compute_peak=0.000 ms flora_patches=0 memory=1593/13748 MiB
+build/matched/geometry-cave-1.png  geometry-cave-1                      96 patches, complete after  702 ms, 5.92 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=11.979 flora_compute=0.171 flora_draw=1.363 water=0.379 compute_peak=0.195 ms flora_patches=233 memory=1593/13748 MiB
+build/matched/geometry-cave-2.png  geometry-cave-2                     473 patches, complete after 1053 ms, 9.87 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.429 flora_compute=0.193 flora_draw=3.303 water=0.302 compute_peak=0.194 ms flora_patches=249 memory=1593/13756 MiB
+build/matched/geometry-cave-3.png  geometry-cave-3                     504 patches, complete after  672 ms, 6.62 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.127 flora_compute=0.177 flora_draw=0.127 water=0.473 compute_peak=0.179 ms flora_patches=168 memory=1593/13756 MiB
+build/matched/geometry-cave-4.png  geometry-cave-4                     366 patches, complete after  441 ms, 5.44 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.588 flora_compute=0.000 flora_draw=0.000 water=0.424 compute_peak=0.000 ms flora_patches=0 memory=1593/13756 MiB
+build/matched/geometry-recovery-0.png  geometry-recovery-0                 110 patches, complete after  756 ms, 7.24 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.842 flora_compute=0.000 flora_draw=0.000 water=0.531 compute_peak=0.000 ms flora_patches=0 memory=1593/13748 MiB
+build/matched/geometry-recovery-1.png  geometry-recovery-1                  94 patches, complete after  677 ms, 5.84 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=5.935 flora_compute=0.183 flora_draw=8.591 water=0.376 compute_peak=0.218 ms flora_patches=227 memory=1593/13748 MiB
+build/matched/geometry-recovery-2.png  geometry-recovery-2                 453 patches, complete after 1254 ms, 12.12 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=3.836 flora_compute=0.235 flora_draw=5.063 water=0.364 compute_peak=0.244 ms flora_patches=239 memory=1593/13748 MiB
+build/matched/geometry-recovery-3.png  geometry-recovery-3                 479 patches, complete after  732 ms, 6.90 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.455 flora_compute=0.201 flora_draw=0.028 water=0.524 compute_peak=0.204 ms flora_patches=156 memory=1593/13748 MiB
+build/matched/geometry-recovery-4.png  geometry-recovery-4                 338 patches, complete after  463 ms, 5.43 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=6.684 flora_compute=0.000 flora_draw=0.000 water=0.463 compute_peak=0.000 ms flora_patches=0 memory=1593/13756 MiB
+build/matched/geometry-damage-0.png  geometry-damage-0                   114 patches, complete after  786 ms, 7.40 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=7.082 flora_compute=0.000 flora_draw=0.000 water=0.423 compute_peak=0.000 ms flora_patches=0 memory=1593/13756 MiB
+build/matched/geometry-damage-1.png  geometry-damage-1                    97 patches, complete after  644 ms, 6.29 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=14.632 flora_compute=0.151 flora_draw=0.242 water=0.502 compute_peak=0.154 ms flora_patches=228 memory=1593/13756 MiB
+build/matched/geometry-damage-2.png  geometry-damage-2                   465 patches, complete after  933 ms, 9.71 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=5.776 flora_compute=0.153 flora_draw=1.769 water=0.361 compute_peak=0.155 ms flora_patches=245 memory=1593/13748 MiB
+build/matched/geometry-damage-3.png  geometry-damage-3                   496 patches, complete after  655 ms, 6.62 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.574 flora_compute=0.149 flora_draw=0.000 water=0.522 compute_peak=0.150 ms flora_patches=180 memory=1593/13756 MiB
+build/matched/geometry-damage-4.png  geometry-damage-4                   371 patches, complete after  468 ms, 5.48 ms on the card

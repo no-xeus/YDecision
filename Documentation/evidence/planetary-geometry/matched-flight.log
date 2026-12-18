@@ -1,0 +1,15 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+  0.0 s     2995288 m up,   16 patches,   0 awaited
+  2.0 s      625075 m up,   80 patches,   8 awaited
+  4.0 s      117267 m up,  134 patches,   8 awaited
+  6.0 s       21883 m up,  163 patches,   0 awaited
+  8.0 s        4048 m up,  217 patches,   0 awaited
+ 10.0 s         751 m up,  298 patches,   0 awaited
+ 12.0 s         139 m up,  369 patches,   0 awaited
+ 14.0 s          28 m up,  433 patches,   0 awaited
+ 16.0 s          27 m up,  432 patches,   0 awaited
+ 18.0 s          28 m up,  435 patches,   0 awaited
+ 20.0 s          28 m up,  430 patches,   0 awaited
+processor ms: middle 1.22, 99% 3.74, worst 4.52
+card ms:      middle 13.37, 99% 14.63, worst 16.24
+frames that waited for finer ground: 107 of 1320, most patches awaited 16

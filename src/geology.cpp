@@ -29,6 +29,11 @@ static double shape(Geology::Profile profile,double x,double y,uint32_t seed) {
         return .43*std::sin(phase)+.12*std::sin(2*phase+.3)+detail;
     }
     case P::Shelf: return glm::smoothstep(.12,.25,x+warp)*(.84+detail);
+    case P::Cut: {
+        double ramp=1-glm::smoothstep(.26,.79,std::abs(y));
+        double wall=1-glm::smoothstep(.062,.107,std::abs(x)+warp*.018);
+        return ramp*wall;
+    }
     case P::Soil: return .61*grain(12)+.26*grain(29)-.42*glm::smoothstep(.21,.57,grain(7));
     case P::Drift: return .5+.4*grain(5)+detail;
     default: throw std::invalid_argument("geology profile");
@@ -90,6 +95,15 @@ void Geology::add(const Body& base,Stamp s) {
         t.grid.push_back(float(s.height*fade*elevation));
     }
     if (s.erosion) erode(t.grid,N+1,2*s.radius/N,s.erosion);
+    // Dune phase must not bury an existing survey point. Restore its
+    // datum after transport, with a continuous fade to the tile perimeter.
+    if (s.profile==Profile::Dune) {
+        float datum=t.grid[t.grid.size()/2];
+        for (int j=0;j<=N;++j) for (int i=0;i<=N;++i) {
+            double x=2.*i/N-1,y=2.*j/N-1;
+            t.grid[j*(N+1)+i]-=datum*float(1-glm::smoothstep(.6,1.,x*x+y*y));
+        }
+    }
     tiles.push_back(std::move(t));
 }
 

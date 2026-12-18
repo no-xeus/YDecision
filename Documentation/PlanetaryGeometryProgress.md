@@ -19,3 +19,27 @@ G7 · 256 queued plus 128 running or ready, priority replaced per selection, mot
 G8 · 768 rays at finest triangle centroids across two authored soil sites and a return visit, maximum Jolt difference 5.96 µm. Three installed tiles averaged 4.74 ms including mesh build. Eight focused tests and parity passed. G8 shows dark scar and stones. No controller for ground vehicles, no live landing or all-LOD contact guarantee.
 
 G9 · Recipe, geometry, vessel tests and parity passed. G9 shows a U-shaped valley in snow. JSON preview accepts height, erosion, seed, heading, density and two budgets. Named fixture anchors only. C++ accepts arbitrary directions. No general editor or live recipe mutation.
+
+## G10 native comparison
+
+[Review locally](evidence/planetary-geometry/review.html) with the Git LFS images present. [Raw frame samples](evidence/planetary-geometry/samples.zip), [matched reference](evidence/planetary-geometry/matched.json), [trial](evidence/planetary-geometry/after.json), [pair checks](evidence/planetary-geometry/comparison.json). See [method](PlanetaryGeometry.md) for timer scope. The 45 still cameras and all 1,560 moving poses matched exactly. Paired runs include Vulkan synchronization validation. No upscaled measurements.
+
+|RX 9070 XT, 2560×1440|Baseline GPU ms p50 / 95 / 99|Trial GPU ms p50 / 95 / 99|Trial render CPU ms p50 / 95 / 99|Terrain draws at end, before → after|
+|---|---|---|---|---|
+|Descent|13.38 / 14.21 / 14.66|11.39 / 12.16 / 12.55|0.90 / 3.11 / 3.50|428 → 240|
+|Rapid turns|8.00 / 14.64 / 14.87|7.04 / 12.89 / 13.06|2.45 / 2.76 / 3.09|433 → 242|
+|Forest at eye height|8.72 / 10.19 / 10.35|8.57 / 9.80 / 9.87|3.79 / 4.02 / 4.05|483 → 277|
+|Forest at 90 m|11.29 / 18.05 / 19.32|10.75 / 18.53 / 18.98|0.79 / 1.06 / 1.16|455 → 254|
+
+* Descent refinement pending on 47/1,320 frames, previously 107. Both peaked at 16 requested patches. Upload volume fell from 459,264,000 to 248,289,600 bytes. Mean worker build 3.06 ms per uploaded patch, peak request-refresh to completion 7.78 ms, peak CPU staging 0.28 ms. No pending refinement in the turn sequence. The camera stabilizes around 28 m altitude in an area without drawn plants. These results do not prove a 60 FPS landing.
+* Across the entire review, peak observed device heap usage 1,670,234,112 bytes, 4,096 resident patches, 39,620 transient plants, 273 waiting plus busy jobs. Visible unmet demand can exceed submitted work. Peak worker latency reached 27.11 ms and peak staging 2.82 ms. The fixed pools include 734,822,400 terrain vertex bytes and 15,552,000 transient plant bytes across two frames. Three trial views exceeded GPU p95 of 16.67 ms, all at 90 m (canyon 17.12, forest 18.53, recovery 19.47). Reduced triangle count alone does not control fill or vegetation costs.
+* The camera comparisons revealed a dune covering the close camera. The corrected trial restores the centre height after transport. G10 also adds a cut-and-cover tunnel separate from the paired rock passage. Jolt travelled from −36 m through the 22 m vault and up the other ramp to +49.12 m. At centre, ceiling 1.229 m above eyes, outside roof 5.452 m above floor. Rendered five more views along the route. No movement rescue in the test.
+* Visual review found cloud-obscured 8 km frames and a hard line in the recovery sky already in the baseline. Snow fills much of the alpine image. The shoreline is snowy, the dry location still has scattered trees, and the river is flooded at eye height. The tunnel has angular walls and abrupt joins. The forest retains visible cards, thin branches and coarse debris. Neither image quality nor frame-time acceptance is complete.
+
+## Disposition for review
+
+Implemented and exercised locally are the immutable displacement interface, bounded transport, screen-space pruning, work limits, extra plant geometry, shared contact indices, optional assembly generation, survey recipes and replay tools. The landforms, cut-and-cover layout, branch response, camera choices and erosion rates are experimental. G1–G10 are partial against the complete mission. Open work includes better local tessellation, transitions under motion, weather accumulation, fallen vegetation and physical interaction, edited relief in shadows, geologic masks and drainage, connected multilevel caves, occlusion, broader SDK controls, interactive piloting and landing, and visual acceptance. Ground driving has no existing controller here. NV cluster, partitioned AS and opacity micromap paths were unavailable. No default planetary profile, asset ABI, spacecraft design, ecological archive or save migration changed.
+
+Final validation passed [51/51 CTests](evidence/planetary-geometry/final-tests.log) and [20,480/20,480 Radeon parity samples](evidence/planetary-geometry/after-parity.log). No sync validation complaints in the paired runs. The driver reports a nonconformance warning. An interrupted repeat descent was discarded and rerun to completion. The local comparison page was opened in headless Firefox. Earlier phase captures at 960×540 are for inspection only.
+
+Phase commits in order are G0 852d45f, G1 0d7ebca, G2 f96dd3e, G3 06429f1, G4 aa4d46f, G5 e457c0d, G6 8a1017b, G7 2f940f8, G8 098f166 and G9 ea911de. The G10 review commit includes this report, camera timing patch, native images and raw samples.

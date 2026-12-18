@@ -14,3 +14,9 @@ The active CMake project is a custom engine without an engine release number. RE
 Look stores named choices on disk and transient indices in memory. Look::now resolves seating and atmosphere before coverage and camera filtering. See CharacterCustomization.md. Resident wardrobe filenames derive from actor IDs. Dispatch uses a separate integer file. Spots serialize body names. Preserve these keys across display changes. There is no single world snapshot.
 
 Proposed extension sequence: keep World as the physics catalogue, resolve stable destination IDs to Spot or future map entrances at the travel boundary, and keep actor and objective IDs independent of vector order. Preserve existing Way commands as development tools. Introduce a map loader only with a real second map and a tested return journey. See Transportation.md.
+
+## Local terrain trials
+
+Body may own an immutable Geology field. The initial geography comes from planet::height, then additive authored offsets, then the P7 scar projection. Build all offsets before constructing Weather, Streamer or Sim. The stable address is a double direction in the body frame. No edit records live in a GPU slot. Terrain vertex layout, body catalogue, ecology versions, Look and ship schemas stay unchanged.
+
+The streamer estimates projected split error from the largest parent morph and sampled slope. Existing parent retention, skirts, horizon and frustum checks remain. Wishes are rebuilt each selection with bounded queued and active work. Jolt uses the surface prefix of the same index template. Macro relief for the shadow compute map remains separate. Flora reads an optional density multiplier in both placement paths. The review tunnel and arch reuse A7 mesh proxies and streaming, with local transforms in doubles. See [measurements and limitations](PlanetaryGeometry.md).

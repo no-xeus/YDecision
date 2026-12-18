@@ -1,0 +1,284 @@
+{
+  "descent": {
+    "pose_sha256": "7f1d1617e5b82efbe2ab74ed9c603e3b2a7d2dd72e16b184222e4951dce9dc2e",
+    "delta_draws": -188,
+    "gpu_p95_delta_ms": -2.0535,
+    "over_budget_p95": false
+  },
+  "geometry-alpine-0": {
+    "pose_sha256": "cc8d408baacae3d464ff789d6cb0bbcd67c6251ab91791e56b50e48da20206bf",
+    "delta_draws": -35,
+    "gpu_p95_delta_ms": -0.8974,
+    "over_budget_p95": false
+  },
+  "geometry-alpine-1": {
+    "pose_sha256": "31bc6e88da0a5b18875ae5e00fe205ebda81d852116eec93a44b79381a0febf1",
+    "delta_draws": 3,
+    "gpu_p95_delta_ms": 0.062,
+    "over_budget_p95": false
+  },
+  "geometry-alpine-2": {
+    "pose_sha256": "52d2d89654d1eed30983ef40d6038e6447463419dc62ad25c714e26087e589b3",
+    "delta_draws": -51,
+    "gpu_p95_delta_ms": -3.5604,
+    "over_budget_p95": false
+  },
+  "geometry-alpine-3": {
+    "pose_sha256": "404957892db6e0ff098390c81dedc1baf32b7b01a069020cbde4f3c2f9452872",
+    "delta_draws": -49,
+    "gpu_p95_delta_ms": 2.057,
+    "over_budget_p95": false
+  },
+  "geometry-alpine-4": {
+    "pose_sha256": "e163b08966694bfb00c75a92ba8425519735198bac1837c48d123a077b8a9fd4",
+    "delta_draws": -31,
+    "gpu_p95_delta_ms": 0.0802,
+    "over_budget_p95": false
+  },
+  "geometry-arch-0": {
+    "pose_sha256": "b83bfc09c51ea71ea72768ec6e5ae94c5f9b105caebec3df079a1ed2c1254265",
+    "delta_draws": -40,
+    "gpu_p95_delta_ms": -1.3486,
+    "over_budget_p95": false
+  },
+  "geometry-arch-1": {
+    "pose_sha256": "6fff626b6993ea55d5e544afecd1eacdf2bfc51cb6a1c66e8f783c7f95a748d0",
+    "delta_draws": -35,
+    "gpu_p95_delta_ms": -1.7811,
+    "over_budget_p95": false
+  },
+  "geometry-arch-2": {
+    "pose_sha256": "7086948dec11559a6954c86625517c93334b476a8d17dd86470652a6ee2b8e18",
+    "delta_draws": -179,
+    "gpu_p95_delta_ms": -2.0713,
+    "over_budget_p95": false
+  },
+  "geometry-arch-3": {
+    "pose_sha256": "f4ad2d120cfb537e47441149d752301719e2c0baaa3cdc0f2fb0ce75db7292fc",
+    "delta_draws": -194,
+    "gpu_p95_delta_ms": -1.2481,
+    "over_budget_p95": false
+  },
+  "geometry-arch-4": {
+    "pose_sha256": "3ba47540025f7bcb2629ad68fb56e0d224786d4c95d123e33f9571a85c76028d",
+    "delta_draws": -97,
+    "gpu_p95_delta_ms": 0.237,
+    "over_budget_p95": false
+  },
+  "geometry-canyon-0": {
+    "pose_sha256": "4b315beed8d69f6152a63db8a5042e9cc3c19abe9ef7bf4cabeb5e349f7e5f18",
+    "delta_draws": -22,
+    "gpu_p95_delta_ms": -0.6911,
+    "over_budget_p95": false
+  },
+  "geometry-canyon-1": {
+    "pose_sha256": "394c7c330df04fb820b6d3ab20b3e5d66bd69f6757ad6c264d079e4893ef97ee",
+    "delta_draws": -6,
+    "gpu_p95_delta_ms": -0.3357,
+    "over_budget_p95": false
+  },
+  "geometry-canyon-2": {
+    "pose_sha256": "c2e084a5495a9801bfd640d6023db25a0f83f13b3db0f0cfbdbc24270c874a82",
+    "delta_draws": -27,
+    "gpu_p95_delta_ms": -0.8665,
+    "over_budget_p95": true
+  },
+  "geometry-canyon-3": {
+    "pose_sha256": "f98df34456bd4e19d3e2deae96e2656d7058ea1b0354f44ad2682cdadfab68a2",
+    "delta_draws": -30,
+    "gpu_p95_delta_ms": -1.0557,
+    "over_budget_p95": false
+  },
+  "geometry-canyon-4": {
+    "pose_sha256": "74ed3d925674235bc9031f4e7782e1115b35f7c568d3c9f00a1e9b05f702c8ca",
+    "delta_draws": -24,
+    "gpu_p95_delta_ms": 0.5498,
+    "over_budget_p95": false
+  },
+  "geometry-cave-0": {
+    "pose_sha256": "d5d66fcf3ae334a1fbb892a2063b8e267106ed1824bdaaf99340872785ea6c26",
+    "delta_draws": -45,
+    "gpu_p95_delta_ms": -1.4336,
+    "over_budget_p95": false
+  },
+  "geometry-cave-1": {
+    "pose_sha256": "b5520653264aa11a8583a7f9c244cb1d482b933edbc5410a544f22dcf3fd4e64",
+    "delta_draws": -44,
+    "gpu_p95_delta_ms": -2.1016,
+    "over_budget_p95": false
+  },
+  "geometry-cave-2": {
+    "pose_sha256": "aa91d92c6a65915a8905d12029e763b3e60718e92a07c066725e6681438743e4",
+    "delta_draws": -200,
+    "gpu_p95_delta_ms": -2.2065,
+    "over_budget_p95": false
+  },
+  "geometry-cave-3": {
+    "pose_sha256": "a6bfa2c5c4e147b626ef5a43cc8770d20a58b8990a0426481784f1efdee0e49d",
+    "delta_draws": -210,
+    "gpu_p95_delta_ms": -4.7523,
+    "over_budget_p95": false
+  },
+  "geometry-cave-4": {
+    "pose_sha256": "1a2d0ed18ecefce8f4b5ae5d08bce8ccf4745a5eb0c386533f20c9486256a1f5",
+    "delta_draws": -101,
+    "gpu_p95_delta_ms": 1.4374,
+    "over_budget_p95": false
+  },
+  "geometry-damage-0": {
+    "pose_sha256": "987ebe80a6ecbdc7e8fb7f08beadb7f9155693c727db946991c1c9d2b7608586",
+    "delta_draws": -36,
+    "gpu_p95_delta_ms": -1.4754,
+    "over_budget_p95": false
+  },
+  "geometry-damage-1": {
+    "pose_sha256": "5fcf834fc0f69847425e6b76ab2714630533f52289eced31632a99417b238ad2",
+    "delta_draws": -41,
+    "gpu_p95_delta_ms": -1.8315,
+    "over_budget_p95": false
+  },
+  "geometry-damage-2": {
+    "pose_sha256": "faeba1182fa080e6ea53851ab315622afc76d0a7645eb14ba95494f88461295e",
+    "delta_draws": -221,
+    "gpu_p95_delta_ms": -2.8472,
+    "over_budget_p95": false
+  },
+  "geometry-damage-3": {
+    "pose_sha256": "c69fc075fedbbcadd89abfdd22833f1e8c79a3657a76c6d8ec6b592cdcef9a5f",
+    "delta_draws": -230,
+    "gpu_p95_delta_ms": -0.3124,
+    "over_budget_p95": false
+  },
+  "geometry-damage-4": {
+    "pose_sha256": "c59814d32ddf38f3840ca61d6b384710ff7862b933b137c0bda7080c60c393f6",
+    "delta_draws": -126,
+    "gpu_p95_delta_ms": 0.2104,
+    "over_budget_p95": false
+  },
+  "geometry-dunes-0": {
+    "pose_sha256": "ffc372d8d720e2af2eaf9c68d09329972af91b930109d352eaf3cce9b4e28174",
+    "delta_draws": -39,
+    "gpu_p95_delta_ms": -1.3246,
+    "over_budget_p95": false
+  },
+  "geometry-dunes-1": {
+    "pose_sha256": "b74e7c2e28e8c218e791c34bd74c45fb81a85e3af20d18393bf8ec8e7f7ad8bb",
+    "delta_draws": -5,
+    "gpu_p95_delta_ms": -0.3982,
+    "over_budget_p95": false
+  },
+  "geometry-dunes-2": {
+    "pose_sha256": "35d32e287d7d90acf7a4b88c687afea2a2408ad9f1ce947994b036e57ff8a0ea",
+    "delta_draws": -110,
+    "gpu_p95_delta_ms": 0.0884,
+    "over_budget_p95": false
+  },
+  "geometry-dunes-3": {
+    "pose_sha256": "87af1325931b562958690db0f5c3ce9266a51a1768159dc8cc63e3eb057abdd5",
+    "delta_draws": -111,
+    "gpu_p95_delta_ms": -1.4786,
+    "over_budget_p95": false
+  },
+  "geometry-dunes-4": {
+    "pose_sha256": "804f1b64eed9653778dcda1770d38047a99ed3d2e858d5f9cfca41777475c7c0",
+    "delta_draws": -42,
+    "gpu_p95_delta_ms": -0.1746,
+    "over_budget_p95": false
+  },
+  "geometry-forest-0": {
+    "pose_sha256": "af7e51de49fde217fd1ff4e5a8e0df2bfe614f5786722d5f117e6ea7259086c9",
+    "delta_draws": -44,
+    "gpu_p95_delta_ms": -1.5763,
+    "over_budget_p95": false
+  },
+  "geometry-forest-1": {
+    "pose_sha256": "5f13142e1658f6ef685f9b5855f58b0f9cacd1e826eeb90a11dec51d1c33043e",
+    "delta_draws": -47,
+    "gpu_p95_delta_ms": -2.0358,
+    "over_budget_p95": false
+  },
+  "geometry-forest-2": {
+    "pose_sha256": "228131911bdc5e8b5262863540bebda99afd85f45123e05da62b0203d86bbcab",
+    "delta_draws": -201,
+    "gpu_p95_delta_ms": 0.481,
+    "over_budget_p95": true
+  },
+  "geometry-forest-3": {
+    "pose_sha256": "789f88f3d45e8e2e38993f507b79fc496c069f49259957acdbb5edd8f60a3bf1",
+    "delta_draws": -206,
+    "gpu_p95_delta_ms": -0.3852,
+    "over_budget_p95": false
+  },
+  "geometry-forest-4": {
+    "pose_sha256": "c94a4462879dba6289394dd5fb1cd1d418fb26ab172476daabc9fba590164cbe",
+    "delta_draws": -82,
+    "gpu_p95_delta_ms": 0.381,
+    "over_budget_p95": false
+  },
+  "geometry-recovery-0": {
+    "pose_sha256": "f65da70d09febd23a882febe47f9ba4f4b246fcce22bbf7ce1e53e6251c97c5e",
+    "delta_draws": -35,
+    "gpu_p95_delta_ms": -1.3788,
+    "over_budget_p95": false
+  },
+  "geometry-recovery-1": {
+    "pose_sha256": "f1f482bcfe4648ad79b6925e7e2f7c43f6c779aa70d06102a8bb23a48c99c8ee",
+    "delta_draws": -41,
+    "gpu_p95_delta_ms": -1.8757,
+    "over_budget_p95": false
+  },
+  "geometry-recovery-2": {
+    "pose_sha256": "3ad92565859120b8e5467e38ab0b6162ceacc17ab5466548fb7f49a902dfe049",
+    "delta_draws": -217,
+    "gpu_p95_delta_ms": 1.4695,
+    "over_budget_p95": true
+  },
+  "geometry-recovery-3": {
+    "pose_sha256": "9525f10babefc2043c8412efb996e89f05d5c4cad756d1abd0f992079ffc1220",
+    "delta_draws": -214,
+    "gpu_p95_delta_ms": -0.7337,
+    "over_budget_p95": false
+  },
+  "geometry-recovery-4": {
+    "pose_sha256": "716af3df2f73b077e6ba702fdb400c07fc487ffe77990ce76022c68cd2a708c1",
+    "delta_draws": -101,
+    "gpu_p95_delta_ms": 0.2213,
+    "over_budget_p95": false
+  },
+  "geometry-snow-0": {
+    "pose_sha256": "0c5f9edf934fb93018c8d86d050f3ced965a7fa8c21dad364297598cb8f056f8",
+    "delta_draws": -33,
+    "gpu_p95_delta_ms": -0.924,
+    "over_budget_p95": false
+  },
+  "geometry-snow-1": {
+    "pose_sha256": "fdbf0d918fd63ddf7cc6609a5b26886eceb8379c72e7b1edd60c2433567eda84",
+    "delta_draws": 0,
+    "gpu_p95_delta_ms": -0.0782,
+    "over_budget_p95": false
+  },
+  "geometry-snow-2": {
+    "pose_sha256": "ac5e9e1e9c7e63f418b23b83610e05a4fcd72d89e34a3b0265cd6c9bd803a028",
+    "delta_draws": -33,
+    "gpu_p95_delta_ms": -1.9103,
+    "over_budget_p95": false
+  },
+  "geometry-snow-3": {
+    "pose_sha256": "f2d26a4212fc1abfea298531122ae24819786dc6c88567eb299bb485e8614be6",
+    "delta_draws": -30,
+    "gpu_p95_delta_ms": 1.1412,
+    "over_budget_p95": false
+  },
+  "geometry-snow-4": {
+    "pose_sha256": "a3ade8756b9f02c1ebbe5423e6e7da1d7095b35beaa42b1bb1e909b99bdbbd95",
+    "delta_draws": -43,
+    "gpu_p95_delta_ms": 0.267,
+    "over_budget_p95": false
+  },
+  "turns": {
+    "pose_sha256": "619df2b324b0ee1beecd2cb10e153f0dca2e59d895bca2c3932bcb86b97176f8",
+    "delta_draws": -191,
+    "gpu_p95_delta_ms": -1.7537,
+    "over_budget_p95": false
+  }
+}

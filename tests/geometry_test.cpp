@@ -54,6 +54,10 @@ int main() {
     }
     require(change>100 && std::abs(mass)<.01);
     printf("transport L1 %.4f residual %.7f\n",change,mass);
+    Geology dunes;
+    dunes.add(b,{{1,0,0},{0,1,0},210,7,Geology::Profile::Dune,73,16});
+    require(dunes.offset({b.radius,0,0})==0);
+    require(std::abs(dunes.offset({b.radius,20,0}))>.1);
     Geology soil;
     soil.add(b,{{1,0,0},{0,1,0},26,.095,Geology::Profile::Soil,52,16});
     double variation=0;

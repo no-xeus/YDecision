@@ -8,9 +8,9 @@ def report(folder):
     result = {}
     for path in sorted(folder.glob("*.jsonl")):
         rows = [json.loads(line) for line in path.read_text().splitlines()]
-        flight = path.stem == "descent"
+        flight = path.stem in ("descent", "turns")
         samples = rows if flight else rows[-64:]
-        if len(samples) != (1320 if flight else 64) or (not flight and any(x['missing'] for x in samples)):
+        if len(samples) != {"descent":1320, "turns":240}.get(path.stem, 64) or (not flight and any(x['missing'] for x in samples)):
             raise ValueError(f"incomplete {path}")
         def percentiles(key):
             values = sorted(x[key] for x in samples)
@@ -24,8 +24,23 @@ def report(folder):
             uploaded_bytes=sum(x['uploaded'] for x in rows)*4485*40,
             pending_frames=sum(bool(x['missing']) for x in rows), peak_pending=max(x['missing'] for x in rows),
             settle_render_ms=None if flight else round(sum(x['wall_ms'] for x in rows[:-64]), 3))
-    if len(result) != 46:
-        raise ValueError("expected 45 views and a descent")
+        entry = result[path.stem]
+        if "rotation" in rows[-1]:
+            entry.update(rotation=rows[-1]["rotation"], fov=rows[-1]["fov"])
+        if "plants" in rows[-1]:
+            installed = sum(x["uploaded"] for x in rows)
+            entry.update(
+                visible_plants=rows[-1]["plants"], peak_plants=max(x["plants"] for x in rows),
+                flora_indirect_draws=4 if rows[-1]["flora_patches"] else 0,
+                flora_dispatches=int(bool(rows[-1]["flora_patches"])),
+                pending_high=max(x["pending"] for x in rows),
+                worker_ms_per_patch=round(sum(x["build_ms"] for x in rows)/installed, 4) if installed else None,
+                peak_worker_latency_ms=round(max(x["latency_ms"] for x in rows), 4),
+                peak_staging_ms=round(max(x["staging_ms"] for x in rows), 4),
+                split_children=sum(x["split_children"] for x in rows),
+                merged_parents=sum(x["merged_parents"] for x in rows))
+    if len(result) != 47:
+        raise ValueError("expected 45 views, descent and turns")
     return result
 
 

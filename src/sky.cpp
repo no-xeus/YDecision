@@ -303,6 +303,10 @@ VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposur
     d.stone_along = stones.along;
     d.stone_zero = stones.zero;
     d.has_stones = stones.at != 0;
+    if (replay_time>=0) {
+        d.time=float(replay_time);
+        d.dt=1.f/60.f;
+    }
     d.at_once = at_once;
     // The nearest first: what lies behind it is seen through it.
     std::vector<int> order = airy_;

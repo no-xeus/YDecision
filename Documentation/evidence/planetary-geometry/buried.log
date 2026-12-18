@@ -1,0 +1,11 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=3.222 flora_compute=0.466 flora_draw=0.000 water=0.000 compute_peak=0.498 ms flora_patches=148 memory=1593/13748 MiB
+build/buried/buried-28.png  buried-28                           288 patches, complete after  485 ms, 6.46 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=1.686 flora_compute=0.497 flora_draw=0.000 water=0.000 compute_peak=0.498 ms flora_patches=151 memory=1593/13748 MiB
+build/buried/buried-14.png  buried-14                           291 patches, complete after  127 ms, 4.29 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=1.912 flora_compute=0.498 flora_draw=0.000 water=0.000 compute_peak=0.500 ms flora_patches=153 memory=1593/13756 MiB
+build/buried/buried0.png  buried0                             293 patches, complete after  120 ms, 4.39 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.118 flora_compute=0.497 flora_draw=0.000 water=0.000 compute_peak=0.500 ms flora_patches=157 memory=1593/13756 MiB
+build/buried/buried9.png  buried9                             297 patches, complete after  168 ms, 6.42 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=4.271 flora_compute=0.497 flora_draw=0.000 water=0.000 compute_peak=0.502 ms flora_patches=153 memory=1593/13756 MiB
+build/buried/buried16.png  buried16                            293 patches, complete after  155 ms, 6.34 ms on the card

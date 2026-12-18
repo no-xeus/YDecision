@@ -1,0 +1,92 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -883,6 +883,7 @@
+     }
+     const bool geometry = o.only=="geometry";
+     if (geometry) {
++        r.replay_time(17.);
+         survey::device(gpu);
+         const auto& b = world.bodies.front();
+         trials.reserve(std::size(survey::sites));
+@@ -2277,6 +2278,7 @@
+     const dvec3 sun = glm::normalize(-b.pos), side = glm::normalize(glm::cross(sun, dvec3(0, 1, 0)));
+     Camera c = camera_at(b, sun * 0.5 + side, 3e6, sun, 0);
+     c.look_along(b.pos - c.pos, dvec3(0, 1, 0));
++    r.replay_time(17.);
+     for (int i = 0; i < 60; ++i) r.draw({c, {}, nullptr}, [](VkCommandBuffer) {});
+ 
+     std::ofstream metrics(o.descent+"/descent.jsonl");
+@@ -2298,6 +2300,7 @@
+         const dvec3 want = glm::normalize(ahead * 0.35 - up);
+         in.move = alt > 30 ? glm::inverse(c.rot) * want : glm::inverse(c.rot) * ahead;
+         c.step(world, in, dt);
++        r.replay_time(17.+i*dt);
+         const double thread_start=thread_ms();
+         const auto t0 = Clock::now();
+         r.draw({c, {}, nullptr}, [](VkCommandBuffer) {});
+@@ -2317,6 +2320,20 @@
+         }
+         next += std::chrono::microseconds(16667);   // as a 60 Hz screen would
+         std::this_thread::sleep_until(next);
++    }
++    // A rapid reversal on the same hot landing footprint, timed separately.
++    std::ofstream turns(o.descent+"/turns.jsonl");
++    if (!turns) throw std::runtime_error("cannot open turn log");
++    auto heading=c.rot;
++    auto axis=glm::normalize(c.pos-b.pos);
++    for (int i=0;i<240;++i) {
++        c.rot=glm::angleAxis(glm::radians(180.)*std::sin(i*.042),axis)*heading;
++        r.replay_time(17.+(frames+i)*dt);
++        auto start=Clock::now();
++        double begin=thread_ms();
++        r.draw({c,{},nullptr},[](VkCommandBuffer){});
++        survey::sample(turns,i,c,r,gpu,thread_ms()-begin,
++                       std::chrono::duration<double,std::milli>(Clock::now()-start).count());
+     }
+     std::sort(cpu.begin(), cpu.end());
+     std::sort(card.begin(), card.end());
+--- a/src/geometry_bench.h
++++ b/src/geometry_bench.h
+@@ -32,7 +32,8 @@
+ inline void sample(std::ostream& log, int frame, const Camera& c, Renderer& r, Gpu& gpu, double cpu, double wall) {
+     auto& s=r.stats;
+     log << std::setprecision(17) << "{\"frame\":" << frame << ",\"eye\":[" << c.pos.x << ',' << c.pos.y << ',' << c.pos.z
+-        << "],\"cpu_ms\":" << cpu << ",\"wall_ms\":" << wall << ",\"gpu_ms\":" << gpu.gpu_ms
++        << "],\"rotation\":[" << c.rot.w << ',' << c.rot.x << ',' << c.rot.y << ',' << c.rot.z
++        << "],\"fov\":" << c.fov << ",\"cpu_ms\":" << cpu << ",\"wall_ms\":" << wall << ",\"gpu_ms\":" << gpu.gpu_ms
+         << ",\"patches\":" << s.patches << ",\"resident\":" << s.resident << ",\"missing\":" << s.missing
+         << ",\"uploaded\":" << s.uploaded << ",\"flora_patches\":" << s.flora_patches
+         << ",\"vram_bytes\":" << gpu.budget().first << "}\n";
+--- a/src/renderer.h
++++ b/src/renderer.h
+@@ -47,6 +47,7 @@
+     CameraGrade grade;
+     float exposure = 1;                  // on top of what the eye does by itself
+     uint32_t overlay = 0;                // F2: 0 none, 1 biomes, 2 moisture and trees, 3 detail against pixel size
++    void replay_time(double seconds) { sky_.replay_time=seconds; }
+     void hurry() { sky_.at_once = true; }   // for single pictures
+     // Checks only (Flora::readable before the renderer is made): the trees the last frame drew, world, with tall and kind.
+     struct DrawnTree { glm::dvec3 root; double size; uint32_t kind; };
+--- a/src/sky.cpp
++++ b/src/sky.cpp
+@@ -303,6 +303,10 @@
+     d.stone_along = stones.along;
+     d.stone_zero = stones.zero;
+     d.has_stones = stones.at != 0;
++    if (replay_time>=0) {
++        d.time=float(replay_time);
++        d.dt=1.f/60.f;
++    }
+     d.at_once = at_once;
+     // The nearest first: what lies behind it is seen through it.
+     std::vector<int> order = airy_;
+--- a/src/sky.h
++++ b/src/sky.h
+@@ -32,6 +32,7 @@
+     void meter(VkCommandBuffer cmd);     // after the picture is drawn
+     void bind(VkCommandBuffer cmd);
+ 
++    double replay_time=-1;            // negative for the live clock
+     bool at_once = false;                // the eye needs no time to get used to the light
+     uint32_t overlay = 0;                // debug views of the ground, see Frame.overlay in shaders/common.glsl
+     const Weather::CloudMap* coverage = nullptr;
