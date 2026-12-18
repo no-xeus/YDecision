@@ -89,7 +89,7 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
         for (const auto& rock:rocks) {
             if (!rock.is(Value::Object) || rock.members.size()!=3) fail("expected three formation fields");
             const auto& mesh=property(rock,"mesh",Value::String).s;
-            if (mesh!="arch" && mesh!="tunnel") fail("unknown formation "+mesh);
+            if (mesh!="arch" && mesh!="tunnel" && mesh!="crossing") fail("unknown formation "+mesh);
             region.formations.push_back({mesh,frame(rock)});
         }
     }

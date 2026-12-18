@@ -7,10 +7,14 @@ import subprocess
 import sys
 
 
-def vault(length, clearance, seed):
+def vault(length, clearance, seed, crossing=False):
     if not (1 <= length <= 80 and 2.4 <= clearance <= 10):
         raise ValueError("length or clearance outside trial range")
     rings, sides = math.ceil(length * 2), 32
+    if crossing:
+        # Fixed 44 m cut fixture. Outer shoulders embed in the banks,
+        # leaving a gently crowned route transverse to the underground one.
+        rings, sides = 48, 48
     vertices, faces = [], []
     for layer in range(2):
         for i in range(rings + 1):
@@ -23,6 +27,20 @@ def vault(length, clearance, seed):
                 x = r * math.cos(a) + bend
                 y = .4 + r * math.sin(a)
                 z = length*(.5-t) + .14*math.sin(3*a+seed)
+                if crossing:
+                    arch = math.sin(a)
+                    run = math.cos(a)
+                    chamber = math.sin(math.pi*t)**4
+                    if layer == 0:
+                        x += 1.24*run*chamber
+                        y += 1.05*arch*chamber
+                    else:
+                        # Rounded rectangular cross section. Sink the outer
+                        # edges under the terrain for a step-free approach.
+                        x = 7.6*run + .14*math.sin(11*t+3*a)
+                        y = .4 + 5.42*math.copysign(abs(arch)**.32, arch)
+                        y += (.04+.17*run**4)*math.sin(12*t+5*a)
+                    z += .36*math.sin(2*a+seed) + .21*math.cos(7*a-4*t)
                 vertices.append((x, y, z))
 
     def quad(a, b, c, d, flip):
@@ -49,8 +67,9 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=4)
     args = parser.parse_args()
     args.out.mkdir(exist_ok=True, parents=True)
-    for name, length in (("tunnel", args.length), ("arch", 4)):
-        verts, tris = vault(length, args.clearance, args.seed)
+    for name, length in (("tunnel", args.length), ("arch", 4), ("crossing", 22)):
+        verts, tris = (vault(length, 2.65, 4, crossing=True) if name=="crossing"
+                       else vault(length, args.clearance, args.seed))
         with (args.out / (name+".obj")).open("w") as f:
             for v in verts:
                 print("v", *v, file=f)

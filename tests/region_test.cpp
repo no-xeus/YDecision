@@ -11,6 +11,7 @@ int main(int argc,char** argv) {
     auto settings=survey::recipe(b,{},*text);
     if (!settings.region || settings.region->formations.size()!=2 || b.geology->count()!=3) return 3;
     auto& area=*settings.region;
+    const auto& vault=area.formations.front().mesh;
     Weather weather(b);
     auto report=survey::describe(area,b,weather);
     auto again=base;
@@ -21,7 +22,7 @@ int main(int argc,char** argv) {
     auto high=b.high;
     for (auto [key,replacement]:std::initializer_list<std::pair<std::string,std::string>>{
             {"[0,1,0]","[0,0,0]"},{"[0,-36]","[1]"},{"[0,-36]","[0,10001]"},
-            {"tunnel","../ship"},{"[10,-12]","[1,2,3]"},{"offset","spot"},{"shelf","unknown"}}) {
+            {vault,"../ship"},{"[10,-12]","[1,2,3]"},{"offset","spot"},{"shelf","unknown"}}) {
         auto malformed=*text;
         malformed.replace(malformed.find(key),key.size(),replacement);
         try { survey::recipe(b,{},malformed); return 6; }
@@ -57,5 +58,27 @@ int main(int argc,char** argv) {
     }
     double z=glm::dot(sim.person_now().feet-centre,frame.forward);
     printf("exit %.3f m beyond centre, %u rescues\n",z,unsigned(sim.stats.rescued));
-    return crossed && z>36 && !sim.stats.rescued ? 0 : 12;
+    if (!crossed || z<=36 || sim.stats.rescued) return 12;
+    if (vault=="crossing") {
+        auto right=glm::cross(frame.forward,frame.up);
+        auto start=centre-11.*right;
+        sim.enter(start-b.altitude(start)*frame.up,right);
+        sim.want({.move={0,1}});
+        bool above=false;
+        for (int i=0;i<950;++i) {
+            sim.step();
+            auto p=sim.person_now();
+            double x=glm::dot(p.feet-centre,right);
+            if (!above && std::abs(x)<.06) {
+                double h=glm::dot(p.feet-centre,frame.up);
+                printf("crossing at %.4f m over the passage\n",h);
+                if (h<5.6 || h>6.1 || b.altitude(p.feet)<5) return 14;
+                above=true;
+            }
+        }
+        double x=glm::dot(sim.person_now().feet-centre,right);
+        printf("upper exit %.4f m, %u rescues\n",x,unsigned(sim.stats.rescued));
+        if (!above || x<10 || sim.stats.rescued) return 15;
+    }
+    return 0;
 }
