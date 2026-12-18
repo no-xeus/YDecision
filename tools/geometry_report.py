@@ -1,5 +1,6 @@
 """Summarise native --only geometry and --descent captures. Keep the last 64 settled frames."""
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -7,10 +8,22 @@ import sys
 LOCAL = {f"geometry-local-{i}" for i in range(5)}
 
 
+def validate_frames(rows):
+    for i, frame in enumerate(rows):
+        if frame.get("frame") != i or "resident" not in frame or any(isinstance(v, float) and not math.isfinite(v) for v in frame.values()):
+            raise ValueError(f"invalid sample {i}")
+        for key, limit in (("resident", 4096), ("patches", frame["resident"]), ("uploaded", 64),
+                           ("pending", 384), ("flora_patches", 2048), ("plants", 216000),
+                           ("grass_detail", min(512, frame.get("plants", 0)))):
+            if not 0 <= frame.get(key, 0) <= limit:
+                raise ValueError(f"{key} outside budget at frame {i}")
+
+
 def report(folder):
     result = {}
     for path in sorted(folder.glob("*.jsonl")):
         rows = [json.loads(line) for line in path.read_text().splitlines()]
+        validate_frames(rows)
         flight = path.stem in ("descent", "turns")
         samples = rows if flight else rows[-64:]
         if len(samples) != {"descent":1320, "turns":240}.get(path.stem, 64) or (not flight and any(x['missing'] for x in samples)):
@@ -22,7 +35,7 @@ def report(folder):
         result[path.stem] = dict(
             frames=len(rows), eye=rows[-1]['eye'], cpu_ms=percentiles('cpu_ms'),
             wall_ms=percentiles('wall_ms'), gpu_ms=percentiles('gpu_ms'),
-            terrain_draws=draws, vertices=4485*draws, triangles=8704*draws,
+            peak_draws=max(x["patches"] for x in rows), terrain_draws=draws, vertices=4485*draws, triangles=8704*draws,
             peak_vram=max(x['vram_bytes'] for x in rows), peak_resident=max(x['resident'] for x in rows),
             uploaded_bytes=sum(x['uploaded'] for x in rows)*4485*40,
             pending_frames=sum(bool(x['missing']) for x in rows), peak_pending=max(x['missing'] for x in rows),

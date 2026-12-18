@@ -1,0 +1,3 @@
+transport L1 16842.3967 residual 0.0000061
+{"level":16,"pitch_m":0.374507,"vertex_m":0.000000605,"midpoint_m":0.004308890,"patch_probe_ms":2.715}
+{"ray_hits":768,"max_m":0.000005960,"tiles":3,"mean_build_ms":4.9351,"waits":3}

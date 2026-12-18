@@ -6,10 +6,18 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from geometry_compare import pose_hash
-from geometry_report import report
+from geometry_report import report, validate_frames
 
 
 class ReplayTest(unittest.TestCase):
+    def test_transient_overflow(self):
+        frame = dict(frame=0, resident=4096, patches=340, plants=810, grass_detail=512, pending=384)
+        validate_frames([frame])
+        for bad in (dict(frame=1), dict(patches=4097), dict(uploads_unused=float("nan")),
+                    dict(uploaded=65), dict(plants=10), dict(grass_detail=513), dict(pending=385)):
+            with self.assertRaises(ValueError):
+                validate_frames([frame | bad, frame | dict(frame=1)])
+
     def test_pose(self):
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder) / "geometry-snow-0.jsonl"
