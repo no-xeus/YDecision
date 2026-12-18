@@ -183,9 +183,17 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
    GLB, with detail levels 1106 / 552 / 458 / 458. Door interface checks are unchanged; the wall line and hull Vulkan
    pictures were redrawn. Side effect only: the bulkhead's new order changes its UV charts. TANGENT_FRAME (was 0.107%)
    and LOD_CHAIN no longer warn, and UV_OVERLAP is 0.78% (was 0.99%). The tangent-frame cause was not addressed.
-   Not done: the compiler (`yda`) still depends on input order. A GLB from another tool that is equal but ordered
-   differently compiles to different detail levels.
+   Not done: the compiler (`yda`) still depends on input order (item 10).
 9. **§25 authoring MCP** (evaluated, Documentation/AuthoringMCP.md; adoption PROPOSED). Long calls fixed (0.2.0: concurrent, progress,
    cancel). Run through Claude Code (2.1.352) on 2026-12-18. If adopted: schemas from argparse, reference tools, a Codex session.
+10. **Compiler order dependence** (open, from item 8; inferred from the code, not yet measured). `yda.lod.decimate` sums
+   quadrics face by face (`np.add.at` in face order) and breaks cost ties by vertex index (heap key `(cost, u, v)`). Two
+   inputs with the same triangles in another face order or loop start can therefore simplify differently; flat panels
+   tie often. `mesh.weld` sorts vertices by position, which cancels vertex numbering only. Affected: imported meshes
+   re-exported in another order, workspace geometry made without `ydb.topo.union`, other machines or Blender versions.
+   `uv: cluster` may depend on order as well (the bulkhead's UV warnings moved with the reorder; not checked).
+   Proposed: a canonical order in the compiler before LOD and UV (sorted vertices, triangles from their lowest vertex,
+   sorted triangles). First test one mesh fed in two orders. Cost: one rebuild of every asset, with new cache
+   entries and slightly different detail levels (the 44 MSF-33 assets included).
 
 Push: `git push -u origin feature/production-authoring` (the branch was created tracking the msf33 branch; `-u` fixes it).
