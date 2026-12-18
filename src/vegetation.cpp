@@ -1,3 +1,4 @@
+#include "geology.h"
 #include "vegetation.h"
 #include "planet.h"
 #include "rivers.h"
@@ -179,6 +180,7 @@ std::vector<Tree> Vegetation::near(const dvec3& centre, double reach) {
                 const dvec3 d = terrain::direction(int(face), (2.0 * (double(px) * N + N / 2) - total) / total, (2.0 * (double(py) * N + N / 2) - total) / total);
                 prod = float(Ecology::productivity(ecology_->sample(d * (b.radius + b.height(d)))));
             }
+            if (b.geology) prod=float(prod)*b.geology->density;
             pr = productivity.emplace(patch, prod).first;
         }
         if (pt.r1 >= pt.woody * float(pr->second)) continue;

@@ -282,3 +282,9 @@ add_test(NAME passage_build COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_D
 set_tests_properties(passage_build PROPERTIES FIXTURES_SETUP formations)
 add_test(NAME passage COMMAND passage_test "${CMAKE_BINARY_DIR}/assets/geometry/tunnel.yda")
 set_tests_properties(passage PROPERTIES FIXTURES_REQUIRED formations)
+
+target_compile_definitions(yd PRIVATE YD_RELIEF="${CMAKE_SOURCE_DIR}/Documentation/geometry-survey.json")
+add_executable(recipe_test tests/recipe_test.cpp)
+target_include_directories(recipe_test PRIVATE src)
+target_link_libraries(recipe_test PRIVATE sim craft)
+add_test(NAME recipe COMMAND recipe_test "${CMAKE_SOURCE_DIR}/Documentation/geometry-survey.json")

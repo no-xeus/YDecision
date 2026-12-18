@@ -1,3 +1,4 @@
+#include "geology.h"
 #include "renderer.h"
 #include "sites.h"
 #include <algorithm>
@@ -335,7 +336,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const int f = gpu_.frame;
 
     // New patches.
-    const auto fresh = streamer_.collect(UPLOADS);
+    const auto fresh = streamer_.collect(std::min(UPLOADS,upload_budget));
     auto stamp=std::chrono::steady_clock::now();
     stats.uploaded = fresh.size();
     stats.build_ms=stats.latency_ms=0;
@@ -371,7 +372,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const dvec3 right = cam.rot * dvec3(1, 0, 0), up = cam.rot * dvec3(0, 1, 0), back = cam.rot * dvec3(0, 0, 1);
     terrain::View view;
     view.pos = cam.pos;
-    view.focal = gpu_.size.height/(2*ty);
+    view.focal = gpu_.size.height/(2*ty)*(.85/pixel_budget);
     view.planes[0] = glm::normalize(right - back * tx);
     view.planes[1] = glm::normalize(-right - back * tx);
     view.planes[2] = glm::normalize(up - back * ty);
@@ -432,7 +433,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
             glm::length(d.centre - (cam.pos - b.pos)) <= Flora::RANGE + 2 * to / terrain::DETAIL) {
             plants.push_back({p.offset, p.morph_from, p.centre, p.morph_to,
                               d.slot * terrain::VERTS, uint32_t(d.key.face) | (uint32_t(d.key.level) << 8) | (shift << 16), d.key.x, d.key.y,
-                              scene.ecology ? float(Ecology::productivity(scene.ecology->sample(d.centre))) : 1.f});
+                              (b.geology ? b.geology->density : 1.f) * (scene.ecology ? float(Ecology::productivity(scene.ecology->sample(d.centre))) : 1.f)});
         }
     }
 

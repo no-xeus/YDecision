@@ -7,6 +7,7 @@
 #include "sites.h"
 #include "yard.h"
 #include "geometry_bench.h"
+#include "geometry_recipe.h"
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -28,6 +29,7 @@ using glm::dvec3;
 using Clock = std::chrono::steady_clock;
 
 struct Options {
+    std::string relief;
     std::string shots, descent, only;   // only: pictures whose name has this in it
     std::string assets = YD_ASSETS;     // where the benchmark assets are (cmake --build build --target assets)
     std::string asset_bench;            // folder for the asset benchmark's pictures and numbers
@@ -301,9 +303,16 @@ static void shots(const Options& o, World& world) {
     const bool geometry=o.only=="geometry" || o.only.starts_with("geometry-");
     const auto spots=places(world);
     const Body original=world.bodies.front();
-    if (geometry) survey::landscape(world.bodies.front(),spots);
+    survey::Settings config;
+    if (geometry) {
+        auto text=craft::json::read_file(o.relief.empty() ? YD_RELIEF : o.relief);
+        if (!text) throw std::runtime_error("cannot read relief recipe");
+        config=survey::recipe(world.bodies.front(),spots,*text);
+    }
     Gpu gpu(nullptr, o.size, false, o.validate);
     Renderer r(gpu, world);
+    r.upload_budget=config.uploads;
+    r.pixel_budget=config.pixels;
     r.hurry();
     r.overlay = o.overlay;
     int n = 0;
@@ -3056,6 +3065,7 @@ int main(int argc, char** argv) {
         else if (a == "--time" && next) o.time = glm::clamp(float(std::atof(argv[++i])),.1f,10.f);
         else if (a == "--only" && next) o.only = argv[++i];
         else if (a == "--overlay" && next) o.overlay = uint32_t(std::clamp(std::atoi(argv[++i]), 0, 3));
+        else if (a == "--relief" && next) o.relief=argv[++i];
         else if (a == "--descent" && next) o.descent = argv[++i];
         else if (a == "--size" && next && sscanf(next, "%ux%u", &o.size.width, &o.size.height) == 2 && o.size.width && o.size.height) ++i;
         else if (a == "--no-vsync") o.vsync = false;
@@ -3068,11 +3078,13 @@ int main(int argc, char** argv) {
         else if (a == "--asset-diverse" && next) o.asset_diverse = argv[++i];
         else if (a == "--asset-assembly" && i + 2 < argc) o.asset_assembly = argv[++i], o.assembly_out = argv[++i];
         else {
-            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder | --asset-assembly manifest.yds folder | --asset-diverse folder] [--assets folder]\n");
+            fprintf(stderr, "yd [--size 1600x900] [--no-vsync] [--validate] [--shots folder [--only words] [--relief survey.json] [--overlay 0-3] | --studio folder [--rig studio|overcast|indoor|night --orbit deg --key deg --power scale --zoom scale --time seconds] | --descent folder | --asset-bench folder | --asset-stream folder | --asset-assembly manifest.yds folder | --asset-diverse folder] [--assets folder]\n");
             return 2;
         }
     }
     try {
+        if (!o.relief.empty() && (o.shots.empty() || !(o.only=="geometry" || o.only.starts_with("geometry-"))))
+            throw std::invalid_argument("--relief requires --shots with --only geometry");
         World world;
         if (!o.asset_bench.empty()) asset_bench(o, world);
         else if (!o.asset_stream.empty()) asset_stream(o, world);

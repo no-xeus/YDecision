@@ -51,6 +51,8 @@ public:
     // Checks only (Flora::readable before the renderer is made): the trees the last frame drew, world, with tall and kind.
     struct DrawnTree { glm::dvec3 root; double size; uint32_t kind; };
     std::vector<DrawnTree> trees_drawn();
+    size_t upload_budget=64;
+    double pixel_budget=.85;
     void measure_geometry() { flora_.measure=true; }
     struct Stats {
         double build_ms=0, latency_ms=0, staging_ms=0;

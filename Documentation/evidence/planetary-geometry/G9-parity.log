@@ -1,0 +1,7 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+group 0 mean 0.001674 max 0.094266 m
+group 1 mean 0.001534 max 0.065135 m
+group 2 mean 0.001213 max 0.117601 m
+group 3 mean 0.001610 max 0.013502 m
+group 4 mean 0.007363 max 0.336585 m
+0 errors across 20480 samples on AMD Radeon RX 9070 XT (RADV GFX1201)
