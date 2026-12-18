@@ -12,7 +12,9 @@ Scene: meshes [Part(name, P (V,3), T (F,3), uv (F,3,2) or None, material (F,) in
   digest. UVs are image coordinates: u to the right, v down (row = v * height), whatever the file's own convention.
 Material: name, albedo (linear rgb factor), rough, metal, ao (1), alpha; maps: albedo (sRGB rgb), rough, metal, ao,
   normal (tangent space, +x right, +y up in the image; `normal_y` -1 for DirectX maps), height (with `bump` metres).
-  Maps are float arrays (h, w, c) in 0..1, loaded once.
+  Maps are float arrays (h, w, c) in 0..1, loaded once; grey images are read as RGB, grey with alpha as RGBA.
+  dropped: what the file asks for that the native format has no slot for (emission, opacity, other material
+  extensions), as short phrases; the build records them per source and the validator warns (IMPORT_DROPPED).
 """
 import base64, hashlib, json, os, re, struct, subprocess, tempfile
 import numpy as np
@@ -36,6 +38,7 @@ class Material:
         self.normal_y = 1.0     # -1: green points down (DirectX)
         self.normal_scale = 1.0
         self.bump = 0.0         # metres of height per unit of a height map
+        self.dropped = []       # what the source asks for that is not carried (see the module notes)
 
     def describe(self):
         return dict(name=self.name, albedo=[round(float(x), 4) for x in self.albedo], rough=round(float(self.rough), 4),
@@ -69,13 +72,22 @@ def file_digest(paths):
 def _image(data_or_path, blender=None, what=''):
     """Image bytes or path -> float (h, w, c) in 0..1."""
     data = data_or_path if isinstance(data_or_path, (bytes, bytearray)) else open(data_or_path, 'rb').read()
-    if data[:8] == b'\x89PNG\r\n\x1a\n': return png.to_float(png.read(data))
+    if data[:8] == b'\x89PNG\r\n\x1a\n': return _rgb(png.to_float(png.read(data)))
     if blender is None: raise ValueError('%s: only PNG images are read without Blender; convert it or install Blender' % what)
     with tempfile.TemporaryDirectory(prefix='yda-image-') as t:
         src, dst = os.path.join(t, 'in.img'), os.path.join(t, 'out.png')
         open(src, 'wb').write(data)
         blender.job('image', {}, input_file=src, output_file=dst)
-        return png.to_float(png.read(dst))
+        return _rgb(png.to_float(png.read(dst)))
+
+
+def _rgb(img):
+    """Grey -> RGB, grey + alpha -> RGBA, so channel picks (rough in green, metal in blue, alpha fourth) mean the same
+    in every image: a grey metallic-roughness map is read as rough = metal = its value, not as an empty channel."""
+    if img.ndim == 2: img = img[..., None]
+    if img.shape[-1] == 1: return np.repeat(img, 3, -1)
+    if img.shape[-1] == 2: return np.concatenate([np.repeat(img[..., :1], 3, -1), img[..., 1:]], -1)
+    return img
 
 
 # ---- OBJ and MTL
@@ -100,7 +112,12 @@ def _mtl(path, blender, inputs):
         if cur is None: continue
         v = rest.split()
         if key == 'kd': cur.albedo = _srgb_to_linear([float(x) for x in v[:3]])
-        elif key == 'd': cur.alpha = float(v[0])
+        elif key == 'd':
+            cur.alpha = float(v[0])
+            if cur.alpha < 1: cur.dropped.append('opacity d %.3g' % cur.alpha)
+        elif key == 'tr' and float(v[0]) > 0: cur.dropped.append('opacity Tr %.3g' % float(v[0]))
+        elif key == 'ke' and max(float(x) for x in v[:3]) > 0: cur.dropped.append('emission Ke')
+        elif key in ('map_ke', 'map_d', 'map_tr'): cur.dropped.append({'map_ke': 'emission map', 'map_d': 'opacity map', 'map_tr': 'opacity map'}[key])
         elif key == 'pr': cur.rough = float(v[0]); pbr_rough.add(cur.name)
         elif key == 'pm': cur.metal = float(v[0])
         elif key == 'ns' and cur.name not in pbr_rough: cur.rough = float(np.clip(np.sqrt(2.0 / (float(v[0]) + 2.0)), 0.04, 1))
@@ -256,6 +273,15 @@ def load_gltf(path, blender=None):
             mat.maps['normal'] = img[..., :3]; mat.normal_scale = float(m['normalTexture'].get('scale', 1.0))
         if (img := image(m.get('occlusionTexture'))) is not None:
             mat.maps['ao'] = img[..., :1]; mat.ao = float(m['occlusionTexture'].get('strength', 1.0))
+        mode = m.get('alphaMode', 'OPAQUE')
+        if mode != 'OPAQUE':                                 # in OPAQUE, glTF says alpha is ignored: nothing is lost
+            if mat.alpha < 1: mat.dropped.append('opacity %s factor %.3g' % (mode, mat.alpha))
+            if 'albedo' in mat.maps:
+                a = image(pbr.get('baseColorTexture'))
+                if a.shape[-1] == 4 and a[..., 3].min() < 1: mat.dropped.append('opacity %s in the base colour alpha' % mode)
+        if m.get('emissiveTexture'): mat.dropped.append('emission map')
+        if max(m.get('emissiveFactor', [0, 0, 0])) > 0: mat.dropped.append('emission factor')
+        for ext in sorted(m.get('extensions', {})): mat.dropped.append('extension ' + ext)
         s.materials.append(mat)
     default = None
     def walk(ni, parent):
@@ -362,8 +388,9 @@ def write_obj(path, P, T, uv=None, material='material', mtl=None):
 
 
 def write_glb(path, P, T, uv=None, material=None, images=None):
-    """A minimal GLB: one mesh, one node, optional material {baseColorFactor, metallicFactor, roughnessFactor} and PNG
-    images {"baseColorTexture" | "metallicRoughnessTexture" | "normalTexture" | "occlusionTexture": png bytes}."""
+    """A minimal GLB: one mesh, one node, optional material {baseColorFactor, metallicFactor, roughnessFactor, alphaMode,
+    emissiveFactor, extensions} and PNG images {"baseColorTexture" | "metallicRoughnessTexture" | "normalTexture" |
+    "occlusionTexture" | "emissiveTexture": png bytes}."""
     P = np.asarray(P, np.float32); T = np.asarray(T, np.uint32)
     if uv is not None:   # glTF UVs are per vertex: one vertex per corner
         P = P[T.ravel()]; UV = np.asarray(uv, np.float32).reshape(-1, 2); T = np.arange(len(P), dtype=np.uint32).reshape(-1, 3)
@@ -382,7 +409,8 @@ def write_glb(path, P, T, uv=None, material=None, images=None):
                meshes=[dict(name='part', primitives=[dict(attributes=attrs, indices=ind, **({'material': 0} if material else {}))])])
     if material:
         pbr = {k: v for k, v in material.items() if k in ('baseColorFactor', 'metallicFactor', 'roughnessFactor')}
-        mat = dict(name=material.get('name', 'material'), pbrMetallicRoughness=pbr)
+        mat = dict(name=material.get('name', 'material'), pbrMetallicRoughness=pbr,
+                   **{k: material[k] for k in ('alphaMode', 'emissiveFactor', 'extensions') if k in material})
         if images:
             doc['images'], doc['textures'] = [], []
             for slot, data in images.items():

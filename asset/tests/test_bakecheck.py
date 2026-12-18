@@ -9,12 +9,12 @@ from yda.cache import Off                                             # noqa: E4
 from test_import import _png, _box_corners, _recipe, QUIET           # noqa: E402
 
 
-def _quad_glb(path, images, name='paint'):
-    """A 1 m square facing +z; glTF UVs: u = x + 0.5, v = 0.5 - y (image top at +y)."""
+def _quad_glb(path, images, name='paint', **material):
+    """A 1 m square facing +z; glTF UVs: u = x + 0.5, v = 0.5 - y (image top at +y). material: extra glTF fields."""
     P = np.array([[-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0]], float)
     T = np.array([[0, 1, 2], [0, 2, 3]])
     uv = np.stack([P[T][..., 0] + 0.5, 0.5 - P[T][..., 1]], -1)
-    importers.write_glb(path, P, T, uv=uv, material=dict(name=name, baseColorFactor=[1, 1, 1, 1], roughnessFactor=1.0, metallicFactor=0.0),
+    importers.write_glb(path, P, T, uv=uv, material=dict(dict(name=name, baseColorFactor=[1, 1, 1, 1], roughnessFactor=1.0, metallicFactor=0.0), **material),
                         images=images)
 
 
@@ -152,12 +152,60 @@ class Imported(unittest.TestCase):
     @classmethod
     def tearDownClass(cls): cls.tmp.cleanup()
 
-    def build(self, name, images):
-        path = os.path.join(self.tmp.name, name + '.glb'); _quad_glb(path, images)
+    def build(self, name, images, report=False, **material):
+        path = os.path.join(self.tmp.name, name + '.glb'); _quad_glb(path, images, **material)
         r = _recipe(path, 'paint', id='bk_' + name, collision={"mode": "none"})
         rep = build.build(r, self.tmp.name, texture_max=64, preview=False, log=QUIET, cache=Off(), blender=None)
         self.assertNotEqual(rep['status'], 'fail', [c for c in rep['checks'] if c['status'] == 'fail'])
-        return rep['file']
+        return (rep['file'], rep) if report else rep['file']
+
+    def dropped(self, rep):
+        c = [c for c in rep['checks'] if c['code'] == 'IMPORT_DROPPED']
+        return c[0] if c and c[0]['status'] != 'pass' else None
+
+    def test_emission_and_opacity_reported_not_mixed_in(self):
+        # Base colour sRGB 186 with alpha 64 (BLEND) and a bright emission map: the file has no emission or opacity
+        # slot. The albedo must stay 186 (not premultiplied by alpha, not brightened by emission) and the build must
+        # say what was left out.
+        base = np.dstack([np.full((8, 8, 3), 186, np.uint8), np.full((8, 8), 64, np.uint8)])
+        emit = np.full((8, 8, 3), 255, np.uint8)
+        f, rep = self.build('glow', dict(baseColorTexture=_png(base, 0), emissiveTexture=_png(emit, 0)), report=True,
+                            alphaMode='BLEND', emissiveFactor=[1, 0.5, 0], extensions={'KHR_materials_emissive_strength': {'emissiveStrength': 4}})
+        alb = _covered(f, 'albedo')[:, :3].astype(float)
+        self.assertLess(abs(np.median(alb) - 186), 4, np.median(alb))
+        c = self.dropped(rep)
+        self.assertIsNotNone(c, rep['checks'])
+        self.assertEqual(c['status'], 'warn')
+        for what in ('emission map', 'emission factor', 'opacity BLEND in the base colour alpha', 'extension KHR_materials_emissive_strength'):
+            self.assertIn(what, c['msg'])
+        self.assertEqual(export.meta_of(f)['sources'][0]['dropped']['paint'][0], 'opacity BLEND in the base colour alpha')
+
+    def test_mapped_to_a_preset_is_not_reported(self):
+        # the same glowing, blended source material mapped to a preset: the recipe did not ask for its look
+        path = os.path.join(self.tmp.name, 'glow_preset.glb')
+        base = np.dstack([np.full((8, 8, 3), 186, np.uint8), np.full((8, 8), 64, np.uint8)])
+        _quad_glb(path, dict(baseColorTexture=_png(base, 0)), alphaMode='BLEND', emissiveFactor=[1, 1, 1])
+        r = _recipe(path, 'paint', id='bk_glow_preset', collision={"mode": "none"}); r['materials'] = {'paint': 'painted_steel_green'}
+        rep = build.build(r, self.tmp.name, texture_max=64, preview=False, log=QUIET, cache=Off(), blender=None)
+        self.assertIsNone(self.dropped(rep))
+
+    def test_opaque_alpha_is_not_reported(self):
+        # glTF OPAQUE ignores alpha: a base colour image with alpha loses nothing, and its colour stays as it is
+        base = np.dstack([np.full((8, 8, 3), 186, np.uint8), np.full((8, 8), 10, np.uint8)])
+        f, rep = self.build('opaque_alpha', dict(baseColorTexture=_png(base, 0)), report=True)
+        self.assertIsNone(self.dropped(rep))
+        self.assertLess(abs(np.median(_covered(f, 'albedo')[:, :3].astype(float)) - 186), 4)
+
+    def test_grey_images(self):
+        # a grey metallic-roughness map is rough = metal = its value (it was an empty channel), grey + alpha base
+        # colour is its grey: both linear and sRGB data keep their value whatever the channel count
+        mr = np.full((8, 8), 64, np.uint8)
+        base = np.dstack([np.full((8, 8), 186, np.uint8), np.full((8, 8), 255, np.uint8)])
+        f = self.build('grey_maps', dict(baseColorTexture=_png(base, 0), metallicRoughnessTexture=_png(mr, 0)), metallicFactor=1.0)
+        orm = _covered(f, 'orm')[:, :3].astype(float)
+        self.assertLess(abs(np.median(orm[:, 1]) - 64), 4, np.median(orm[:, 1]))
+        self.assertLess(abs(np.median(orm[:, 2]) - 64), 4, np.median(orm[:, 2]))
+        self.assertLess(abs(np.median(_covered(f, 'albedo')[:, :3].astype(float)) - 186), 4)
 
     def test_base_colour_stays_srgb(self):
         # sRGB 186 grey must come out as 186 in the BC7 sRGB albedo (not 221 or 128: a double or missing conversion);

@@ -295,6 +295,12 @@ No save format changed: follower and inceptor values are ordinary joint values.
   (its end panel no longer reads bulging; raised detail parts read flatter): creator review. Both files are in the
   geometry and high cache keys, so every asset recompiles once. Risk: texel sharing between mirror halves (one chart
   for both sides) is not supported, which costs texture space on symmetric parts; the measures read at mip 0 only.
+  The creator called the crate's after preview good (2026-12-18).
+  PA5 imported emission and opacity (2026-12-18): `importers.Material.dropped`, META sources[].dropped, validator
+  IMPORT_DROPPED (warning), `importers._rgb`; tests in `test_bakecheck.Imported` (8); Python 128 OK. Bug fixed: grey
+  and grey + alpha images kept 1 or 2 channels (a grey + alpha base colour crashed the build; a grey
+  metallic-roughness map read as an empty channel). Risk: emission and cutout opacity stay unsupported by the file
+  and the engine; the warning only makes the loss visible.
   §25: `yda/mcp_server.py` (`yd-asset mcp`), tests `test_mcp_server` (9), evaluation AuthoringMCP.md. Since 0.2.0 each
   call is a child process in its own group (progress from YD_PROGRESS log lines, heartbeat, cancel kills the group).
   Risk: tool schemas are written beside argparse and can drift.

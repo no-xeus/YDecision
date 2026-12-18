@@ -309,6 +309,19 @@ def _mesh_d(m): return dict(P=m.P, T=m.T, mat=m.mat, uv=m.uv, chart=m.chart, smo
 def _mesh_m(d): return M.Mesh(**d)
 
 
+def _dropped(p, r, blender):
+    """{source material: [what it asks for that the file cannot carry]} for an import part (importers.Material.dropped),
+    for the source materials whose recipe material takes its look from the source ({"import": ...}); one mapped to a
+    preset or a library material loses nothing it was asked to keep."""
+    from . import importers
+    base = r.get('base_dir', '.')
+    path = p['file'] if os.path.isabs(p['file']) else os.path.join(base, p['file'])
+    names, mapping = list(r['materials']), p.get('materials', {})
+    def recipe_mat(m): return mapping.get(m.name) or (m.name if m.name in names else p.get('material', names[0]))
+    def from_source(n): s = r['materials'].get(n); return isinstance(s, dict) and 'import' in s
+    return {m.name: list(m.dropped) for m in importers.load(path, blender).materials if m.dropped and from_source(recipe_mat(m))}
+
+
 def _import_keys(r):
     """Content digests of every file the recipe imports, in recipe order."""
     from .importers import input_digest
@@ -462,6 +475,9 @@ def build(recipe, out_dir, texture_max=None, preview=True, pngs=False, blender=N
     radius = float(np.linalg.norm(P0 - (lo + hi) / 2, axis=1).max())
     dens = uvm.density_stats(P0, R_list[0]['I'].astype(np.int64), R_list[0]['UV0'][R_list[0]['I'].astype(np.int64)], size)
     sources_meta = [dict(file=os.path.basename(p['file']), digest=d) for p, d in zip([p for p in r['parts'] if p.get('shape') == 'import'] + ([r['bake']['source']] if r['bake'].get('source') else []), imports)]
+    for s_, p in zip(sources_meta, [p for p in r['parts'] if p.get('shape') == 'import']):   # the bake source gives shape only
+        dropped = _dropped(p, r, blender)
+        if dropped: s_['dropped'] = dropped
     meta = dict(
         id=r['id'], **{'class': r['class']}, description=r['description'], provenance=r['provenance'],
         tool=dict(name='yd-asset', version=VERSION), recipe_hash=recipe_hash(recipe), build_key=build_key, units='m', up='+y', front='-z',

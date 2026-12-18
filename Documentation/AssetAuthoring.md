@@ -239,6 +239,7 @@ Each check passes, warns or fails, and the report gives the value and limit. To 
 | COLLISION, COLLISION_FIT | More hulls (`decompose`), per-part proxies, or `collide` on the parts that matter. An opening a person walks through (a door, a hatch): author `"collision": {"mode": "proxies", "proxies": [{"min": [x,y,z], "max": [x,y,z]}, {"points": [[x,y,z], ...]}]}` (boxes and convex hulls, recipe frame, pivot `origin`), since a decomposition fills it and COLLISION_FIT (surface coverage) does not notice |
 | SCALE, PIVOT | Units are metres. Props stand on y = 0 at their middle |
 | HIGHPOLY | Build with Blender, or raise the cage (detail further than 1.5× the measured gap) |
+| IMPORT_DROPPED | An imported material that keeps its source look (`{"import": ...}`) asks for emission, opacity (glTF `MASK`/`BLEND`, MTL `d`/`Tr`/`map_d`) or another material extension, which the file has no slot for: it is drawn opaque and unlit. Map it to a preset, use recipe `surface` for glazing, or accept the warning |
 
 ## Working with a language model
 

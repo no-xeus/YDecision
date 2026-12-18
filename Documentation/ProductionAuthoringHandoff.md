@@ -174,10 +174,18 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
      Found and fixed: Cycles bakes smoothed the high-poly across every edge, so hard-edged sources were drawn
      leaning near their edges (box case 18% of flat surface, p95 31.5 degrees; now 0.3%, 0.6 degrees). Changed:
      `crate_industrial`'s normal map (end panel no longer bulging, raised parts flatter); previews before and after
-     in `build/benchmarks/pa5/` (local, not committed); creator review. Not checked: mip levels above 0, negative `scale` on a part
+     in `build/benchmarks/pa5/` (local, not committed). The creator called the after preview good (2026-12-18):
+     visual acceptance of the preview, not production approval. Not checked: mip levels above 0, negative `scale` on a part
      (same `mesh.transform` path as `mirror`).
    * Coating edge wear between the two tries of Benchmark B, and a procedural weave for fabric (§15).
-   * Colour space of imported textures other than base colour: emission and opacity maps have no case yet.
+   * Done: colour space of imported emission and opacity maps. The native file has no slot for either (albedo,
+     normal, orm), and the importer dropped them without a word. Now each source material records what it loses
+     (emission map or factor, MASK/BLEND opacity, MTL `d`/`Tr`/`Ke`/`map_Ke`/`map_d`, other material extensions) and
+     the validator warns IMPORT_DROPPED, for materials that keep their source look (`{"import": ...}`) only. Albedo
+     is not premultiplied by alpha or brightened by emission (tests). Bug fixed: grey and grey + alpha images kept 1
+     or 2 channels, so a grey base colour with alpha crashed the build and a grey metallic-roughness map gave an
+     empty channel; they are read as RGB/RGBA now. No existing recipe imports a material look, so no asset changes.
+     Carrying emission or cutout opacity is engine work (a new texture slot and shader path): a separate decision.
    * MSF-33 UVs against the brief: the ailerons and flaps warn UV_STRETCH (71–82% of their surface over 2:1), and the
      exterior gets about 25–64 px/m where the brief asks 512–1,024 px/m (`yd-asset uv`).
 8. Done: **Benchmark D leaf nondeterminism** (found 2026-12-18 by the first real Claude session through the MCP server).

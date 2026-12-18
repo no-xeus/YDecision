@@ -5,6 +5,7 @@ Codes (Documentation/AssetAuthoring.md explains each and what to change):
   ID FORMAT STREAM_GROUPS NAN DEGENERATE MANIFOLD OPEN_EDGES NORMALS TANGENTS TANGENT_FRAME UV_RANGE UV_OVERLAP UV_PADDING
   UV_STRETCH TEXEL_DENSITY
   LOD0_BUDGET LOD_CHAIN TEXTURES ALBEDO_RANGE METAL_ALBEDO ROUGHNESS NORMAL_MAP COLLISION COLLISION_FIT SCALE PIVOT HIGHPOLY
+  IMPORT_DROPPED (warning: an imported material's emission, opacity or other extension is not carried)
   CONTENT (digests in the metadata match the payloads; files from before tool 1.1 have none and only warn)
 """
 import numpy as np
@@ -190,6 +191,10 @@ def check(path):
         r.add('HIGHPOLY', False, bk['skipped_detail_parts'], msg='detail parts not baked: build with Blender for the final asset', warn=True)
     elif bk.get('highpoly'):
         r.grade('HIGHPOLY', bk.get('coverage', 1.0), 0.97, 0.9, 'high-poly rays missed part of the low-poly surface (cage too small?)', higher_is_worse=False)
+    lost = ['%s %s: %s' % (s['file'], m, ', '.join(x)) for s in meta.get('sources', []) for m, x in sorted(s.get('dropped', {}).items())]
+    if lost:
+        r.add('IMPORT_DROPPED', False, len(lost), msg='the source asks for what the file has no slot for (emission, opacity, '
+              'other material extensions), so it is drawn opaque and unlit there: %s. Glazing: recipe "surface"' % '; '.join(lost), warn=True)
     statuses = [c['status'] for c in r.checks]
     status = 'fail' if 'fail' in statuses else 'warn' if 'warn' in statuses else 'pass'
     return dict(asset=meta.get('id'), status=status, counts={s: statuses.count(s) for s in ('pass', 'warn', 'fail')},
