@@ -12,8 +12,14 @@ def validate_frames(rows):
     for i, frame in enumerate(rows):
         if frame.get("frame") != i or "resident" not in frame or any(isinstance(v, float) and not math.isfinite(v) for v in frame.values()):
             raise ValueError(f"invalid sample {i}")
+        if "admitted_ms" in frame and (not 1 <= frame["dispatches"] <= 16 or
+                                        frame["admitted_ms"] < frame["latency_ms"] or
+                                        bool(frame["stones"]) != bool(frame["stone_calls"]) or
+                                        frame["stone_calls"] > frame["stones"] or
+                                        frame["draw_calls"] < frame["patches"] + frame["stone_calls"]):
+            raise ValueError(f"inconsistent streaming or draw counters at frame {i}")
         for key, limit in (("resident", 4096), ("patches", frame["resident"]), ("uploaded", 64),
-                           ("pending", 384), ("flora_patches", 2048), ("plants", 216000),
+                           ("pending", 384), ("stones", 16384), ("stone_calls", 2), ("flora_patches", 2048), ("plants", 216000),
                            ("grass_detail", min(512, frame.get("plants", 0)))):
             if not 0 <= frame.get(key, 0) <= limit:
                 raise ValueError(f"{key} outside budget at frame {i}")
@@ -43,6 +49,16 @@ def report(folder):
         entry = result[path.stem]
         if "rotation" in rows[-1]:
             entry.update(rotation=rows[-1]["rotation"], fov=rows[-1]["fov"])
+        if "admitted_ms" in rows[-1]:
+            entry.update(peak_queue_to_staging_ms=max(x["admitted_ms"] for x in rows),
+                         peak_gpu_copy_ms=max(x["gpu_copy_ms"] for x in rows),
+                         draw_calls=rows[-1]["draw_calls"], dispatches=rows[-1]["dispatches"],
+                         peak_draw_calls=max(x["draw_calls"] for x in rows),
+                         peak_dispatches=max(x["dispatches"] for x in rows),
+                         stones=rows[-1]["stones"], stone_calls=rows[-1]["stone_calls"],
+                         peak_asset_geometry_bytes=max(x["asset_geometry_bytes"] for x in rows),
+                         peak_asset_pending=max(x["asset_pending"] for x in rows),
+                         asset_refused=rows[-1]["asset_refused"])
         if "plants" in rows[-1]:
             installed = sum(x["uploaded"] for x in rows)
             entry.update(

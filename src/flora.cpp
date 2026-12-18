@@ -1,3 +1,4 @@
+#include "commands.h"
 #include "flora.h"
 #include <algorithm>
 #include <cstring>
@@ -98,7 +99,7 @@ void Flora::make(VkCommandBuffer cmd) const {
     if (!count_) return;
     gpu_.mark(cmd, 1, false);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, make_);
-    vkCmdDispatch(cmd, count_, 2, 1);
+    commands::dispatch(cmd, count_, 2, 1);
     VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                         VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
                         VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
@@ -113,7 +114,7 @@ void Flora::make(VkCommandBuffer cmd) const {
 void Flora::draw(VkCommandBuffer cmd) const {
     if (!count_) return;
     gpu_.mark(cmd, 2, false);
-    for (uint32_t k = 0; k < 5; ++k) vkCmdDrawIndirect(cmd, block_[gpu_.frame].buffer, k * 16, 1, 16);
+    for (uint32_t k = 0; k < 5; ++k) commands::indirect(cmd, block_[gpu_.frame].buffer, k * 16, 1, 16);
     gpu_.mark(cmd, 2, true);
 }
 

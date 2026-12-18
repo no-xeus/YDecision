@@ -1,3 +1,4 @@
+#include "commands.h"
 #include "stones.h"
 #include "ground_detail.h"
 #include "geology.h"
@@ -16,7 +17,7 @@ static_assert(sizeof(StoneData) == 20);
 
 Stones::Stones(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), places_(ACROSS * ACROSS) {
     for (Buffer& b : buffer_)
-        b = gpu.make_buffer(sizeof(StoneData) * places_.size(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+        b = gpu.make_buffer(2 * sizeof(StoneData) * places_.size(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
 }
 Stones::~Stones() {
     for (Buffer& b : buffer_) gpu_.drop(b);
@@ -31,7 +32,7 @@ static uint64_t mix(uint64_t h) {
 }
 
 Stones::Seen Stones::update(const Camera& cam, const Site* site, double snow) {
-    drawn_.clear();
+    near_=far_=0;
     const Body& b = world_.nearest(cam.pos);
     const int index = int(&b - world_.bodies.data());
     const dvec3 off = cam.pos - b.pos, up = glm::normalize(off);
@@ -57,7 +58,9 @@ Stones::Seen Stones::update(const Camera& cam, const Site* site, double snow) {
     const double fx = glm::dot(in, across), fy = glm::dot(in, along);
     const double range = (ACROSS / 2 - 2) * std::min(glm::length(ex), glm::length(ey));
 
-    const dvec3 ahead = cam.rot * dvec3(0, 0, -1);
+    const auto to_eye=glm::conjugate(cam.rot);
+    const double ty=std::tan(cam.fov*.5), tx=ty*gpu_.size.width/gpu_.size.height;
+    const double rx=std::sqrt(1+tx*tx), ry=std::sqrt(1+ty*ty);
     auto* out = static_cast<StoneData*>(buffer_[gpu_.frame].mapped);
     int budget = 500;
     const int64_t x0 = int64_t(key.x) - ACROSS / 2, y0 = int64_t(key.y) - ACROSS / 2, most = int64_t(1) << level;
@@ -97,12 +100,19 @@ Stones::Seen Stones::update(const Camera& cam, const Site* site, double snow) {
                 s.size = float(terrain::exposed_radius(p.size,snow)) * float(std::clamp((seen - away) / (seen * 0.2), 0.0, 1.0));
                 if (site && s.size > 0) s.size *= float(site->stone_scale(b.pos + p.pos));
                 s.pos=vec3(to + glm::normalize(p.pos)*(s.size*.12));
-                if (s.size > 0.004f && glm::dot(to, ahead) > -0.5) drawn_.push_back({i, away < 60.0 * p.size + 2});
+                // Keep the addressable grid for terrain shadow lookups.
+                // Compact visible records in a second grid from opposite
+                // ends. Each cell emits at most one instance.
+                auto eye=to_eye*dvec3(s.pos);
+                double r=s.size*1.16;
+                if (s.size>.004f && eye.z<r && std::abs(eye.x)+eye.z*tx<=r*rx &&
+                    std::abs(eye.y)+eye.z*ty<=r*ry) {
+                    bool close=away<60.*p.size+2;
+                    out[close ? places_.size()+near_++ : 2*places_.size()-1-far_++]=s;
+                }
             }
             out[i] = s;
         }
-    // Near ones first, they hide the others.
-    std::stable_partition(drawn_.begin(), drawn_.end(), [](auto& d) { return d.second; });
     Seen seen;
     seen.at = buffer_[gpu_.frame].address;
     seen.across = vec3(across);
@@ -114,5 +124,6 @@ Stones::Seen Stones::update(const Camera& cam, const Site* site, double snow) {
 
 void Stones::draw(VkCommandBuffer cmd) const {
     // The shader tells by the number of the first corner how round to make it.
-    for (auto& [i, near] : drawn_) vkCmdDraw(cmd, near ? 20 * 12 * 6 : 8 * 5 * 6, 1, near ? 0 : 6000, i);
+    if (near_) commands::draw(cmd,20*12*6,near_,0,ACROSS*ACROSS);
+    if (far_) commands::draw(cmd,8*5*6,far_,6000,2*ACROSS*ACROSS-far_);
 }

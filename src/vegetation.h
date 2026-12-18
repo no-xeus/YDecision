@@ -11,6 +11,7 @@
 #include "world.h"
 
 #include <set>
+#include <deque>
 #include <unordered_map>
 #include <vector>
 
@@ -38,7 +39,8 @@ public:
     // Fell a tree: the ecology remembers the cell (Ecology::disturb), so it is gone from the picture too.
     void fell(const Tree& t);
     size_t cells_known() const { return cells_.size(); }
-    void forget() { cells_.clear(); }   // after the ground changes (scars)
+    static constexpr size_t capacity=8192;
+    void forget() { cells_.clear(); order_.clear(); }   // after the ground changes (scars)
 
 private:
     struct Potential { bool any = false; Tree tree; float disturbance = 0, r1 = 1, woody = 0; };
@@ -47,5 +49,6 @@ private:
     Ecology* ecology_;
     const std::vector<Site>* sites_;
     std::unordered_map<uint64_t, Potential> cells_;
+    std::deque<uint64_t> order_;
     std::set<Ecology::Cell> felled_;   // without an ecology: remembered here for as long as the finder lives
 };

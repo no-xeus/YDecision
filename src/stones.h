@@ -17,6 +17,8 @@ public:
     Stones(Gpu& gpu, const World& world);
     ~Stones();
     Seen update(const Camera& cam, const Site* site, double snow);
+    uint32_t instances() const { return near_+far_; }
+    uint32_t calls() const { return unsigned(near_>0)+unsigned(far_>0); }
     void draw(VkCommandBuffer cmd) const;    // with the pipeline for stones bound
 
 private:
@@ -32,5 +34,5 @@ private:
     std::shared_ptr<const Scars> scars_;
     int body_ = -1, face_ = -1;
     Buffer buffer_[Gpu::FRAMES];
-    std::vector<std::pair<uint32_t, bool>> drawn_;   // place, near
+    uint32_t near_=0,far_=0;
 };

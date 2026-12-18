@@ -1,3 +1,4 @@
+#include "commands.h"
 #include "hull.h"
 #include "instruments.h"
 #include <cstring>
@@ -81,7 +82,7 @@ VkDeviceAddress Hull::update(const ShipState& s, const Camera& cam, glm::dvec3 s
     return frames_[gpu_.frame].address;
 }
 
-void Hull::draw(VkCommandBuffer cmd, Piece p, uint32_t place, uint32_t count) const { vkCmdDrawIndexed(cmd, count_[p], count, first_[p], 0, place); }
+void Hull::draw(VkCommandBuffer cmd, Piece p, uint32_t place, uint32_t count) const { commands::indexed(cmd, count_[p], count, first_[p], 0, place); }
 
 void Hull::draw(VkCommandBuffer cmd) const {
     vkCmdBindIndexBuffer(cmd, index_.buffer, 0, VK_INDEX_TYPE_UINT32);

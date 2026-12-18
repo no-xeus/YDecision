@@ -1,3 +1,4 @@
+#include "commands.h"
 #include "portrait.h"
 #include "hull.h"
 #include "sky.h"
@@ -130,10 +131,10 @@ void Portrait::address(VkCommandBuffer cmd, VkDeviceAddress suit) const { vkCmdP
 void Portrait::corners(VkCommandBuffer cmd, VkPipeline skin, VkPipeline eyes) const {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, skin);
     vkCmdBindIndexBuffer(cmd, indices_.buffer, 0, VK_INDEX_TYPE_UINT32);
-    vkCmdDrawIndexed(cmd, index_count_, 1, 0, 0, 0);
+    commands::indexed(cmd, index_count_, 1, 0, 0, 0);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, eyes);
     vkCmdBindIndexBuffer(cmd, eye_indices_.buffer, 0, VK_INDEX_TYPE_UINT32);
-    for (uint32_t k = 0; k < 2; ++k) vkCmdDrawIndexed(cmd, eye_index_count_ / 2, 1, k * eye_index_count_ / 2, 0, k);
+    for (uint32_t k = 0; k < 2; ++k) commands::indexed(cmd, eye_index_count_ / 2, 1, k * eye_index_count_ / 2, 0, k);
 }
 
 void Portrait::shade_all(VkCommandBuffer cmd, const Pipes& p) const {
@@ -154,14 +155,14 @@ void Portrait::shade(VkCommandBuffer cmd, const Pipes& p, const Suit& suit) cons
         address(cmd, near->suit);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.skin_near);
         vkCmdBindIndexBuffer(cmd, indices_.buffer, 0, VK_INDEX_TYPE_UINT32);
-        vkCmdDrawIndexed(cmd, index_count_, 1, 0, 0, 0);
+        commands::indexed(cmd, index_count_, 1, 0, 0, 0);
     });
     gpu_.shadow_map(cmd, hair_map, HAIR_MAP, [&] {
         if (!near || !near->hair) return;
         address(cmd, near->suit);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.hair_near);
         const Group& g = groups_[0];
-        vkCmdDraw(cmd, uint32_t(float(g.count) / fewer_ * .5f) * (g.points - 1) * 6, 1, 0, 0);
+        commands::draw(cmd, uint32_t(float(g.count) / fewer_ * .5f) * (g.points - 1) * 6, 1, 0, 0);
     });
     if (first_) address(cmd, first_);
 }
@@ -178,7 +179,7 @@ void Portrait::draw(VkCommandBuffer cmd, const Pipes& p) const {
             // Down and stubble are gone before one could tell.
             if ((i == 0 && !w.hair) || (i == 3 && w.far * fewer_ > 1.6f) || (i == 2 && fewer_ > 4)) continue;
             const uint32_t n = std::max(i == 4 ? g.count : uint32_t(float(g.count) / fewer_), 1u) * (g.points - 1) * 6;
-            vkCmdDraw(cmd, n, 1, 0, i);
+            commands::draw(cmd, n, 1, 0, i);
             ++calls, triangles += n / 3;
         }
     }

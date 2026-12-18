@@ -231,6 +231,7 @@ void Streamer::work() {
         Mesh m = build(body, key);
         auto end=std::chrono::steady_clock::now();
         m.build_ms=std::chrono::duration<double,std::milli>(end-start).count();
+        m.requested=request.requested;
         m.latency_ms=std::chrono::duration<double,std::milli>(end-request.requested).count();
         l.lock();
         if (body.scars != world_.bodies[key.body].scars) {
@@ -427,10 +428,17 @@ std::vector<Draw> Streamer::select(const View& view) {
     std::sort(wishes_.begin(), wishes_.end(), [](auto& a, auto& b) { return a.order > b.order; });
     {
         std::lock_guard l(lock_);
-        queue_.clear();   // what was wanted a moment ago and is no longer, is forgotten
+        // Preserve the first admission time across consecutive requests.
+        // Dropped wishes lose priority and timing together.
+        std::unordered_map<uint64_t,std::chrono::steady_clock::time_point> prior;
+        for (auto& item:queue_) prior.emplace(item.key.id(),item.requested);
+        queue_.clear();
         auto now=std::chrono::steady_clock::now();
         for (auto it=wishes_.rbegin();it!=wishes_.rend() && queue_.size()<MAX_QUEUE;++it)
-            if (!busy_.contains(it->key.id())) queue_.push_back({it->order,it->key,now});
+            if (!busy_.contains(it->key.id())) {
+                auto old=prior.find(it->key.id());
+                queue_.push_back({it->order,it->key,old==prior.end() ? now : old->second});
+            }
         std::reverse(queue_.begin(),queue_.end());
         pending_=queue_.size()+busy_.size();
     }

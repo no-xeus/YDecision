@@ -1,3 +1,4 @@
+#include "commands.h"
 #include "suit.h"
 #include "hull.h"
 #include "sky.h"
@@ -161,8 +162,8 @@ void Suit::draw(VkCommandBuffer cmd, bool shadow) const {
             }
             ++calls;
             triangles += p.count / 3;
-            if (studio.mode == 3 && !shadow) vkCmdDraw(cmd, p.count, 1, p.first, fabric);
-            else vkCmdDrawIndexed(cmd, p.count, 1, p.first, 0, fabric);
+            if (studio.mode == 3 && !shadow) commands::draw(cmd, p.count, 1, p.first, fabric);
+            else commands::indexed(cmd, p.count, 1, p.first, 0, fabric);
         }
     }
 }

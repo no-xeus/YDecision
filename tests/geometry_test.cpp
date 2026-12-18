@@ -1,6 +1,7 @@
 #include "../shaders/flora_hash.h"
 #include "relief_stamps.h"
 #include "terrain.h"
+#include "vegetation.h"
 #include <chrono>
 #include <map>
 #include <cstdio>
@@ -29,6 +30,27 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         require(stream.resident()>=12);
+    }
+    {
+        Vegetation trees(world,nullptr);
+        auto at=[&](double u){
+            auto d=glm::normalize(dvec3(-.32873920789164+u,-.751945,-.57140987930712));
+            return b.pos+d*(b.radius+b.height(d));
+        };
+        auto first=trees.near(at(0),25);
+        require(!first.empty());
+        trees.fell(first.front());
+        first.erase(first.begin());
+        for (int i=1;i<=30;++i) {
+            trees.near(at(i*.0002),60);
+            require(trees.cells_known()<=Vegetation::capacity);
+        }
+        require(trees.cells_known()==Vegetation::capacity);
+        auto back=trees.near(at(0),25);
+        require(back.size()==first.size());
+        for (size_t i=0;i<back.size();++i) require(back[i].cell==first[i].cell && back[i].root==first[i].root);
+        trees.forget();
+        require(!trees.cells_known());
     }
     auto field=std::make_shared<Geology>();
     auto axis=glm::normalize(dvec3(1,1,1));

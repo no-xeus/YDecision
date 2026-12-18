@@ -49,6 +49,7 @@ struct Error {
 struct Mesh {
     Error error;
     double build_ms=0, latency_ms=0;
+    std::chrono::steady_clock::time_point requested{};
     bool channel = false;
     Key key;
     std::vector<Vertex> verts;

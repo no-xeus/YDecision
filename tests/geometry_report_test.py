@@ -13,8 +13,13 @@ class ReplayTest(unittest.TestCase):
     def test_transient_overflow(self):
         frame = dict(frame=0, resident=4096, patches=340, plants=810, grass_detail=512, pending=384)
         validate_frames([frame])
+        recorded=frame | dict(stones=25,stone_calls=2,dispatches=5,admitted_ms=3,latency_ms=1,draw_calls=346)
+        validate_frames([recorded])
+        for bad in (dict(dispatches=227), dict(admitted_ms=0), dict(stone_calls=0)):
+            with self.assertRaises(ValueError):
+                validate_frames([recorded | bad])
         for bad in (dict(frame=1), dict(patches=4097), dict(uploads_unused=float("nan")),
-                    dict(uploaded=65), dict(plants=10), dict(grass_detail=513), dict(pending=385)):
+                    dict(stones=16385), dict(stone_calls=3), dict(uploaded=65), dict(plants=10), dict(grass_detail=513), dict(pending=385)):
             with self.assertRaises(ValueError):
                 validate_frames([frame | bad, frame | dict(frame=1)])
 

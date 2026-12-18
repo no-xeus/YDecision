@@ -1,3 +1,4 @@
+#include "commands.h"
 #include "sky.h"
 #include "relief_stamps.h"
 #include "sites.h"
@@ -267,7 +268,7 @@ void Sky::drop_clouds() {
 void Sky::clouds(VkCommandBuffer cmd) {
     for (VkPipeline p : clouds_) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p);
-        vkCmdDispatch(cmd, (gpu_.size.width / 2 + 8) / 8, (gpu_.size.height / 2 + 8) / 8, 1);
+        commands::dispatch(cmd, (gpu_.size.width / 2 + 8) / 8, (gpu_.size.height / 2 + 8) / 8, 1);
         wait(cmd);
     }
 }
@@ -375,12 +376,12 @@ void Sky::tables(VkCommandBuffer cmd) {
     ready_ = true;
     if (airy_.empty()) return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, puffs_);
-    vkCmdDispatch(cmd, 32, 32, 32);
+    commands::dispatch(cmd, 32, 32, 32);
     const uint32_t layers = uint32_t(airy_.size());
     const uint32_t size[3][2] = {{32, 8}, {4, 4}, {8, 4}};
     for (int i = 0; i < 3; ++i) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, tables_[i]);
-        vkCmdDispatch(cmd, size[i][0], size[i][1], layers);
+        commands::dispatch(cmd, size[i][0], size[i][1], layers);
         wait(cmd);
     }
 }
@@ -446,13 +447,13 @@ void Sky::relief(VkCommandBuffer cmd) {
                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 0, nullptr);
     for (VkPipeline p : relief_) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p);
-        vkCmdDispatch(cmd, MAP / 8, MAP / 8, 1);
+        commands::dispatch(cmd, MAP / 8, MAP / 8, 1);
         wait(cmd);
     }
 }
 
 void Sky::meter(VkCommandBuffer cmd) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, meter_);
-    vkCmdDispatch(cmd, 1, 1, 1);
+    commands::dispatch(cmd, 1, 1, 1);
     wait(cmd);
 }

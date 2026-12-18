@@ -57,7 +57,8 @@ public:
     double pixel_budget=.85;
     void measure_geometry() { flora_.measure=true; }
     struct Stats {
-        double build_ms=0, latency_ms=0, staging_ms=0;
+        double build_ms=0, latency_ms=0, staging_ms=0, admitted_ms=0;
+        uint32_t stones=0,stone_calls=0;
         size_t pending=0, plants=0, grass_detail=0, splits=0, merges=0;
         size_t patches = 0, missing = 0, resident = 0, uploaded = 0, flora_patches = 0;
     } stats;

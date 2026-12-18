@@ -1,5 +1,6 @@
 #pragma once
 #include "geology.h"
+#include "commands.h"
 #include "renderer.h"
 #include "travel.h"
 #include <fstream>
@@ -32,6 +33,7 @@ inline void device(const Gpu& gpu) {
 
 inline void sample(std::ostream& log, int frame, const Camera& c, Renderer& r, Gpu& gpu, double cpu, double wall) {
     auto& s=r.stats;
+    const auto& a=r.assets().stats;
     log << std::setprecision(17) << "{\"frame\":" << frame << ",\"eye\":[" << c.pos.x << ',' << c.pos.y << ',' << c.pos.z
         << "],\"rotation\":[" << c.rot.w << ',' << c.rot.x << ',' << c.rot.y << ',' << c.rot.z
         << "],\"fov\":" << c.fov << ",\"cpu_ms\":" << cpu << ",\"wall_ms\":" << wall << ",\"gpu_ms\":" << gpu.gpu_ms
@@ -39,6 +41,11 @@ inline void sample(std::ostream& log, int frame, const Camera& c, Renderer& r, G
         << ",\"uploaded\":" << s.uploaded
         << ",\"build_ms\":" << s.build_ms << ",\"latency_ms\":" << s.latency_ms
         << ",\"staging_ms\":" << s.staging_ms << ",\"pending\":" << s.pending
+        << ",\"admitted_ms\":" << s.admitted_ms << ",\"gpu_copy_ms\":" << gpu.pass_ms[5]
+        << ",\"draw_calls\":" << commands::counts.draws << ",\"dispatches\":" << commands::counts.dispatches
+        << ",\"stones\":" << s.stones << ",\"stone_calls\":" << s.stone_calls
+        << ",\"asset_geometry_bytes\":" << a.arena_vertices+a.arena_indices
+        << ",\"asset_pending\":" << a.reading+a.waiting << ",\"asset_refused\":" << a.refused
         << ",\"plants\":" << s.plants << ",\"grass_detail\":" << s.grass_detail << ",\"split_children\":" << s.splits << ",\"merged_parents\":" << s.merges
         << ",\"flora_patches\":" << s.flora_patches
         << ",\"vram_bytes\":" << gpu.budget().first << "}\n";

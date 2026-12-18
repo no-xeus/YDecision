@@ -1,3 +1,4 @@
+#include "commands.h"
 #include "assets.h"
 #include <algorithm>
 #include <chrono>
@@ -905,7 +906,7 @@ void Assets::shade(VkCommandBuffer cmd, VkPipeline depth) {
         vkCmdBindIndexBuffer(cmd, indices_.buffer, 0, VK_INDEX_TYPE_UINT32);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, depth);
         constexpr uint32_t STRIDE = sizeof(VkDrawIndexedIndirectCommand);
-        vkCmdDrawIndexedIndirect(cmd, commands_[drawn_frame_].buffer, shadow_first_ * STRIDE, shadow_draws_, STRIDE);
+        commands::indexed_indirect(cmd, commands_[drawn_frame_].buffer, shadow_first_ * STRIDE, shadow_draws_, STRIDE);
     });
 }
 
@@ -916,10 +917,10 @@ void Assets::draw(VkCommandBuffer cmd, VkPipeline closed, VkPipeline open) const
     constexpr uint32_t STRIDE = sizeof(VkDrawIndexedIndirectCommand);
     if (closed_draws_) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, closed);
-        vkCmdDrawIndexedIndirect(cmd, commands_[drawn_frame_].buffer, 0, closed_draws_, STRIDE);
+        commands::indexed_indirect(cmd, commands_[drawn_frame_].buffer, 0, closed_draws_, STRIDE);
     }
     if (open_draws_) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, open);
-        vkCmdDrawIndexedIndirect(cmd, commands_[drawn_frame_].buffer, closed_draws_ * STRIDE, open_draws_, STRIDE);
+        commands::indexed_indirect(cmd, commands_[drawn_frame_].buffer, closed_draws_ * STRIDE, open_draws_, STRIDE);
     }
 }

@@ -1,3 +1,4 @@
+#include "commands.h"
 #include "geology.h"
 #include "renderer.h"
 #include "sites.h"
@@ -336,6 +337,8 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     if (generation_ != gpu_.generation) resize();
     const int f = gpu_.frame;
 
+    commands::counts={};
+    stats.stones=stats.stone_calls=0;
     // New patches.
     const auto fresh = streamer_.collect(std::min(UPLOADS,upload_budget));
     auto stamp=std::chrono::steady_clock::now();
@@ -357,6 +360,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         VkDependencyInfo reuse{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         reuse.memoryBarrierCount = 1;
         reuse.pMemoryBarriers = &prior;
+        if (flora_.measure) gpu_.mark(cmd,5,false);
         vkCmdPipelineBarrier2(cmd, &reuse);
         vkCmdCopyBuffer(cmd, staging_[f].buffer, vertices_.buffer, uint32_t(copies.size()), copies.data());
         VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
@@ -365,9 +369,14 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         d.memoryBarrierCount = 1;
         d.pMemoryBarriers = &mb;
         vkCmdPipelineBarrier2(cmd, &d);
+        if (flora_.measure) gpu_.mark(cmd,5,true);
     }
+    const auto staged=std::chrono::steady_clock::now();
+    stats.admitted_ms=0;
+    for (const auto& entry:fresh)
+        stats.admitted_ms=std::max(stats.admitted_ms,std::chrono::duration<double,std::milli>(staged-entry.second.requested).count());
 
-    stats.staging_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-stamp).count();
+    stats.staging_ms=std::chrono::duration<double,std::milli>(staged-stamp).count();
     // The camera sits at zero; only directions and differences reach the card, so floats are enough.
     const double ty = std::tan(cam.fov / 2), tx = ty * gpu_.size.width / gpu_.size.height;
     const dvec3 right = cam.rot * dvec3(1, 0, 0), up = cam.rot * dvec3(0, 1, 0), back = cam.rot * dvec3(0, 0, 1);
@@ -584,14 +593,14 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, thing_pipe_);
     auto draw_thing = [&](uint32_t i) {
         const uint32_t k = shown.kinds[i];
-        if (k != Thing::Shade && k != Thing::Proxy) vkCmdDraw(cmd, k == Thing::Ball || k == Thing::Flame ? 48 * 24 * 6 : 6 * 6, 1, 0, i);
+        if (k != Thing::Shade && k != Thing::Proxy) commands::draw(cmd, k == Thing::Ball || k == Thing::Flame ? 48 * 24 * 6 : 6 * 6, 1, 0, i);
     };
     if (!isolated) {
         uint32_t first_crop = shown.clear_first;
         while (first_crop && shown.kinds[first_crop-1] == Thing::Crop) --first_crop;
         for (uint32_t i = 0; i < first_crop; ++i) draw_thing(i);
         if (first_crop < shown.clear_first)
-            vkCmdDraw(cmd, 4 * 10 * 5 * 6, shown.clear_first-first_crop, 0, first_crop);
+            commands::draw(cmd, 4 * 10 * 5 * 6, shown.clear_first-first_crop, 0, first_crop);
         if (ship_near) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ship_pipe_);
             hull_.draw(cmd);
@@ -604,21 +613,23 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, terrain_pipe_);
         vkCmdBindIndexBuffer(cmd, index_.buffer, 0, VK_INDEX_TYPE_UINT16);
         for (uint32_t i = 0; i < draws.size(); ++i)
-            vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i);
+            commands::indexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i);
         gpu_.mark(cmd, 0, true);
         gpu_.mark(cmd, 3, false);
         if (sky_.ocean.x > 0) {
             for (uint32_t i = 0; i < draws.size(); ++i)
                 if (draws[i].channel && out[i].hydro.x > .001f)
-                    vkCmdDrawIndexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i + terrain::SLOTS);
+                    commands::indexed(cmd, index_count_, 1, 0, int32_t(draws[i].slot * terrain::VERTS), i + terrain::SLOTS);
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, water_pipe_);
-            vkCmdDraw(cmd, 3, 1, 0, 0);
+            commands::draw(cmd, 3, 1, 0, 0);
         }
         gpu_.mark(cmd, 3, true);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, stone_pipe_);
+        stats.stones=stones_.instances();
+        stats.stone_calls=stones_.calls();
         stones_.draw(cmd);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sky_pipe_);
-        vkCmdDraw(cmd, 3, 1, 0, 0);
+        commands::draw(cmd, 3, 1, 0, 0);
     }
     vkCmdEndRendering(cmd);
 
@@ -638,7 +649,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     vkCmdBeginRendering(cmd, &ri);
     if (!isolated) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, clouds_pipe_);
-        vkCmdDraw(cmd, 3, 1, 0, 0);
+        commands::draw(cmd, 3, 1, 0, 0);
     }
     if (ship_near) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, glass_pipe_);
@@ -661,7 +672,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     ri.pDepthAttachment = nullptr;
     vkCmdBeginRendering(cmd, &ri);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, post_pipe_);
-    vkCmdDraw(cmd, 3, 1, 0, 0);
+    commands::draw(cmd, 3, 1, 0, 0);
     return cmd;
 }
 

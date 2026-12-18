@@ -167,7 +167,16 @@ std::vector<Tree> Vegetation::near(const dvec3& centre, double reach) {
     for (uint64_t id : ids) {
         const uint32_t face = uint32_t(id >> 56 & 7), gx = uint32_t(id >> 28 & 0xfffffff), gy = uint32_t(id & 0xfffffff);
         auto it = cells_.find(id);
-        if (it == cells_.end()) it = cells_.emplace(id, cell(b, body, face, gx, gy)).first;
+        if (it == cells_.end()) {
+            // Evict only derived placement. The Ecology edit ledger and
+            // temporary fell set outlive every traversal of the cache.
+            if (order_.size()==capacity) {
+                cells_.erase(order_.front());
+                order_.pop_front();
+            }
+            it=cells_.emplace(id,cell(b,body,face,gx,gy)).first;
+            order_.push_back(id);
+        }
         const Potential& pt = it->second;
         if (!pt.any || glm::length(pt.tree.root - centre) > reach) continue;
         float maturity = 1;
