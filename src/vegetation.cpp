@@ -99,6 +99,8 @@ Vegetation::Potential Vegetation::cell(const Body& b, int, uint32_t face, uint32
 
     const dvec3 A = pos(I0, J0), B = pos(I0 + 1, J0), C = pos(I0, J0 + 1), D = pos(I0 + 1, J0 + 1);
     const dvec3 local = q.x >= q.y ? A + (B - A) * double(q.x) + (D - B) * double(q.y) : A + (C - A) * double(q.y) + (D - C) * double(q.x);
+    if (b.geology) for (const auto& area:b.geology->clearings)
+        if (area.contains(local)) return out;
     if (glm::length(local) < b.radius + b.sea + .3) return out;   // under the sea
     auto normal = [&](int64_t I, int64_t J) {
         if (!I || !J || I==total || J==total)

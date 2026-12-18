@@ -85,7 +85,7 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
         region.anchor={up,glm::cross(up,glm::normalize(right))};
         region.camera=region.anchor.at(body.radius,glm::dvec2(vector(*doc,"camera",2)));
         const auto& rocks=property(*doc,"formations",Value::Array).items;
-        if (rocks.size()>32) fail("formation capacity");
+        if (rocks.size()>Clearing::limit) fail("formation capacity");
         for (const auto& rock:rocks) {
             if (!rock.is(Value::Object) || rock.members.size()!=3) fail("expected three formation fields");
             const auto& mesh=property(rock,"mesh",Value::String).s;
@@ -122,6 +122,13 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
         if (expansion>1500) fail("cumulative height envelope");
         field->add(body,{location.up,location.forward,radius,height,Geology::Profile(index-names),
                    uint32_t(number(v,"seed",0,4294967295.,true)),unsigned(number(v,"erosion",0,128,true))});
+    }
+    if (local) {
+        auto edited=body;
+        edited.geology=field;
+        for (auto& rock:settings.region->formations)
+            field->clearings.push_back(Clearing::vault(rock.position(edited)-body.pos,rock.rotation(),
+                                                       rock.mesh=="arch",rock.mesh=="crossing"));
     }
     body.geology=field;
     body.high+=expansion;

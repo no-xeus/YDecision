@@ -45,7 +45,8 @@ Flora::~Flora() {
     for (Buffer& b : plants_) gpu_.drop(b);
 }
 
-VkDeviceAddress Flora::prepare(const std::vector<Patch>& patches, const Ecology* ecology) {
+VkDeviceAddress Flora::prepare(const std::vector<Patch>& patches, const Ecology* ecology,
+                               std::span<const Clearing> clearings, glm::dvec3 eye) {
     count_ = uint32_t(std::min<size_t>(patches.size(), MOST));
     last_ = gpu_.frame;
     // begin() has waited on this slot. Read only the coherent indirect
@@ -84,6 +85,11 @@ VkDeviceAddress Flora::prepare(const std::vector<Patch>& patches, const Ecology*
     head->edits = uint32_t(edits.size());
     head->changes = buffer.address;
     head->blades = blades_.address;
+    if (clearings.size()>Clearing::limit) throw std::invalid_argument("flora clearing capacity");
+    head->clearings=0;
+    for (const auto& area:clearings)
+        if (glm::length(area.centre-eye)<RANGE+64)
+            head->areas[head->clearings++]=area.project(eye);
     memcpy(reinterpret_cast<char*>(head) + sizeof(Head), patches.data(), sizeof(Patch) * count_);
     return block_[gpu_.frame].address;
 }

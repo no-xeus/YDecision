@@ -1,4 +1,5 @@
 #pragma once
+#include "clearing.h"
 #include <glm/glm.hpp>
 #include <vector>
 #include <span>
@@ -11,6 +12,7 @@ struct Body;
 class Geology {
 public:
     float density=1;
+    std::vector<Clearing> clearings;
     enum class Profile { Sculpt, Glacial, Gorge, Dune, Shelf, Drift, Soil, Cut, Strata, Watershed };
     struct Stamp {
         glm::dvec3 centre, along;

@@ -177,6 +177,7 @@ struct GrassVertex {
     vec2 uv;
 };
 layout(buffer_reference, scalar) readonly buffer GrassMesh { GrassVertex vertex[]; };
+struct Clearing { vec4 centre, across, along; };
 layout(buffer_reference, scalar) buffer FloraBlock {
     uvec4 draws[5];      // grass near/far, trees near/far, close grass detail
     Plants plants;
@@ -185,6 +186,8 @@ layout(buffer_reference, scalar) buffer FloraBlock {
     FloraEdits changes;
     GrassMesh blades;
     uint detail[512];   // near grass indices, FLORA_DETAIL in flora_hash.h
+    uint clearings, reservedWord;
+    Clearing areas[32];
     FloraPatch patches[];
 };
 layout(buffer_reference, scalar) readonly buffer Frame {

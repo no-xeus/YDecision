@@ -12,6 +12,19 @@ int main(int argc,char** argv) {
     if (!settings.region || settings.region->formations.size()!=2 || b.geology->count()!=3) return 3;
     auto& area=*settings.region;
     const auto& vault=area.formations.front().mesh;
+    if (b.geology->clearings.size()!=2) return 16;
+    for (auto& box:b.geology->clearings) {
+        auto eye=area.camera.up*(b.radius+1.65);
+        auto gpu=box.project(eye);
+        for (double s:{-.99,.4,1.01}) for (double t:{-.2,.99,1.1}) {
+            auto p=box.centre+box.across*(s*box.half.x)+box.along*(t*box.half.y);
+            glm::vec3 q=glm::vec3(p-eye)-glm::vec3(gpu.centre);
+            bool projected=std::abs(glm::dot(q,glm::vec3(gpu.across)))<=gpu.across.w &&
+                           std::abs(glm::dot(q,glm::vec3(gpu.along)))<=gpu.along.w;
+            if (box.contains(p)!=projected || projected!=(s<1 && t<1)) return 17;
+        }
+        if (box.contains(-box.centre)) return 18;
+    }
     Weather weather(b);
     auto report=survey::describe(area,b,weather);
     auto again=base;

@@ -24,6 +24,7 @@ struct Scene {
     Studio studio{};
     const Ecology* ecology = nullptr;
     glm::dvec3 star{0};  // apparent light position in the static body frame
+    std::vector<Clearing> trial_clearings;
     std::vector<Prop> props;          // assets placed in the world; their shadow boxes come among the things, as Proxy
 };
 

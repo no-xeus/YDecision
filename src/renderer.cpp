@@ -497,15 +497,20 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     const double rise = glm::dot(ground_up, (scene.star-cam.pos) / sun);
     push.ground = vec4(vec3(ground_up), glm::smoothstep(edge - 0.02, edge + 0.03, rise));
     sky_.overlay = overlay;
-    sky_.flora = flora_.prepare(plants, scene.ecology);
+    const auto& planet=world_.bodies.front();
+    const auto& areas=scene.trial_clearings.empty() && planet.geology ?
+                      planet.geology->clearings : scene.trial_clearings;
+    sky_.flora = flora_.prepare(plants, scene.ecology, areas, cam.pos-planet.pos);
     last_eye_ = cam.pos;
     stats.plants=flora_.previous;
     stats.grass_detail=flora_.previous_detail;
     stats.flora_patches = flora_.patches();
     sky_.coverage = weather ? &weather->clouds() : nullptr;
     sky_.wind = sky_.weather = sky_.ocean = sky_.waves = vec4(0);
+    double snow=0;
     if (weather && near_body.kind == Kind::Planet) {
         auto s = weather->sample(ground_up);
+        snow=s.snow*.1;
         double time = double(scene.ecology->clock.elapsed_us)*1e-6;
         double height = glm::length(cam.pos-near_body.pos)-near_body.radius;
         double tide = near_body.sea + weather->profile.tide_m*std::sin(6.283185307179586*time/36000);
@@ -521,8 +526,6 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     sky_.pushers.fill(vec4(0));
     if (scene.person && scene.person->on_ground && !scene.person->aboard)
         sky_.pushers[0] = vec4(vec3(scene.person->feet - cam.pos), .65f);
-    const auto& ground=world_.nearest(cam.pos);
-    const double snow=weather && ground.kind==Kind::Planet ? weather->sample(cam.pos-ground.pos).snow*.1 : 0.;
     push.frame = sky_.start(cmd, cam, exposure, grade, scene.site, stones_.update(cam, scene.site, snow), scene.star);
     vkCmdPushConstants(cmd, sky_.layout, Sky::STAGES, 0, sizeof push, &push);
     sky_.bind(cmd);

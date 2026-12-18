@@ -1,5 +1,5 @@
 {
-  "format":"yd-relief/2", "uploads":64, "pixels":0.85, "density":0,
+  "format":"yd-relief/2", "uploads":64, "pixels":0.85, "density":1,
   "anchor":{"up":[-0.36507317168676862,-0.71071874260111101,-0.60133222783255091],"forward":[0,1,0]},
   "camera":[0,-36],
   "stamps":[

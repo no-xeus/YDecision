@@ -966,6 +966,8 @@ static void shots(const Options& o, World& world) {
             }
             for (int k=0;k<5;++k) {
                 Scene v{survey::view(original,origin,site.turn,k)};
+                for (auto& rock:formations)
+                    v.trial_clearings.push_back(Clearing::vault(rock.pos-b.pos,rock.rot,!cave,false));
                 v.props=formations;
                 v.ecology=&state;
                 all.push_back({std::string("geometry-")+site.name+"-"+std::to_string(k),v});

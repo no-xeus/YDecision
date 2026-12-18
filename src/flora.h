@@ -4,6 +4,8 @@
 // follows from the cell alone (shaders/flora_hash.h), so the processor can find the same trees later, for collision or for
 // remembering one that was cut down.
 #include "gpu.h"
+#include "clearing.h"
+#include <span>
 #include "ecology.h"
 #include "../shaders/flora_hash.h"
 #include <glm/glm.hpp>
@@ -28,7 +30,8 @@ public:
     ~Flora();
     VkImageView grass_view() const { return grass_.view; }
     // Before the frame's commands: where the shaders find this frame's plants, 0 for none.
-    VkDeviceAddress prepare(const std::vector<Patch>& patches, const Ecology* ecology);
+    VkDeviceAddress prepare(const std::vector<Patch>& patches, const Ecology* ecology,
+                            std::span<const Clearing> clearings, glm::dvec3 eye);
     void make(VkCommandBuffer cmd) const;    // the compute pass, and a barrier before the plants are drawn
     void draw(VkCommandBuffer cmd) const;    // with the pipeline for plants bound
     uint32_t patches() const { return count_; }
@@ -47,8 +50,10 @@ private:
         uint32_t count, edits;
         VkDeviceAddress changes, blades;
         uint32_t detail[FLORA_DETAIL];
+        uint32_t clearings, reserved;
+        Clearing::Projected areas[Clearing::limit];
     };
-    static_assert(sizeof(Head) == 112 + FLORA_DETAIL * 4 && sizeof(Ecology::Edit) == 16);
+    static_assert(sizeof(Head) == 120 + FLORA_DETAIL * 4 + 48 * Clearing::limit && sizeof(Ecology::Edit) == 16);
     Gpu& gpu_;
     Image grass_;
     Buffer blades_;
