@@ -2,7 +2,6 @@
 import json
 import math
 from pathlib import Path
-import sys
 
 
 LOCAL = {f"geometry-local-{i}" for i in range(5)}
@@ -25,7 +24,7 @@ def validate_frames(rows):
                 raise ValueError(f"{key} outside budget at frame {i}")
 
 
-def report(folder):
+def report(folder, *, flight_only=False):
     result = {}
     for path in sorted(folder.glob("*.jsonl")):
         rows = [json.loads(line) for line in path.read_text().splitlines()]
@@ -72,6 +71,10 @@ def report(folder):
                 peak_staging_ms=round(max(x["staging_ms"] for x in rows), 4),
                 split_children=sum(x["split_children"] for x in rows),
                 merged_parents=sum(x["merged_parents"] for x in rows))
+    if flight_only:
+        if set(result) != {"descent", "turns"}:
+            raise ValueError("expected only descent and turns")
+        return result
     if set(result) == LOCAL:
         return result
     if len(result) != 47:
@@ -80,4 +83,9 @@ def report(folder):
 
 
 if __name__ == "__main__":
-    print(json.dumps(report(Path(sys.argv[1])), indent=2))
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--flight", action="store_true", help="require exactly one descent and reversal")
+    args = parser.parse_args()
+    print(json.dumps(report(args.folder, flight_only=args.flight), indent=2))

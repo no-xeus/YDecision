@@ -118,3 +118,52 @@ To stage a fresh pack and compare it with the embedded version, use the commands
     python3 -B tools/geometry_report.py build/grass-meadow
 
 Repeat with savanna.json and bank.json in different output directories. The cameras sample unmodified terrain at density 1. The test checks the actual biome at each anchor, root extents, normals and UVs for both mesh sets and the atlas layout. It cannot verify every contact on a slope or prevent grass crossing scattered rocks.
+
+## Reproducing the geometry follow-up
+
+Use the existing Release configuration from this worktree. Keep fresh output directories for each comparison. The first pair below uses the unchanged v1 recipe. The two local views use v2.
+
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build -j4
+    cmake --build build --target formations world_gpu_test
+    ctest --test-dir build --output-on-failure
+    build/world_gpu_test
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --shots build/new --only geometry --size 2560x1440 --validate
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --descent build/new --size 2560x1440 --validate
+    python3 -B tools/geometry_report.py build/new
+    python3 -B tools/geometry_compare.py build/reference build/new
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --shots build/bank --only geometry-local --relief Documentation/geometry-bank.json --size 2560x1440 --validate
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --shots build/rock --only geometry-local --relief Documentation/geometry-outcrop.json --size 2560x1440 --validate
+
+For the second comparison in [review.html](evidence/planetary-geometry/review.html#renewal), capture the reference with 009511d and the trial with a0a5a67 in isolated builds. Compare the native PNGs before exporting JPEGs. The checked-in follow-up JPEGs preserve native dimensions and use lossy 4:4:4 compression. Raw JSONL archives use the same stem as their summary JSON. Capture command lines, seed, clock, resolution and weather initialization are the same in both runs. The comparator verifies positions, rotations, FOV, frame order, PNG dimensions and counters. It cannot infer cloud identity from the image. Compare the supplementary bank test with and without bank_buffer_m at the same local anchor.
+
+### Stamp order and physical limits
+
+* **strata** builds a warped valley with a talus apron. Seven resistant contacts cross both walls. Dip, crest shape, grooves and roughness vary continuously. See [the dry fixture](geometry-outcrop.json) and [the snow trial](geometry-beds.json). These are new local recipes. The default v1 survey still uses glacial.
+* **watershed** operates on the baseline and all preceding stamps. Use a positive height as the maximum absolute change in metres and erosion from 1 to 128. Its seed is reserved. The solver sends rainfall and entrained material down the steepest four-connected path. Excess grade above 0.72 drives additional mass transfer. Deposition is local, with a closed perimeter and a common scale for all deltas when the depth cap binds. Conservation applies to the planar sample grid. A second watershed sees the first pass. Offset-only transport for older profiles is unchanged. The solver does not move P4's drainage graph or include future P7 scars.
+* The finest mesh samples are still about 37 cm apart on the legacy planet. A displacement can be centimetres high without representing separate centimetre-wide shapes. Stones on authored terrain sample the supporting triangle, skip faces with an up component below 0.76 and shrink under regional snow. Tiny gravel still uses material normals. Snow does not add a collision surface.
+* **crossing** selects the rock chamber designed for the 44 m cut in [geometry-crossing.json](geometry-crossing.json). The generated mesh has a fixed 22 m length, seed 4 and 2.65 m nominal radius. The other tool arguments apply to tunnel and arch as before. Preserve the relative placement of cut and crossing. Use the region test for traversal. The top route can be walked across the cut. Arbitrary pivots, scaling and flooding require new checks.
+
+### Authoring and inspection
+
+    build/yd-relief Documentation/geometry-landing.json build/assets/geometry 128 129
+    build/region_test Documentation/geometry-crossing.json build/assets/geometry
+    build/landing_test Documentation/geometry-landing.json build/assets/geometry
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --landing build/flight --relief Documentation/geometry-landing.json --size 2560x1440 --validate
+    python3 -B tools/landing_report.py build/flight
+
+The CPU executable reads a v2 recipe, the directory of compiled .yda files, an integer distance of 1–10,000 m, and 2–1,025 evenly spaced samples including the endpoints. It follows the camera tangent along forward. Success returns yd-transect/1 on stdout. Bad inputs return a nonzero exit with geometry_error on stderr. Sample coordinates are face and finest patch x,y. height_m is the continuous ground. offset_m is the authored term. water_m is initial depth. first_rock_m and top_rock_m use opposing vertical rays over 64 m from the ground, with null for no intersection. A ray is not a capsule fit test. cleared reports root exclusion by the rock and rectangle footprints. The river threshold is separate.
+
+Optional v2 clearings take offset and turn in the formation frame, plus half as two positive half-extents in metres, each at most 40. They share 32 slots with automatic vault footprints. They select roots within 64 m of the pivot, leaving distant regions clear of the test. The automatic dimensions assume the supplied fixture shapes. Recomposing larger arches requires author review. The optional bank_buffer_m in [geometry-bank.json](geometry-bank.json) sets a uniform minimum bank offset for woody roots in that preview. The range is 0–15 m rounded up to 25 cm. Omission disables the rule. P3 edits are preserved. Flood stage can move beyond a fixed buffer. The trial does not remove existing grassland colour under rock.
+
+### Capture and memory accounting
+
+The normal descent is a camera replay. Its readbacks now stay in memory until after the moving sequence. The fixed 11 images need 154.7 MiB of CPU memory at 1440p RGBA8. Use python3 -B tools/geometry_report.py build/replay --flight on a descent-only directory. The separate landing run retains 12 images, 168.75 MiB. It uses 900 scripted vertical approach frames ending at hover and 720 terminal frames, two physics steps per frame, with an external chase camera. The seated legacy flight computer handles the last 24 m. The scripted approach has no computed velocity, thrust or orbital dynamics. Discard its speed field. The collision timer covers installed terrain, including cooking. Some CPU tests waited synchronously for terrain. Landing CSV tracks cumulative waits and rescues. These are offscreen samples without real-time pacing or full game logic.
+
+For captures after G7, latency_ms starts at first continuous queue admission. A dropped and later readmitted request restarts its clock. admitted_ms extends that interval through staging and command recording. Both are maxima across uploads in that frame. gpu_copy_ms uses timestamps around the terrain transfer and its barriers, delayed by the reused frame slot. Zero means no measured transfer. PNG readback can still delay collection. draw_calls and dispatches count engine Vulkan recording calls, including indirect calls and shadow passes, excluding third-party overlays. Terrain triangle counts exclude the separate water draws. asset_geometry_bytes counts used vertex and index arenas. asset_pending is groups being read or waiting. asset_refused is cumulative. Driver heap use includes non-geometry allocations.
+
+The fixed terrain pool uses 734,822,400 vertex bytes, 52,224 index bytes and two 11,481,600-byte staging buffers. Transient plants use 15,552,000 bytes for two slots, plus indirect data and edits. The compact stone records use 1,310,720 bytes including both shadow grids. No per-stone physics objects. The CPU trunk cache has 8,192 candidates. An eviction rebuilds the same cell from terrain and P3. See [the evidence](evidence/planetary-geometry/renewal/) for peak counts.
+
+### Renderer research
+
+The [NVIDIA forest article](https://raw.githubusercontent.com/NVIDIA-RTX/Whitepapers/main/blogs_demos/forest_blog/README.md), [Vulkan sample](https://github.com/nvpro-samples/vk_forest_ray_tracing) and [OMMLOD notes](https://raw.githubusercontent.com/nvpro-samples/vk_forest_ray_tracing/main/libs/ommlod/INTEGRATION_NOTES.md) distinguish animated geometry reuse from ray acceleration. Raster Flora retains shared templates, a GPU-built instance list and five indirect draws. Its near-tree distance now scales with focal length, plant height and wind speed, clamped to 0.68–1.10 times the seeded threshold. This is a motion heuristic. It does not implement skeletal collapse. For a future A-series importer, evaluate cached mesh simplification and motion schedules on skinned source plants before adding any micromap data. CPU proxy baking is possible independently. Consuming opacity micromaps, cluster templates and partitioned acceleration in ray traversal needs a separate renderer and supported extensions. No NVIDIA code or asset bundle was imported.

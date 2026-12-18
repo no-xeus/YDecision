@@ -2352,7 +2352,8 @@ static void descent(const Options& o, const World& world) {
     r.measure_geometry();
     std::ofstream metrics(o.descent+"/descent.jsonl");
     if (!metrics) throw std::runtime_error("cannot open descent log");
-    const int frames = 60 * 22;
+    constexpr int frames = 60 * 22;
+    std::array<std::vector<uint8_t>,frames/120> pictures;
     const double dt = 1 / 60.0;
     std::vector<double> cpu, card;
     size_t worst_missing = 0;
@@ -2379,11 +2380,9 @@ static void descent(const Options& o, const World& world) {
         worst_missing = std::max(worst_missing, r.stats.missing);
         waiting += r.stats.missing > 0;
         if (i % 120 == 0) {
-            std::vector<uint8_t> rgba;
-            gpu.read_back(rgba);
-            char name[64];
-            snprintf(name, sizeof name, "/descent_%02d.png", i / 120);
-            save_png(o.descent + name, gpu.size, rgba);
+            // Encoding between selects adds hundreds of milliseconds
+            // to worker-to-staging latency. Defer it until after the turns.
+            gpu.read_back(pictures[i/120]);
             printf("%5.1f s  %10.0f m up, %4zu patches, %3zu awaited\n", i * dt, b.altitude(c.pos), r.stats.patches, r.stats.missing);
             next = Clock::now();
         }
@@ -2403,6 +2402,12 @@ static void descent(const Options& o, const World& world) {
         r.draw({c,{},nullptr},[](VkCommandBuffer){});
         survey::sample(turns,i,c,r,gpu,thread_ms()-begin,
                        std::chrono::duration<double,std::milli>(Clock::now()-start).count());
+    }
+    if (!metrics.flush() || !turns.flush()) throw std::runtime_error("descent log write failed");
+    for (int i=0;i<frames/120;++i) {
+        char name[64];
+        snprintf(name,sizeof name,"/descent_%02d.png",i);
+        save_png(o.descent+name,gpu.size,pictures[i]);
     }
     std::sort(cpu.begin(), cpu.end());
     std::sort(card.begin(), card.end());

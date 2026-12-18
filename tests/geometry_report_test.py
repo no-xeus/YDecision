@@ -23,6 +23,22 @@ class ReplayTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_frames([frame | bad, frame | dict(frame=1)])
 
+    def test_flight_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p = Path(folder)
+            for name, count in (("descent",1320), ("turns",240)):
+                with (p / (name+".jsonl")).open("w") as file:
+                    for i in range(count):
+                        print(json.dumps(dict(frame=i, patches=5, resident=6, cpu_ms=2, wall_ms=3,
+                                              gpu_ms=4, vram_bytes=5, eye=[0,0,0], uploaded=0, missing=0)), file=file)
+            data = report(p, flight_only=True)
+            self.assertEqual(data["turns"]["gpu_ms"], [4,4,4])
+            with self.assertRaises(ValueError):
+                report(p)
+            (p / "descent.jsonl").write_text("")
+            with self.assertRaises(ValueError):
+                report(p, flight_only=True)
+
     def test_pose(self):
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder) / "geometry-snow-0.jsonl"

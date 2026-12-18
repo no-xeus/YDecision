@@ -115,3 +115,40 @@ G0 checkpoint against 009511d, descendant of the fetched engine 925783b. [Fresh 
 [G9](evidence/planetary-geometry/renewal/landing/flight-1619.jpg) · The authored clearing removed the intervening tree. The edge of the clearing is visibly rectangular. The [route inspection](evidence/planetary-geometry/renewal/transect.json) sees a ceiling at 4.077 m and the outer roof at 5.856 m above dry ground. Six fixture, recipe and traversal checks passed. Radeon parity and synchronization validation passed. The [landing run](evidence/planetary-geometry/renewal/landing/report.json) records contact on frame 1,327, with no pending terrain during terminal descent. This is a fixed approach and a 24 m live physics segment. The test does not establish a safe landing region for arbitrary ships.
 
 G9 follow-up · A 6 m root setback on the dry riverbank reduced nearby CPU woody placements from 51 to 40. Compare [initial](evidence/planetary-geometry/renewal/bank/geometry-local-3.jpg) and [buffered](evidence/planetary-geometry/renewal/setback/geometry-local-3.jpg) images. Both use the same local dry camera, with trunks visible in the original channel and a clear channel on the repeat. [All five poses matched](evidence/planetary-geometry/renewal/bank-comparison.json). Walking GPU p95 rose 0.35 ms. The river surface still looks flat and bright. The bank check tests the packed distance and surviving root positions. No dynamic flood exclusion.
+
+### G10 repeat and disposition
+
+The [before](evidence/planetary-geometry/renewal/pre.json) and [after](evidence/planetary-geometry/renewal/final.json) summaries cover 009511d and a0a5a67. [Pose comparison](evidence/planetary-geometry/renewal/comparison.json) passed all 45 stills and 1,560 moving samples. Open [the local viewer](evidence/planetary-geometry/review.html#renewal) with Git LFS materialized to compare the 56 pairs. Checked in headless Firefox. Supplementary landing and local bank runs cover the later changes separately. The follow-up scene grid uses JPEG review copies at the original 2560×1440. No upscaling was measured.
+
+|RX 9070 XT, sync validation, ms|Previous render CPU p50 / p95 / p99|Current render CPU p50 / p95 / p99|Previous GPU p50 / p95 / p99|Current GPU p50 / p95 / p99|
+|---|---|---|---|---|
+|Forest eye height|3.91 / 4.14 / 4.84|0.84 / 1.01 / 1.20|8.53 / 9.89 / 9.98|8.25 / 9.86 / 9.88|
+|Forest at 90 m|0.83 / 1.29 / 1.44|0.80 / 1.49 / 1.58|8.43 / 11.82 / 11.87|8.39 / 12.22 / 12.24|
+|Cave eye height|3.84 / 3.96 / 4.00|0.88 / 1.19 / 1.22|5.83 / 5.93 / 5.94|5.60 / 5.63 / 5.64|
+|Descent|0.91 / 2.91 / 3.74|0.89 / 1.40 / 1.57|11.65 / 12.35 / 12.81|11.65 / 12.47 / 12.84|
+|Rapid reversals|2.13 / 2.41 / 2.76|0.91 / 1.13 / 1.37|7.06 / 13.15 / 13.42|7.04 / 13.24 / 13.53|
+
+The highest GPU p95 in the paired trial was 15.96 ms over dunes at 90 m. The peak reported heap was 1,669,906,432 bytes. Peak counters were 4,096 terrain slots, 39,620 transient plants, 46 detail indices, 270 waiting or busy jobs, 488 draw calls and nine dispatches. Zero refused assets. The descent ended with 240 terrain draws, 1,076,400 vertices and 2,088,960 triangles including skirts. Across 1,320 frames, 248,289,600 bytes uploaded and 47 frames requested finer detail. Required rendering remains dependent on asynchronous arrival. No proof of a stall-free game or stable 60 FPS in arbitrary scenes.
+
+**Latency.** The paired run saw up to 246 ms from admission through worker completion at a camera jump. Frame 361 of the descent reached 757 ms through staging after a synchronous PNG write. [Repeating the flight with encoding deferred](evidence/planetary-geometry/renewal/deferred.json) matched both moving pose hashes and reduced peak queue-to-staging time to 39.13 ms. GPU copy with barriers peaked at 0.116 ms. Descent GPU p50/p95/p99 was 11.63/12.38/12.86 ms. First admission timing in the new code includes queue refreshes. Earlier worker times omit them.
+
+**Landing.** The [cleared approach](evidence/planetary-geometry/renewal/landing/) has 84 frames awaiting finer terrain in the scripted phase. During the 720-frame physical descent no terrain or asset work was reported missing. Four installed tiles took 19.02 ms in aggregate with no synchronous waits in that run. Terminal CPU p50/p95/p99 was 0.99/1.34/1.56 ms including stepping. GPU was 5.86/6.01/6.10 ms. The raw landing.zip and flight.csv beside it cover the obstructed run. cleared.zip and landing/flight.csv cover the cleared one.
+
+**Regression.** [57/57 passed](evidence/planetary-geometry/renewal/latest-tests.log) and [20,480 Radeon samples passed](evidence/planetary-geometry/renewal/latest-parity.log). Synchronization validation reported no errors. RADV emitted its usual conformance warning. These are incremental Release builds. No fresh clone, manual cabin playthrough, upscaled run or second GPU.
+
+**Art.** The [dry strata](evidence/planetary-geometry/renewal/outcrop/geometry-local-3.jpg) expose steep bedded walls and fine vegetation. The bands repeat, and the low-density shell texture and hard joins need art work. Alpine snow and cloud cover still conceal detail. The paired canyon eye remains flooded. The separate bank and crossing fixtures give dry alternatives. The terminal chase camera clears the canopy after authoring. Screenshots cannot verify temporal shimmer.
+
+|Scope|Review status|
+|---|---|
+|G0|Implemented audit, current captures, instrumentation and regression checks. Practical limits remain configuration-specific.|
+|G1–G2|Experimental local strata, valleys, drifts, soil, dunes and conservative transport over inherited grade. Continental generation preserved. No regional drainage rewrite, glacial or marine process simulator.|
+|G3|Partial. Existing projected pruning, predictive split queue and skirts plus shared face normals. No guarantee of mixed-level crack freedom, sub-decimetre mesh resolution or optimal budget distribution.|
+|G4|Experimental local mesh chambers, arches and two traversable grades. Connected subterranean networks and sparse field extraction deferred.|
+|G5–G6|Partial. Ground support, snow burial, root masks and wind-sensitive tree LOD exercised. Fallen trunks, individual needle geometry, dynamic snow contact, fine branch collision and plant cast shadows remain open.|
+|G7|Partial. Bounded queues, derived trunk cache, GPU plant lists and instanced stone submission. No depth-pyramid occlusion or planetary database of authored placements.|
+|G8|Partial. Character, rebasing, damage reload and terminal landing exercised. No ground driving controller, fully simulated orbital entry, collision for legacy craft against trees or general multilevel hydrology.|
+|G9|Experimental CPU CLI and bounded JSON previews. No persistent editor, general species mesh import, regional save migration or live mutation.|
+|G10|Paired native benchmarks and supplemental captures complete for the listed fixtures. Full gameplay and production visual acceptance remain open.|
+|Hardware|NV cluster and partitioned acceleration extensions and opacity micromaps were absent from the tested driver. RT backend and OMMLOD integration deferred. Portable raster remains active.|
+
+Follow-up commits by phase are G0 5ef66a9, G1 80418a4, G2 b998616, G3 e9934ad, G4 9daef50, G5 3be46ab, G6 8f75da1, G7 a0a5a67, G8 97874f4 and G9 7e904ec and 37d8abb. G10 contains the refreshed comparison and deferred capture check. No merge to engine.

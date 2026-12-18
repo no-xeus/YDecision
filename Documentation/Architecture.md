@@ -26,3 +26,13 @@ The opt-in yd-relief/2 preview resolves a body-centred anchor into local terrain
 ## Ground vegetation
 
 Flora uploads one embedded GrassMesh buffer and one mipmapped BC7 atlas (set 0, binding 15). The four original indirect draws still count distinct Plant records. A fifth draw references up to 512 near-grass indices from the same frame buffer. Its first instance is FLORA_PLANTS. FloraBlock has five draw commands, plant and edit addresses, counts, a blade address and the index list before the 56-byte patch array. Patch weather packs six bits of soil wetness and five of snow derived from terrain hydro. Simulation, P3 removal keys, the 36-byte Plant and the 40-byte terrain vertex stay unchanged. See [grass assets](PlanetaryGeometry.md#grass-assets).
+
+## Terrain sampling, local rock and residency
+
+The terrain lattice owns the contact diagonal. Equal-level cube edges now use a common tangent stencil for both normal scales. CPU vegetation uses that stencil too. Authored loose debris reconstructs the supporting finest triangle without waiting for a GPU slot. A local watershed pass samples procedural ground and the preceding stamps before adding its own signed grid. The P7 ledger remains separate.
+
+A static rock mesh can support a second walking surface above the same ground point. Only mesh-aware queries see that surface. Use Sim or proxy rays for clearance. Body::height continues to supply the lower grade for climate, water and terrain placement. The preview places one unit-scale .yda per formation. Its fixed collision shape survives changes in visual residency.
+
+CPU trunk candidates use a FIFO cache of 8,192 cells. P3 changes and temporary felling records stay outside it. FloraBlock adds two words and 32 three-vector clearing records after the detail array. The resulting 3,704-byte prefix precedes the 56-byte patches. The high half of patch weather carries an optional bank threshold. Live Plant weather only consumes the low 11 bits. Loose stone buffers retain the shadow grid and append a compact near/far instance grid.
+
+The capture path measures terrain copy and barriers in GPU pass 5. Existing passes 0–4 retain their meanings. The renderer resets thread-local API counters per frame. See [the new survey](PlanetaryGeometryProgress.md#second-survey-on-the-geometry-branch).

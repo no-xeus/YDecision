@@ -1,0 +1,10 @@
+{
+  "format":"yd-relief/2", "uploads":64, "pixels":0.85, "density":0.28,
+  "anchor":{"up":[-0.36507317168676862,-0.71071874260111101,-0.60133222783255091],"forward":[0,1,0]},
+  "camera":[0,-25],
+  "stamps":[
+    {"offset":[0,0],"profile":"strata","turn":25,"radius":150,"height":46,"seed":81,"erosion":0},
+    {"offset":[0,0],"profile":"watershed","turn":25,"radius":150,"height":2.5,"seed":0,"erosion":24}
+  ],
+  "formations":[]
+}

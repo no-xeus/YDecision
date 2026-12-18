@@ -19,6 +19,10 @@ a{color:#ffc783}
 </style>
 <header>
 <h1>YD &nbsp; / &nbsp; Geometry review</h1>
+<select id="round" aria-label="Comparison">
+<option value="base">Engine and initial geometry trial</option>
+<option value="renew">Woodland and geometry follow-up</option>
+</select>
 <select id="site" aria-label="Environment"></select>
 <select id="view" aria-label="Camera"></select>
 <button id="prev" aria-label="Previous environment">←</button>
@@ -31,7 +35,7 @@ a{color:#ffc783}
 </figure>
 <input id="split" type="range" min="0" max="100" step=".1" value="50" aria-label="Before and after divider">
 <footer>
-<a id="left">Before</a> · 925783b
+<a id="left">Before</a>
 <span id="full">RX 9070 XT &nbsp; / &nbsp; 2560 × 1440 native</span>
 <a id="right">After</a>
 </footer>
@@ -43,9 +47,12 @@ const scenes = {forest:'Temperate forest',alpine:'Alpine valley',canyon:'River c
 for (const [key,label] of Object.entries(scenes)) site.add(new Option(label,key));
 function show() {
     const n = view.selectedIndex;
-    const file = (site.value === 'descent' ? 'descent_'+String(n).padStart(2,'0') : 'geometry-'+site.value+'-'+n)+'.png';
-    el('left').href = el('before').src = 'before/'+file;
-    el('right').href = el('after').src = 'after/'+file;
+    const renewed = el("round").value === "renew";
+    const file = (site.value === 'descent' ? 'descent_'+String(n).padStart(2,'0') : 'geometry-'+site.value+'-'+n)+(renewed ? '.jpg' : '.png');
+    el('left').href = el('before').src = (renewed ? 'renewal/pre/' : 'before/')+file;
+    el('right').href = el('after').src = (renewed ? 'renewal/final/' : 'after/')+file;
+    el('left').textContent = renewed ? '009511d' : '925783b with replay patch';
+    el('right').textContent = renewed ? 'a0a5a67' : 'adf59c8';
 }
 function choose() {
     const n = view.selectedIndex;
@@ -64,6 +71,8 @@ function divide() {
     el('before').style.clipPath = 'inset(0 '+(100-split.value)+'% 0 0)';
     el('bar').style.left = split.value+'%';
 }
+el('round').onchange=show;
+if (location.hash==='#renewal') el('round').value='renew';
 site.onchange=choose;
 view.onchange=show;
 el('prev').onclick=()=>move(-1);
