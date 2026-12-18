@@ -134,7 +134,7 @@ target_link_libraries(yd-craft PRIVATE craft)
 target_compile_definitions(yd-craft PRIVATE YD_CRAFT="${CMAKE_SOURCE_DIR}/craft")
 
 enable_testing()
-foreach(t world sim ship grip figure site ecology weather fauna civilisation conflict)
+foreach(t geometry world sim ship grip figure site ecology weather fauna civilisation conflict)
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE src)
   target_link_libraries(${t}_test PRIVATE sim)

@@ -1,0 +1,10 @@
+Validation Warning: [ VALIDATION-SETTINGS ] | MessageID = 0x7f1922d7
+vkCreateInstance(): Information with the layer settings provided:
+- Application is using deprecated "enables" (VK_LAYER_ENABLES) layer settings.
+  Deprecated settings and new settings cannot be mixed, and deprecated ones take precedence. Consider only using the new settings:
+  Deprecated: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT | New: "validate_sync" (VK_LAYER_VALIDATE_SYNC=1)
+
+
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+AMD Radeon RX 9070 XT (RADV GFX1201) 2560x1440 mean16 ground=3.687 flora_compute=0.249 flora_draw=3.480 water=0.000 compute_peak=0.319 ms flora_patches=237 memory=1593/13771 MiB
+build/base/122.png  ecology forest edge                 482 patches, complete after 1342 ms, 8.28 ms on the card

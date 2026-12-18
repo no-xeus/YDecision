@@ -1,0 +1,1474 @@
+{
+  "descent": {
+    "frames": 1320,
+    "eye": [
+      14999172624.789072,
+      -2.6904055267908323e-11,
+      -557200.0058447277
+    ],
+    "cpu_ms": [
+      1.2042,
+      3.5145,
+      3.8285
+    ],
+    "wall_ms": [
+      1.2218,
+      3.5377,
+      3.8577
+    ],
+    "gpu_ms": [
+      13.4174,
+      14.2753,
+      14.674
+    ],
+    "terrain_draws": 428,
+    "vertices": 1919580,
+    "triangles": 3725312,
+    "peak_vram": 1670234112,
+    "peak_resident": 2596,
+    "uploaded_bytes": 459264000,
+    "pending_frames": 107,
+    "peak_pending": 16,
+    "settle_render_ms": null
+  },
+  "geometry-alpine-0": {
+    "frames": 77,
+    "eye": [
+      14999481323.082983,
+      -914252.3522604902,
+      1143516.119030732
+    ],
+    "cpu_ms": [
+      0.5194,
+      0.6216,
+      0.7766
+    ],
+    "wall_ms": [
+      9.7266,
+      13.6633,
+      13.7249
+    ],
+    "gpu_ms": [
+      9.5044,
+      13.3365,
+      13.4163
+    ],
+    "terrain_draws": 106,
+    "vertices": 475410,
+    "triangles": 922624,
+    "peak_vram": 1670070272,
+    "peak_resident": 2468,
+    "uploaded_bytes": 22963200,
+    "pending_frames": 5,
+    "peak_pending": 44,
+    "settle_render_ms": 146.203
+  },
+  "geometry-alpine-1": {
+    "frames": 92,
+    "eye": [
+      14999662315.944433,
+      -595223.022260469,
+      744484.9539518643
+    ],
+    "cpu_ms": [
+      0.4145,
+      0.8385,
+      0.848
+    ],
+    "wall_ms": [
+      7.7856,
+      10.7513,
+      10.9188
+    ],
+    "gpu_ms": [
+      7.8024,
+      10.7053,
+      10.7746
+    ],
+    "terrain_draws": 93,
+    "vertices": 417105,
+    "triangles": 809472,
+    "peak_vram": 1670070272,
+    "peak_resident": 3432,
+    "uploaded_bytes": 172941600,
+    "pending_frames": 20,
+    "peak_pending": 151,
+    "settle_render_ms": 232.44
+  },
+  "geometry-alpine-2": {
+    "frames": 95,
+    "eye": [
+      14999664957.371618,
+      -590567.0776104687,
+      738661.4548452705
+    ],
+    "cpu_ms": [
+      1.1007,
+      2.0035,
+      2.0596
+    ],
+    "wall_ms": [
+      9.0428,
+      14.9678,
+      15.5473
+    ],
+    "gpu_ms": [
+      9.0161,
+      14.4918,
+      15.2921
+    ],
+    "terrain_draws": 472,
+    "vertices": 2116920,
+    "triangles": 4108288,
+    "peak_vram": 1670070272,
+    "peak_resident": 4096,
+    "uploaded_bytes": 200928000,
+    "pending_frames": 23,
+    "peak_pending": 302,
+    "settle_render_ms": 341.154
+  },
+  "geometry-alpine-3": {
+    "frames": 74,
+    "eye": [
+      14999664986.87479,
+      -590515.0734752187,
+      738596.4098204832
+    ],
+    "cpu_ms": [
+      3.9266,
+      4.1588,
+      4.1874
+    ],
+    "wall_ms": [
+      8.6592,
+      9.1171,
+      9.2645
+    ],
+    "gpu_ms": [
+      8.6826,
+      8.8889,
+      8.9056
+    ],
+    "terrain_draws": 497,
+    "vertices": 2229045,
+    "triangles": 4325888,
+    "peak_vram": 1670070272,
+    "peak_resident": 4084,
+    "uploaded_bytes": 10764000,
+    "pending_frames": 2,
+    "peak_pending": 12,
+    "settle_render_ms": 82.015
+  },
+  "geometry-alpine-4": {
+    "frames": 72,
+    "eye": [
+      14999664987.242119,
+      -590514.4259987188,
+      738595.5999786353
+    ],
+    "cpu_ms": [
+      3.4685,
+      3.5065,
+      3.5192
+    ],
+    "wall_ms": [
+      6.7383,
+      7.0912,
+      7.2213
+    ],
+    "gpu_ms": [
+      6.6278,
+      6.7076,
+      6.7094
+    ],
+    "terrain_draws": 198,
+    "vertices": 888030,
+    "triangles": 1723392,
+    "peak_vram": 1670070272,
+    "peak_resident": 3844,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 51.909
+  },
+  "geometry-arch-0": {
+    "frames": 76,
+    "eye": [
+      14999441616.328665,
+      -1379819.0801222664,
+      -432217.0908954045
+    ],
+    "cpu_ms": [
+      0.5659,
+      0.8882,
+      1.0182
+    ],
+    "wall_ms": [
+      10.0351,
+      14.132,
+      14.2501
+    ],
+    "gpu_ms": [
+      9.8711,
+      13.702,
+      13.7522
+    ],
+    "terrain_draws": 114,
+    "vertices": 511290,
+    "triangles": 992256,
+    "peak_vram": 1670070272,
+    "peak_resident": 3980,
+    "uploaded_bytes": 17940000,
+    "pending_frames": 4,
+    "peak_pending": 66,
+    "settle_render_ms": 140.264
+  },
+  "geometry-arch-1": {
+    "frames": 88,
+    "eye": [
+      14999636870.301645,
+      -897327.9701223357,
+      -281080.67964315123
+    ],
+    "cpu_ms": [
+      0.3774,
+      0.8171,
+      0.8726
+    ],
+    "wall_ms": [
+      7.8877,
+      10.2669,
+      10.3024
+    ],
+    "gpu_ms": [
+      7.7886,
+      10.1326,
+      10.18
+    ],
+    "terrain_draws": 79,
+    "vertices": 354315,
+    "triangles": 687616,
+    "peak_vram": 1670070272,
+    "peak_resident": 4085,
+    "uploaded_bytes": 148543200,
+    "pending_frames": 16,
+    "peak_pending": 120,
+    "settle_render_ms": 195.18
+  },
+  "geometry-arch-2": {
+    "frames": 88,
+    "eye": [
+      14999639719.85686,
+      -890286.4485723367,
+      -278874.9803571636
+    ],
+    "cpu_ms": [
+      0.9712,
+      1.8903,
+      1.9501
+    ],
+    "wall_ms": [
+      9.6965,
+      16.5378,
+      17.2673
+    ],
+    "gpu_ms": [
+      9.662,
+      16.3757,
+      16.6305
+    ],
+    "terrain_draws": 406,
+    "vertices": 1820910,
+    "triangles": 3533824,
+    "peak_vram": 1670070272,
+    "peak_resident": 4096,
+    "uploaded_bytes": 176529600,
+    "pending_frames": 16,
+    "peak_pending": 263,
+    "settle_render_ms": 289.519
+  },
+  "geometry-arch-3": {
+    "frames": 74,
+    "eye": [
+      14999639751.684698,
+      -890207.7989605868,
+      -278850.3440067316
+    ],
+    "cpu_ms": [
+      4.0864,
+      4.223,
+      4.4209
+    ],
+    "wall_ms": [
+      8.8199,
+      9.3948,
+      9.438
+    ],
+    "gpu_ms": [
+      8.7951,
+      9.0806,
+      9.1049
+    ],
+    "terrain_draws": 436,
+    "vertices": 1955460,
+    "triangles": 3794944,
+    "peak_vram": 1670070272,
+    "peak_resident": 4088,
+    "uploaded_bytes": 15787200,
+    "pending_frames": 2,
+    "peak_pending": 32,
+    "settle_render_ms": 87.942
+  },
+  "geometry-arch-4": {
+    "frames": 72,
+    "eye": [
+      14999639752.08097,
+      -890206.8197350868,
+      -278850.0372723176
+    ],
+    "cpu_ms": [
+      3.986,
+      4.2178,
+      4.2834
+    ],
+    "wall_ms": [
+      6.5478,
+      6.9511,
+      7.0603
+    ],
+    "gpu_ms": [
+      6.4147,
+      6.4766,
+      6.4788
+    ],
+    "terrain_draws": 301,
+    "vertices": 1349985,
+    "triangles": 2619904,
+    "peak_vram": 1670070272,
+    "peak_resident": 4088,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 49.871
+  },
+  "geometry-canyon-0": {
+    "frames": 78,
+    "eye": [
+      14999324046.832148,
+      392991.27977395157,
+      -1338745.7562380019
+    ],
+    "cpu_ms": [
+      0.5839,
+      0.7741,
+      0.7956
+    ],
+    "wall_ms": [
+      9.3548,
+      13.2216,
+      13.2534
+    ],
+    "gpu_ms": [
+      9.2666,
+      12.8226,
+      12.8618
+    ],
+    "terrain_draws": 111,
+    "vertices": 497835,
+    "triangles": 966144,
+    "peak_vram": 1670070272,
+    "peak_resident": 3984,
+    "uploaded_bytes": 25116000,
+    "pending_frames": 6,
+    "peak_pending": 76,
+    "settle_render_ms": 152.425
+  },
+  "geometry-canyon-1": {
+    "frames": 90,
+    "eye": [
+      14999560358.543587,
+      255602.40977397442,
+      -870723.2424239557
+    ],
+    "cpu_ms": [
+      0.403,
+      0.8493,
+      0.8751
+    ],
+    "wall_ms": [
+      7.6167,
+      9.5419,
+      9.6296
+    ],
+    "gpu_ms": [
+      7.3439,
+      9.3346,
+      9.3433
+    ],
+    "terrain_draws": 84,
+    "vertices": 376740,
+    "triangles": 731136,
+    "peak_vram": 1670070272,
+    "peak_resident": 4094,
+    "uploaded_bytes": 153566400,
+    "pending_frames": 18,
+    "peak_pending": 114,
+    "settle_render_ms": 191.168
+  },
+  "geometry-canyon-2": {
+    "frames": 86,
+    "eye": [
+      14999563807.299376,
+      253597.34342397473,
+      -863892.8769548245
+    ],
+    "cpu_ms": [
+      1.0851,
+      2.0406,
+      2.0613
+    ],
+    "wall_ms": [
+      10.7863,
+      17.8826,
+      19.3845
+    ],
+    "gpu_ms": [
+      10.6203,
+      17.9196,
+      19.0972
+    ],
+    "terrain_draws": 413,
+    "vertices": 1852305,
+    "triangles": 3594752,
+    "peak_vram": 1670070272,
+    "peak_resident": 4096,
+    "uploaded_bytes": 188011200,
+    "pending_frames": 14,
+    "peak_pending": 258,
+    "settle_render_ms": 344.707
+  },
+  "geometry-canyon-3": {
+    "frames": 74,
+    "eye": [
+      14999563845.81993,
+      253574.94802422475,
+      -863816.5858310321
+    ],
+    "cpu_ms": [
+      4.1955,
+      4.453,
+      4.5242
+    ],
+    "wall_ms": [
+      10.1082,
+      14.211,
+      14.4972
+    ],
+    "gpu_ms": [
+      10.0473,
+      13.7786,
+      14.0988
+    ],
+    "terrain_draws": 436,
+    "vertices": 1955460,
+    "triangles": 3794944,
+    "peak_vram": 1670070272,
+    "peak_resident": 4096,
+    "uploaded_bytes": 7176000,
+    "pending_frames": 2,
+    "peak_pending": 24,
+    "settle_render_ms": 118.886
+  },
+  "geometry-canyon-4": {
+    "frames": 72,
+    "eye": [
+      14999563846.299528,
+      253574.66919072476,
+      -863815.6359698417
+    ],
+    "cpu_ms": [
+      3.8582,
+      3.9255,
+      3.9986
+    ],
+    "wall_ms": [
+      6.8017,
+      7.1079,
+      7.1978
+    ],
+    "gpu_ms": [
+      6.566,
+      6.6826,
+      6.6983
+    ],
+    "terrain_draws": 221,
+    "vertices": 991185,
+    "triangles": 1923584,
+    "peak_vram": 1670070272,
+    "peak_resident": 3880,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 50.225
+  },
+  "geometry-cave-0": {
+    "frames": 75,
+    "eye": [
+      14999437977.292236,
+      -1102944.8554567236,
+      -932823.0427573505
+    ],
+    "cpu_ms": [
+      0.601,
+      0.8684,
+      0.8779
+    ],
+    "wall_ms": [
+      10.2472,
+      14.1671,
+      14.2928
+    ],
+    "gpu_ms": [
+      9.9407,
+      13.774,
+      13.7969
+    ],
+    "terrain_draws": 114,
+    "vertices": 511290,
+    "triangles": 992256,
+    "peak_vram": 1670070272,
+    "peak_resident": 3984,
+    "uploaded_bytes": 11481600,
+    "pending_frames": 3,
+    "peak_pending": 60,
+    "settle_render_ms": 132.056
+  },
+  "geometry-cave-1": {
+    "frames": 88,
+    "eye": [
+      14999634503.299873,
+      -717271.2054568495,
+      -606636.9547364413
+    ],
+    "cpu_ms": [
+      0.4193,
+      0.8737,
+      0.8896
+    ],
+    "wall_ms": [
+      7.7539,
+      10.0388,
+      10.1682
+    ],
+    "gpu_ms": [
+      7.7832,
+      9.8783,
+      9.9244
+    ],
+    "terrain_draws": 96,
+    "vertices": 430560,
+    "triangles": 835584,
+    "peak_vram": 1670070272,
+    "peak_resident": 4090,
+    "uploaded_bytes": 139214400,
+    "pending_frames": 16,
+    "peak_pending": 128,
+    "settle_render_ms": 182.957
+  },
+  "geometry-cave-2": {
+    "frames": 88,
+    "eye": [
+      14999637371.419283,
+      -711642.6472068514,
+      -601876.5636732578
+    ],
+    "cpu_ms": [
+      1.0871,
+      2.0873,
+      2.1315
+    ],
+    "wall_ms": [
+      10.0699,
+      17.2022,
+      18.1885
+    ],
+    "gpu_ms": [
+      10.0078,
+      16.9299,
+      17.8425
+    ],
+    "terrain_draws": 473,
+    "vertices": 2121405,
+    "triangles": 4116992,
+    "peak_vram": 1670070272,
+    "peak_resident": 4093,
+    "uploaded_bytes": 203080800,
+    "pending_frames": 16,
+    "peak_pending": 310,
+    "settle_render_ms": 319.305
+  },
+  "geometry-cave-3": {
+    "frames": 74,
+    "eye": [
+      14999637403.454473,
+      -711579.7795556014,
+      -601823.3929336331
+    ],
+    "cpu_ms": [
+      3.9418,
+      3.9827,
+      4.098
+    ],
+    "wall_ms": [
+      9.5081,
+      10.3824,
+      10.4697
+    ],
+    "gpu_ms": [
+      9.4846,
+      10.3309,
+      10.4559
+    ],
+    "terrain_draws": 504,
+    "vertices": 2260440,
+    "triangles": 4386816,
+    "peak_vram": 1670070272,
+    "peak_resident": 3936,
+    "uploaded_bytes": 16504800,
+    "pending_frames": 2,
+    "peak_pending": 28,
+    "settle_render_ms": 92.809
+  },
+  "geometry-cave-4": {
+    "frames": 72,
+    "eye": [
+      14999637403.853327,
+      -711578.9968231015,
+      -601822.7309323475
+    ],
+    "cpu_ms": [
+      3.7942,
+      4.0101,
+      4.0163
+    ],
+    "wall_ms": [
+      6.1825,
+      6.6444,
+      6.689
+    ],
+    "gpu_ms": [
+      6.1498,
+      6.2437,
+      6.2484
+    ],
+    "terrain_draws": 366,
+    "vertices": 1641510,
+    "triangles": 3185664,
+    "peak_vram": 1670070272,
+    "peak_resident": 3936,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 47.796
+  },
+  "geometry-damage-0": {
+    "frames": 72,
+    "eye": [
+      14999437977.292236,
+      -1102944.8554567236,
+      -932823.0427573505
+    ],
+    "cpu_ms": [
+      0.587,
+      0.6854,
+      0.8086
+    ],
+    "wall_ms": [
+      10.5429,
+      13.9604,
+      14.1466
+    ],
+    "gpu_ms": [
+      10.4339,
+      13.6047,
+      13.6207
+    ],
+    "terrain_draws": 114,
+    "vertices": 511290,
+    "triangles": 992256,
+    "peak_vram": 1670070272,
+    "peak_resident": 4092,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 88.648
+  },
+  "geometry-damage-1": {
+    "frames": 74,
+    "eye": [
+      14999634503.299873,
+      -717271.2054568495,
+      -606636.9547364413
+    ],
+    "cpu_ms": [
+      0.4921,
+      0.6461,
+      0.6851
+    ],
+    "wall_ms": [
+      9.0212,
+      9.7834,
+      9.9546
+    ],
+    "gpu_ms": [
+      8.9068,
+      9.672,
+      9.6936
+    ],
+    "terrain_draws": 97,
+    "vertices": 435045,
+    "triangles": 844288,
+    "peak_vram": 1670070272,
+    "peak_resident": 4092,
+    "uploaded_bytes": 358800,
+    "pending_frames": 2,
+    "peak_pending": 2,
+    "settle_render_ms": 88.684
+  },
+  "geometry-damage-2": {
+    "frames": 74,
+    "eye": [
+      14999637371.419283,
+      -711642.6472068514,
+      -601876.5636732578
+    ],
+    "cpu_ms": [
+      1.4889,
+      1.739,
+      1.9314
+    ],
+    "wall_ms": [
+      11.1961,
+      17.3259,
+      17.485
+    ],
+    "gpu_ms": [
+      11.291,
+      17.0769,
+      17.157
+    ],
+    "terrain_draws": 465,
+    "vertices": 2085525,
+    "triangles": 4047360,
+    "peak_vram": 1670070272,
+    "peak_resident": 4092,
+    "uploaded_bytes": 2511600,
+    "pending_frames": 2,
+    "peak_pending": 14,
+    "settle_render_ms": 143.809
+  },
+  "geometry-damage-3": {
+    "frames": 72,
+    "eye": [
+      14999637403.454473,
+      -711579.7795556014,
+      -601823.3929336331
+    ],
+    "cpu_ms": [
+      4.207,
+      4.4861,
+      4.6204
+    ],
+    "wall_ms": [
+      9.6266,
+      10.6223,
+      10.7507
+    ],
+    "gpu_ms": [
+      9.5965,
+      10.4587,
+      10.4781
+    ],
+    "terrain_draws": 496,
+    "vertices": 2224560,
+    "triangles": 4317184,
+    "peak_vram": 1670070272,
+    "peak_resident": 4092,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 74.237
+  },
+  "geometry-damage-4": {
+    "frames": 72,
+    "eye": [
+      14999637403.853327,
+      -711578.9968231015,
+      -601822.7309323475
+    ],
+    "cpu_ms": [
+      4.0604,
+      4.1468,
+      4.2832
+    ],
+    "wall_ms": [
+      6.5821,
+      7.0936,
+      7.1153
+    ],
+    "gpu_ms": [
+      6.4818,
+      6.6012,
+      6.6047
+    ],
+    "terrain_draws": 371,
+    "vertices": 1663935,
+    "triangles": 3229184,
+    "peak_vram": 1670070272,
+    "peak_resident": 4092,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 48.887
+  },
+  "geometry-dunes-0": {
+    "frames": 74,
+    "eye": [
+      14999445867.660784,
+      -887948.348138404,
+      -1143325.8342921652
+    ],
+    "cpu_ms": [
+      0.6418,
+      0.953,
+      1.0127
+    ],
+    "wall_ms": [
+      10.5075,
+      14.0239,
+      14.2686
+    ],
+    "gpu_ms": [
+      10.2656,
+      13.7272,
+      13.7479
+    ],
+    "terrain_draws": 113,
+    "vertices": 506805,
+    "triangles": 983552,
+    "peak_vram": 1670070272,
+    "peak_resident": 4088,
+    "uploaded_bytes": 5740800,
+    "pending_frames": 2,
+    "peak_pending": 32,
+    "settle_render_ms": 116.625
+  },
+  "geometry-dunes-1": {
+    "frames": 92,
+    "eye": [
+      14999639626.80428,
+      -577466.3581384688,
+      -743547.9857342031
+    ],
+    "cpu_ms": [
+      0.4585,
+      0.8902,
+      1.021
+    ],
+    "wall_ms": [
+      7.6083,
+      9.7648,
+      9.8081
+    ],
+    "gpu_ms": [
+      7.4103,
+      9.4873,
+      9.5138
+    ],
+    "terrain_draws": 95,
+    "vertices": 426075,
+    "triangles": 826880,
+    "peak_vram": 1670070272,
+    "peak_resident": 4094,
+    "uploaded_bytes": 165765600,
+    "pending_frames": 20,
+    "peak_pending": 132,
+    "settle_render_ms": 202.533
+  },
+  "geometry-dunes-2": {
+    "frames": 92,
+    "eye": [
+      14999642454.543808,
+      -572935.1541884698,
+      -737713.5894572779
+    ],
+    "cpu_ms": [
+      1.0733,
+      2.0848,
+      2.1903
+    ],
+    "wall_ms": [
+      10.0001,
+      17.7362,
+      18.0518
+    ],
+    "gpu_ms": [
+      9.9307,
+      16.395,
+      17.1811
+    ],
+    "terrain_draws": 468,
+    "vertices": 2098980,
+    "triangles": 4073472,
+    "peak_vram": 1670070272,
+    "peak_resident": 4096,
+    "uploaded_bytes": 205233600,
+    "pending_frames": 20,
+    "peak_pending": 315,
+    "settle_render_ms": 357.98
+  },
+  "geometry-dunes-3": {
+    "frames": 74,
+    "eye": [
+      14999642486.12798,
+      -572884.5433327198,
+      -737648.422717573
+    ],
+    "cpu_ms": [
+      3.8325,
+      3.8626,
+      3.8903
+    ],
+    "wall_ms": [
+      8.8898,
+      9.6516,
+      9.6755
+    ],
+    "gpu_ms": [
+      8.8419,
+      9.1991,
+      9.2201
+    ],
+    "terrain_draws": 489,
+    "vertices": 2193165,
+    "triangles": 4256256,
+    "peak_vram": 1670070272,
+    "peak_resident": 3948,
+    "uploaded_bytes": 11481600,
+    "pending_frames": 2,
+    "peak_pending": 24,
+    "settle_render_ms": 85.61
+  },
+  "geometry-dunes-4": {
+    "frames": 72,
+    "eye": [
+      14999642486.521217,
+      -572883.9132032199,
+      -737647.6113603157
+    ],
+    "cpu_ms": [
+      3.6521,
+      3.7068,
+      3.7518
+    ],
+    "wall_ms": [
+      6.5895,
+      6.9366,
+      7.0053
+    ],
+    "gpu_ms": [
+      6.5014,
+      6.5693,
+      6.5794
+    ],
+    "terrain_draws": 349,
+    "vertices": 1565265,
+    "triangles": 3037696,
+    "peak_vram": 1670070272,
+    "peak_resident": 3948,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 48.985
+  },
+  "geometry-forest-0": {
+    "frames": 80,
+    "eye": [
+      14999490448.990675,
+      -1165526.7291215844,
+      -885694.4159700337
+    ],
+    "cpu_ms": [
+      0.5144,
+      0.8832,
+      0.906
+    ],
+    "wall_ms": [
+      9.6113,
+      14.003,
+      14.3416
+    ],
+    "gpu_ms": [
+      9.2835,
+      13.8204,
+      13.8573
+    ],
+    "terrain_draws": 115,
+    "vertices": 515775,
+    "triangles": 1000960,
+    "peak_vram": 1669906432,
+    "peak_resident": 192,
+    "uploaded_bytes": 34444800,
+    "pending_frames": 8,
+    "peak_pending": 103,
+    "settle_render_ms": 213.618
+  },
+  "geometry-forest-1": {
+    "frames": 95,
+    "eye": [
+      14999668625.641352,
+      -757972.539121478,
+      -575990.2613854937
+    ],
+    "cpu_ms": [
+      0.4064,
+      0.8527,
+      0.874
+    ],
+    "wall_ms": [
+      7.9681,
+      10.1771,
+      10.6481
+    ],
+    "gpu_ms": [
+      7.7038,
+      9.7266,
+      9.7654
+    ],
+    "terrain_draws": 98,
+    "vertices": 439530,
+    "triangles": 852992,
+    "peak_vram": 1669906432,
+    "peak_resident": 1140,
+    "uploaded_bytes": 170071200,
+    "pending_frames": 23,
+    "peak_pending": 149,
+    "settle_render_ms": 219.032
+  },
+  "geometry-forest-2": {
+    "frames": 86,
+    "eye": [
+      14999671225.968487,
+      -752024.6541714765,
+      -571470.4092401732
+    ],
+    "cpu_ms": [
+      1.085,
+      2.0707,
+      2.1663
+    ],
+    "wall_ms": [
+      11.2249,
+      18.9177,
+      19.9587
+    ],
+    "gpu_ms": [
+      11.1942,
+      18.077,
+      19.4245
+    ],
+    "terrain_draws": 455,
+    "vertices": 2040675,
+    "triangles": 3960320,
+    "peak_vram": 1669906432,
+    "peak_resident": 2264,
+    "uploaded_bytes": 201645600,
+    "pending_frames": 14,
+    "peak_pending": 295,
+    "settle_render_ms": 356.861
+  },
+  "geometry-forest-3": {
+    "frames": 75,
+    "eye": [
+      14999671255.012594,
+      -751958.2198307265,
+      -571419.9251773364
+    ],
+    "cpu_ms": [
+      4.0941,
+      4.2583,
+      4.3169
+    ],
+    "wall_ms": [
+      8.8708,
+      9.9302,
+      10.0201
+    ],
+    "gpu_ms": [
+      8.6602,
+      9.8856,
+      9.9506
+    ],
+    "terrain_draws": 483,
+    "vertices": 2166255,
+    "triangles": 4204032,
+    "peak_vram": 1670234112,
+    "peak_resident": 2340,
+    "uploaded_bytes": 13634400,
+    "pending_frames": 3,
+    "peak_pending": 32,
+    "settle_render_ms": 96.452
+  },
+  "geometry-forest-4": {
+    "frames": 72,
+    "eye": [
+      14999671255.374208,
+      -751957.3926912264,
+      -571419.2966264692
+    ],
+    "cpu_ms": [
+      3.8907,
+      3.9298,
+      3.9787
+    ],
+    "wall_ms": [
+      6.0587,
+      6.2137,
+      6.2456
+    ],
+    "gpu_ms": [
+      6.0286,
+      6.1563,
+      6.1754
+    ],
+    "terrain_draws": 329,
+    "vertices": 1475565,
+    "triangles": 2863616,
+    "peak_vram": 1670070272,
+    "peak_resident": 2340,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 46.69
+  },
+  "geometry-recovery-0": {
+    "frames": 72,
+    "eye": [
+      14999490448.990675,
+      -1165526.7291215844,
+      -885694.4159700337
+    ],
+    "cpu_ms": [
+      0.5565,
+      0.8587,
+      0.8897
+    ],
+    "wall_ms": [
+      10.5827,
+      13.4301,
+      13.6273
+    ],
+    "gpu_ms": [
+      10.3352,
+      12.9425,
+      12.9466
+    ],
+    "terrain_draws": 110,
+    "vertices": 493350,
+    "triangles": 957440,
+    "peak_vram": 1670070272,
+    "peak_resident": 3936,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 82.41
+  },
+  "geometry-recovery-1": {
+    "frames": 86,
+    "eye": [
+      14999668625.641352,
+      -757972.539121478,
+      -575990.2613854937
+    ],
+    "cpu_ms": [
+      0.4113,
+      0.8396,
+      0.8541
+    ],
+    "wall_ms": [
+      7.8826,
+      9.5298,
+      9.7086
+    ],
+    "gpu_ms": [
+      7.7172,
+      9.4001,
+      9.438
+    ],
+    "terrain_draws": 94,
+    "vertices": 421590,
+    "triangles": 818176,
+    "peak_vram": 1670070272,
+    "peak_resident": 4092,
+    "uploaded_bytes": 89700000,
+    "pending_frames": 14,
+    "peak_pending": 150,
+    "settle_render_ms": 173.279
+  },
+  "geometry-recovery-2": {
+    "frames": 87,
+    "eye": [
+      14999671225.968487,
+      -752024.6541714765,
+      -571470.4092401732
+    ],
+    "cpu_ms": [
+      1.1745,
+      2.2397,
+      2.3848
+    ],
+    "wall_ms": [
+      12.225,
+      18.3997,
+      20.0552
+    ],
+    "gpu_ms": [
+      12.1388,
+      18.3269,
+      19.3205
+    ],
+    "terrain_draws": 453,
+    "vertices": 2031705,
+    "triangles": 3942912,
+    "peak_vram": 1670070272,
+    "peak_resident": 4094,
+    "uploaded_bytes": 200210400,
+    "pending_frames": 15,
+    "peak_pending": 284,
+    "settle_render_ms": 401.109
+  },
+  "geometry-recovery-3": {
+    "frames": 74,
+    "eye": [
+      14999671255.012594,
+      -751958.2198307265,
+      -571419.9251773364
+    ],
+    "cpu_ms": [
+      4.122,
+      4.202,
+      4.2147
+    ],
+    "wall_ms": [
+      10.0538,
+      11.9039,
+      12.0636
+    ],
+    "gpu_ms": [
+      9.6984,
+      11.6615,
+      11.7984
+    ],
+    "terrain_draws": 479,
+    "vertices": 2148315,
+    "triangles": 4169216,
+    "peak_vram": 1670070272,
+    "peak_resident": 4092,
+    "uploaded_bytes": 13634400,
+    "pending_frames": 2,
+    "peak_pending": 12,
+    "settle_render_ms": 105.277
+  },
+  "geometry-recovery-4": {
+    "frames": 72,
+    "eye": [
+      14999671255.374208,
+      -751957.3926912264,
+      -571419.2966264692
+    ],
+    "cpu_ms": [
+      3.918,
+      3.9783,
+      4.0057
+    ],
+    "wall_ms": [
+      6.5763,
+      6.8874,
+      6.93
+    ],
+    "gpu_ms": [
+      6.4443,
+      6.5459,
+      6.5732
+    ],
+    "terrain_draws": 338,
+    "vertices": 1515930,
+    "triangles": 2941952,
+    "peak_vram": 1670070272,
+    "peak_resident": 4092,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 49.824
+  },
+  "geometry-snow-0": {
+    "frames": 77,
+    "eye": [
+      14999481323.082983,
+      -914252.3522604902,
+      1143516.119030732
+    ],
+    "cpu_ms": [
+      0.5243,
+      0.8421,
+      0.8645
+    ],
+    "wall_ms": [
+      9.9296,
+      13.9847,
+      14.0157
+    ],
+    "gpu_ms": [
+      9.7272,
+      13.517,
+      13.6105
+    ],
+    "terrain_draws": 111,
+    "vertices": 497835,
+    "triangles": 966144,
+    "peak_vram": 1670070272,
+    "peak_resident": 4080,
+    "uploaded_bytes": 23680800,
+    "pending_frames": 5,
+    "peak_pending": 48,
+    "settle_render_ms": 145.886
+  },
+  "geometry-snow-1": {
+    "frames": 93,
+    "eye": [
+      14999662315.944433,
+      -595223.022260469,
+      744484.9539518643
+    ],
+    "cpu_ms": [
+      0.4058,
+      0.8398,
+      0.8893
+    ],
+    "wall_ms": [
+      7.6845,
+      10.6627,
+      10.6907
+    ],
+    "gpu_ms": [
+      7.6356,
+      10.506,
+      10.5546
+    ],
+    "terrain_draws": 89,
+    "vertices": 399165,
+    "triangles": 774656,
+    "peak_vram": 1670070272,
+    "peak_resident": 4093,
+    "uploaded_bytes": 172941600,
+    "pending_frames": 21,
+    "peak_pending": 132,
+    "settle_render_ms": 233.5
+  },
+  "geometry-snow-2": {
+    "frames": 95,
+    "eye": [
+      14999664957.371618,
+      -590567.0776104687,
+      738661.4548452705
+    ],
+    "cpu_ms": [
+      0.9814,
+      1.8443,
+      1.8898
+    ],
+    "wall_ms": [
+      9.0136,
+      14.8119,
+      15.3005
+    ],
+    "gpu_ms": [
+      9.0117,
+      14.4991,
+      15.2057
+    ],
+    "terrain_draws": 410,
+    "vertices": 1838850,
+    "triangles": 3568640,
+    "peak_vram": 1670070272,
+    "peak_resident": 4093,
+    "uploaded_bytes": 200928000,
+    "pending_frames": 23,
+    "peak_pending": 297,
+    "settle_render_ms": 345.673
+  },
+  "geometry-snow-3": {
+    "frames": 74,
+    "eye": [
+      14999664986.87479,
+      -590515.0734752187,
+      738596.4098204832
+    ],
+    "cpu_ms": [
+      4.0824,
+      4.1926,
+      4.476
+    ],
+    "wall_ms": [
+      9.6507,
+      11.2938,
+      11.4949
+    ],
+    "gpu_ms": [
+      9.5564,
+      11.163,
+      11.1975
+    ],
+    "terrain_draws": 484,
+    "vertices": 2170740,
+    "triangles": 4212736,
+    "peak_vram": 1670070272,
+    "peak_resident": 3920,
+    "uploaded_bytes": 10764000,
+    "pending_frames": 2,
+    "peak_pending": 12,
+    "settle_render_ms": 101.016
+  },
+  "geometry-snow-4": {
+    "frames": 72,
+    "eye": [
+      14999664987.242119,
+      -590514.4259987188,
+      738595.5999786353
+    ],
+    "cpu_ms": [
+      3.6149,
+      3.6568,
+      3.6746
+    ],
+    "wall_ms": [
+      6.602,
+      6.909,
+      6.9925
+    ],
+    "gpu_ms": [
+      6.418,
+      6.5335,
+      6.5416
+    ],
+    "terrain_draws": 173,
+    "vertices": 775905,
+    "triangles": 1505792,
+    "peak_vram": 1670070272,
+    "peak_resident": 3920,
+    "uploaded_bytes": 0,
+    "pending_frames": 0,
+    "peak_pending": 0,
+    "settle_render_ms": 48.517
+  }
+}

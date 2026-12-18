@@ -6,6 +6,7 @@
 #include "residents.h"
 #include "sites.h"
 #include "yard.h"
+#include "geometry_bench.h"
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -294,6 +295,7 @@ static dvec3 apparent_star(const Body& planet, const WorldClock& clock) {
     return planet.pos + glm::length(planet.pos) * clock.local_sun(-planet.pos, {0,1,0});
 }
 
+static double thread_ms();
 static void shots(const Options& o, World& world) {
     std::filesystem::create_directories(o.shots);
     Gpu gpu(nullptr, o.size, false, o.validate);
@@ -879,10 +881,41 @@ static void shots(const Options& o, World& world) {
             }
         }
     }
+    const bool geometry = o.only=="geometry";
+    if (geometry) {
+        survey::device(gpu);
+        const auto& b = world.bodies.front();
+        trials.reserve(std::size(survey::sites));
+        for (auto site : survey::sites) {
+            auto& state=trials.emplace_back(b.radius);
+            state.weather.emplace(b);
+            state.civilisation.found(*state.weather,spots[6].cam.pos-b.pos);
+            auto origin=spots[site.spot].cam;
+            auto dir=glm::normalize(origin.pos-b.pos);
+            if (std::string_view(site.name)=="damage" || std::string_view(site.name)=="recovery") {
+                if (!state.apply({1,0,Ecology::Action::Crash,dir})) throw std::runtime_error("survey crash");
+                if (std::string_view(site.name)=="recovery") {
+                    state.apply({2,0,Ecology::Action::Secure,dir});
+                    for (int h=0;h<800;++h) state.advance(3600000000ULL,4);
+                }
+            }
+            for (int k=0;k<5;++k) {
+                Scene v{survey::view(b,origin,site.turn,k)};
+                v.ecology=&state;
+                all.push_back({std::string("geometry-")+site.name+"-"+std::to_string(k),v});
+            }
+        }
+    }
     for (Shot& p : all) {
         r.exposure = p.scene.studio.isolated() ? o.power : 1;
         ++n;
         if (p.name.find(o.only) == std::string::npos) continue;
+        std::ofstream metrics;
+        if (geometry) {
+            world.bodies.front().scars=p.scene.ecology->scars();
+            metrics.open(o.shots+"/"+p.name+".jsonl");
+            if (!metrics) throw std::runtime_error("cannot open survey log");
+        }
         if (o.only=="conflict") {
             auto& b=world.bodies.front();
             b.scars=p.scene.ecology->scars();
@@ -895,15 +928,20 @@ static void shots(const Options& o, World& world) {
         const auto t0 = Clock::now();
         int settled = 0;
         double pass[Gpu::PASSES]{}, peak_compute = 0;
-        while (settled < 24) {
+        int frame=0;
+        while (settled < (geometry ? 72 : 24)) {
+            auto start=Clock::now();
+            double cpu=geometry ? thread_ms() : 0;
             r.draw(p.scene, [](VkCommandBuffer) {});
+            if (geometry) survey::sample(metrics,frame++,p.scene.cam,r,gpu,thread_ms()-cpu,
+                std::chrono::duration<double,std::milli>(Clock::now()-start).count());
             const auto& a = r.assets().stats;
             settled = r.stats.missing || a.reading || a.waiting || a.fading ? 0 : settled + 1;
             if (settled == 8) {
                 for (auto& ms : pass) ms = 0;
                 peak_compute = 0;
             }
-            if (settled > 8) {
+            if (settled > 8 && settled <= 24) {
                 for (int j = 0; j < Gpu::PASSES; ++j) pass[j] += gpu.pass_ms[j] / 16;
                 peak_compute = std::max(peak_compute,gpu.pass_ms[1]);
             }
@@ -958,7 +996,7 @@ static void shots(const Options& o, World& world) {
         }
         std::vector<uint8_t> rgba;
         gpu.read_back(rgba);
-        const std::string path = o.shots + "/" + std::to_string(n) + ".png";
+        const std::string path = o.shots + "/" + (geometry ? p.name : std::to_string(n)) + ".png";
         save_png(path, gpu.size, rgba);
         const auto [used, budget] = gpu.budget();
         printf("%s %ux%u mean16 ground=%.3f flora_compute=%.3f flora_draw=%.3f water=%.3f compute_peak=%.3f ms flora_patches=%zu memory=%.0f/%.0f MiB\n",
@@ -2241,6 +2279,8 @@ static void descent(const Options& o, const World& world) {
     c.look_along(b.pos - c.pos, dvec3(0, 1, 0));
     for (int i = 0; i < 60; ++i) r.draw({c, {}, nullptr}, [](VkCommandBuffer) {});
 
+    std::ofstream metrics(o.descent+"/descent.jsonl");
+    if (!metrics) throw std::runtime_error("cannot open descent log");
     const int frames = 60 * 22;
     const double dt = 1 / 60.0;
     std::vector<double> cpu, card;
@@ -2258,10 +2298,12 @@ static void descent(const Options& o, const World& world) {
         const dvec3 want = glm::normalize(ahead * 0.35 - up);
         in.move = alt > 30 ? glm::inverse(c.rot) * want : glm::inverse(c.rot) * ahead;
         c.step(world, in, dt);
+        const double thread_start=thread_ms();
         const auto t0 = Clock::now();
         r.draw({c, {}, nullptr}, [](VkCommandBuffer) {});
         cpu.push_back(std::chrono::duration<double, std::milli>(Clock::now() - t0).count());
         card.push_back(gpu.gpu_ms);
+        survey::sample(metrics,i,c,r,gpu,thread_ms()-thread_start,cpu.back());
         worst_missing = std::max(worst_missing, r.stats.missing);
         waiting += r.stats.missing > 0;
         if (i % 120 == 0) {

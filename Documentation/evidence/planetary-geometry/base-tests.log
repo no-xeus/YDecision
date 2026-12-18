@@ -1,0 +1,181 @@
+Test project /tmp/yd-geometry/build
+      Start 39: asset_fixture
+      Start 19: craft_cli_compile
+      Start 21: craft_bench_fixtures
+      Start 27: craft_hull_rings
+ 1/45 Test #19: craft_cli_compile .......................   Passed    0.02 sec
+      Start 29: craft_routes
+ 2/45 Test #29: craft_routes ............................   Passed    0.02 sec
+      Start  1: world
+ 3/45 Test #21: craft_bench_fixtures ....................   Passed    0.18 sec
+      Start  2: sim
+ 4/45 Test #27: craft_hull_rings ........................   Passed    0.72 sec
+      Start  3: ship
+ 5/45 Test #39: asset_fixture ...........................   Passed    2.93 sec
+      Start 40: asset_assembly
+ 6/45 Test #40: asset_assembly ..........................   Passed    0.85 sec
+      Start  4: grip
+ 7/45 Test  #1: world ...................................   Passed    5.11 sec
+      Start  5: figure
+ 8/45 Test  #5: figure ..................................   Passed    2.28 sec
+      Start  6: site
+ 9/45 Test  #6: site ....................................   Passed    1.06 sec
+      Start  7: ecology
+10/45 Test  #7: ecology .................................   Passed    0.05 sec
+      Start  8: weather
+11/45 Test  #8: weather .................................   Passed    0.61 sec
+      Start  9: fauna
+12/45 Test  #4: grip ....................................   Passed    6.15 sec
+      Start 10: civilisation
+13/45 Test  #3: ship ....................................   Passed    9.49 sec
+      Start 11: conflict
+14/45 Test  #9: fauna ...................................   Passed    2.94 sec
+      Start 12: craft
+15/45 Test #12: craft ...................................   Passed    0.13 sec
+      Start 13: craft_systems
+16/45 Test  #2: sim .....................................   Passed   17.25 sec
+      Start 14: craft_flight
+17/45 Test #14: craft_flight ............................   Passed    3.87 sec
+      Start 15: craft_joints
+18/45 Test #15: craft_joints ............................   Passed    0.38 sec
+      Start 16: craft_damage
+19/45 Test #10: civilisation ............................   Passed   13.49 sec
+      Start 17: craft_compile
+20/45 Test #17: craft_compile ...........................   Passed    0.09 sec
+      Start 18: craft_jolt
+21/45 Test #18: craft_jolt ..............................   Passed    0.04 sec
+      Start 20: craft_blender
+22/45 Test #16: craft_damage ............................   Passed    3.38 sec
+      Start 22: craft_bench_bench_hybrid_40_current
+23/45 Test #22: craft_bench_bench_hybrid_40_current .....   Passed    0.04 sec
+      Start 23: craft_bench_bench_hybrid_40_valid
+24/45 Test #23: craft_bench_bench_hybrid_40_valid .......   Passed    0.02 sec
+      Start 24: craft_bench_bench_capital_400_current
+25/45 Test #24: craft_bench_bench_capital_400_current ...   Passed    0.02 sec
+      Start 25: craft_bench_bench_capital_400_valid
+26/45 Test #25: craft_bench_bench_capital_400_valid .....   Passed    0.21 sec
+      Start 26: craft_cli_simulate
+27/45 Test #26: craft_cli_simulate ......................   Passed    0.07 sec
+      Start 28: craft_hull_rings_current
+28/45 Test #28: craft_hull_rings_current ................   Passed    0.02 sec
+      Start 30: craft_routes_asset
+29/45 Test #20: craft_blender ...........................   Passed    2.28 sec
+      Start 31: craft_format
+30/45 Test #31: craft_format ............................   Passed    0.29 sec
+      Start 32: craft_cli_legacy_utility
+31/45 Test #32: craft_cli_legacy_utility ................   Passed    0.01 sec
+      Start 33: craft_cli_test_tug
+32/45 Test #33: craft_cli_test_tug ......................   Passed    0.02 sec
+      Start 34: craft_cli_test_two_deck
+33/45 Test #34: craft_cli_test_two_deck .................   Passed    0.01 sec
+      Start 35: craft_cli_test_aircraft
+34/45 Test #35: craft_cli_test_aircraft .................   Passed    0.01 sec
+      Start 36: craft_cli_test_lander
+35/45 Test #36: craft_cli_test_lander ...................   Passed    0.01 sec
+      Start 37: vessel
+36/45 Test #11: conflict ................................   Passed   17.51 sec
+      Start 38: proxy
+37/45 Test #38: proxy ...................................   Passed    0.80 sec
+      Start 41: asset
+38/45 Test #41: asset ...................................   Passed    0.03 sec
+      Start 42: asset_stream
+39/45 Test #30: craft_routes_asset ......................   Passed    6.10 sec
+      Start 43: asset_damage
+40/45 Test #43: asset_damage ............................***Failed    0.66 sec
+==931==LeakSanitizer has encountered a fatal error.
+==931==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1
+==931==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)
+
+      Start 44: asset_py
+41/45 Test #13: craft_systems ...........................   Passed   20.82 sec
+      Start 45: asset_blender
+42/45 Test #37: vessel ..................................***Failed    6.97 sec
+-- 40 m hybrid on the ground: parked, boarded, walked, the airlock
+ok    stands on its keel on the ground, clearance m (0.02)
+ok    at the helm one feels the planet's 1 g (generator off on the ground) (1.00028)
+ok    the outer airlock door opens at sea level (0)
+ok    boards through the open outer door (1)
+ok    walks inside and stays in a room, metres (1.23016)
+ok    on the floor (anchored to the deck), metres up (-0.0199992)
+ok    steps out onto the ground (1)
+ok    beside the hull, feet above ground m (-6.91731e-05)
+ok    the hull stops a ray from outside (0.8)
+-- 22 m tug in orbit: wheels turn it, the engine pushes it, the jump drive takes it to the moon
+ok    aboard in orbit (0)
+ok    in free fall the generator gives 1 g at the helm (1.00034)
+ok    at the helm the controls are taken (1)
+ok    pitch on the stick turns the nose, degrees (11.1578)
+ok    assist stops the turn when the stick is let go, rad/s (0.00393137)
+ok    full throttle for 5 s changes the velocity, m/s (36.8132)
+ok    and burns propellant, kg (200.309)
+ok    stands up beside the helm (0)
+ok    a jump to the moon is accepted (range test preset) (0)
+ok    arrives once, at the target (it keeps its velocity through the jump), metres off (24.4355)
+ok    in real time: spool 20 s and transit 2 s, seconds (22)
+ok    and announces it only once (1)
+ok    the person stayed where they stood aboard, metres (0.0089532)
+ok    and is carried in the world with the ship (0)
+-- Tug: repair, damage, sleep through a jump, save and reload mid-transit
+ok    a worn pump is replaced, minutes of work (20)
+ok    a heavy hit breaches the engine room (0)
+ok    and a patch seals it (15)
+ok    no sleep while flying under power without a route (0)
+ok    sleep while coasting in orbit, and the orbit goes on (m) (174399)
+ok    jump planned (0)
+ok    the saved state reads back (0)
+ok    byte-identical after reading back (4939)
+ok    the repair persists (new serial) (0)
+ok    sleeping, it arrives (17)
+ok    and the sleep ends at the arrival (spool left and transit), seconds slept (17)
+ok    exactly once (0)
+ok    at the target (orbital velocity kept during the last chunk), metres (727.37)
+-- 12 m aircraft: rolls, lifts and flies on its wings
+ok    accelerates down the ground on its wheels, m/s (139.6)
+ok    and climbs away on its wings, metres (164.581)
+-- 400 m capital: a step, pieces from far and from a corridor
+FAIL  a step stays within a 120 Hz frame, ms worst (10.311)
+      far: 0 pieces (1 proxies); corridor corridor_0_0: 0 pieces, 87 rooms, 0 sets, 0 required
+ok    5 km out: the merged stand-in, no rooms (1)
+ok    inside with doors shut: its own rooms, no exterior, sets (0)
+-- 12 m aircraft: damage and repair from the ground (no walkable room: serviced from outside)
+      hit tank_bay: through the structure, hole 0.8800 m2, 1 parts, 1 lines
+ok    from the ground the breached tank bay is in reach (R) (6)
+ok    the hole shows on the hull (2)
+      tank_bay: breach patched; tank_bay: 1 connections restored; wing_starboard needs no repair; (25 min)
+ok    patched and the feed reconnected: a patch on the hull, ship time passed (1500)
+ok    nothing left to repair there (0)
+-- trees: found as the card draws them, solid to the hull, felled when pushed past what they hold
+ok    found temperate forest (0.71875)
+      95 woody plants within 40 m (91 trees), 14.9 ms, again from the cache 0.28 ms, 465 cells known
+ok    a wood has trees within 40 m (91)
+ok    each stands on the ground, 15 cm in, with a plausible size (95)
+ok    the same trees from a fresh finder (from the cell alone) (95)
+ok    finding them costs, ms (14.8765)
+ok    a felled tree is gone, and the ecology remembers its cell (1)
+ok    the light aircraft stands clear of trees, a trunk ahead (0)
+      aircraft under 35% throttle: moved 2.00 m, 0.00 m/s, 1 trunks touching, 8 kN, 0 felled
+ok    the trunk holds the thrusting aircraft (touching, none felled) (1)
+ok    it stops at the trunk, m moved (2.00131)
+ok    the 40 m hybrid stands clear of trees, a trunk ahead (0)
+      hybrid at 25 m/s: 2 felled (felled a 6 m tree (58265 kN against 11 kN)), now 15.3 m/s
+ok    94 t at 25 m/s fells what it hits, the ecology remembers (2)
+ok    the trunk ahead is down (0)
+ok    without a finder no trees (tests, the moon) (0)
+1 FAILED
+
+43/45 Test #42: asset_stream ............................***Failed   10.66 sec
+==911==LeakSanitizer has encountered a fatal error.
+==911==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1
+==911==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)
+
+44/45 Test #45: asset_blender ...........................   Passed   14.79 sec
+45/45 Test #44: asset_py ................................   Passed   28.24 sec
+
+93% tests passed, 3 tests failed out of 45
+
+Total Test time (real) =  60.45 sec
+
+The following tests FAILED:
+	 37 - vessel (Failed)
+	 42 - asset_stream (Failed)
+	 43 - asset_damage (Failed)
