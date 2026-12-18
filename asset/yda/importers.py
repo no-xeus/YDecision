@@ -13,6 +13,9 @@ Scene: meshes [Part(name, P (V,3), T (F,3), uv (F,3,2) or None, material (F,) in
 Material: name, albedo (linear rgb factor), rough, metal, ao (1), alpha; maps: albedo (sRGB rgb), rough, metal, ao,
   normal (tangent space, +x right, +y up in the image; `normal_y` -1 for DirectX maps), height (with `bump` metres).
   Maps are float arrays (h, w, c) in 0..1, loaded once; grey images are read as RGB, grey with alpha as RGBA.
+  UDIM: an MTL map named with `<UDIM>` (or `.1001.`) reads every tile 1001-1099 beside it as a Tiled map; tile
+  1001 + col + 10 * row covers u in [col, col + 1) and v up the image in [row, row + 1), as in Blender. Tiles the
+  UVs reach but the folder lacks are reported in `dropped`; yda.transfer.sample picks the tile per point.
   dropped: what the file asks for that the native format has no slot for (emission, opacity, other material
   extensions), as short phrases; the build records them per source and the validator warns (IMPORT_DROPPED).
 """
@@ -21,6 +24,40 @@ import numpy as np
 from . import png
 
 BLENDER_FORMATS = ('.fbx', '.blend', '.dae', '.ply', '.stl', '.abc', '.usd', '.usda', '.usdc', '.usdz', '.x3d')
+
+
+class Tiled:
+    """UDIM tiles {(col, row): image (h, w, c)}; indexing (img[..., :3]) applies to every tile."""
+    def __init__(self, tiles):
+        self.tiles = dict(tiles)
+        self.shape = next(iter(self.tiles.values())).shape
+
+    def __getitem__(self, idx): return Tiled({k: v[idx] for k, v in self.tiles.items()})
+
+    def numbers(self): return sorted(1001 + c + 10 * r for c, r in self.tiles)
+
+
+def udim_tile(uv):
+    """(col, row) of each image-coordinate uv (v down): row counts up the image, as UDIM numbers do."""
+    uv = np.asarray(uv, float)
+    return np.floor(uv[..., 0]).astype(np.int64), np.floor(1 - uv[..., 1]).astype(np.int64)
+
+
+_UDIM = re.compile(r'<UDIM>|(?<=\.)1001(?=\.)')
+
+
+def _udim(path, blender, inputs):
+    """Every tile file of a UDIM name (<UDIM> or .1001.) -> Tiled, or None when the name is not one."""
+    d, name = os.path.split(path)
+    if not _UDIM.search(name): return None
+    tiles = {}
+    for n in range(1001, 1100):
+        p = os.path.join(d, _UDIM.sub(str(n), name, count=1))
+        if os.path.exists(p):
+            inputs.append(p); k = n - 1001
+            tiles[(k % 10, k // 10)] = _image(p, blender, p)
+    if not tiles: raise ValueError('%s: no UDIM tiles (1001-1099) found' % path)
+    return Tiled(tiles)
 
 
 class Part:
@@ -42,7 +79,9 @@ class Material:
 
     def describe(self):
         return dict(name=self.name, albedo=[round(float(x), 4) for x in self.albedo], rough=round(float(self.rough), 4),
-                    metal=round(float(self.metal), 4), maps={k: list(v.shape) for k, v in self.maps.items()})
+                    metal=round(float(self.metal), 4), maps={k: list(v.shape) for k, v in self.maps.items()},
+                    **({'udim': {k: v.numbers() for k, v in self.maps.items() if isinstance(v, Tiled)}}
+                       if any(isinstance(v, Tiled) for v in self.maps.values()) else {}))
 
 
 class Scene:
@@ -100,6 +139,8 @@ def _mtl(path, blender, inputs):
         if '-bm' in opts and opts.index('-bm') + 1 < len(opts): scale = float(opts[opts.index('-bm') + 1])
         if not opts: return None, scale
         p = os.path.join(base, opts[-1].replace('\\', '/'))   # options come first, the file name last
+        tiled = _udim(p, blender, inputs)
+        if tiled is not None: return tiled, scale
         inputs.append(p)
         return _image(p, blender, p), scale
     pbr_rough = set()
@@ -127,7 +168,8 @@ def _mtl(path, blender, inputs):
         elif key in ('map_ka', 'map_ao'): cur.maps['ao'] = tex(rest)[0][..., :1]
         elif key in ('map_bump', 'bump', 'norm', 'map_kn'):
             img, scale = tex(rest)
-            if img.shape[-1] >= 3 and np.ptp(img[..., :3].reshape(-1, 3).mean(0)) > 0.05 or key in ('norm', 'map_kn'):
+            one = next(iter(img.tiles.values())) if isinstance(img, Tiled) else img
+            if one.shape[-1] >= 3 and np.ptp(one[..., :3].reshape(-1, 3).mean(0)) > 0.05 or key in ('norm', 'map_kn'):
                 cur.maps['normal'] = img[..., :3]; cur.normal_scale = scale
             else:
                 cur.maps['height'] = img[..., :1]; cur.bump = 0.002 * scale
@@ -180,7 +222,22 @@ def load_obj(path, blender=None):
         if has_uv:
             uv = np.asarray(UV, float); uv[..., 1] = 1 - uv[..., 1]   # OBJ v runs up the image
         s.parts.append(Part(o, V, np.asarray(T, np.int64), uv, M))
+    _missing_tiles(s)
     return s
+
+
+def _missing_tiles(s):
+    """UDIM tiles a material's faces reach (by their centres) that its maps lack: reported in Material.dropped."""
+    for mi, mat in enumerate(s.materials):
+        tiled = {k: v for k, v in mat.maps.items() if isinstance(v, Tiled)}
+        if not tiled: continue
+        cs = [p.uv[p.material == mi].mean(1) for p in s.parts if p.uv is not None and (p.material == mi).any()]
+        if not cs: continue
+        col, row = udim_tile(np.concatenate(cs))
+        reached = {1001 + c + 10 * r for c, r in zip(col.tolist(), row.tolist())}
+        for k, v in sorted(tiled.items()):
+            lack = sorted(reached - set(v.numbers()))
+            if lack: mat.dropped.append('UDIM %s tiles missing %s' % (k, ' '.join(map(str, lack))))
 
 
 # ---- glTF 2.0

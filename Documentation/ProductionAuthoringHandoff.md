@@ -167,7 +167,13 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
 6. Point `--by creator` reviews at the creator only; production approval is theirs.
 7. **PA5 open cases** (noted 2026-12-18; done so far: `yd-asset uv`, `yd-asset bakecheck`, validator TANGENT_FRAME,
    UV_PADDING, UV_STRETCH, the `--no-cache` bake fix):
-   * UDIM authoring and its conversion to the native atlas or trim representation (§16); no code yet.
+   * Done in part: UDIM sources into the native atlas. An MTL map named `<UDIM>` (or `.1001.`) reads its tiles
+     (1001-1099, Blender's numbering) as `importers.Tiled`; `transfer.sample` takes each point from its tile
+     (clamped at tile edges), so an `{"import": ...}` material projects onto the regenerated atlas like any other.
+     Tiles the faces reach but the folder lacks warn IMPORT_DROPPED and draw the factor alone. Test:
+     `test_udim_tiles_into_the_atlas`. Not done: UDIM through glTF (no convention) or through Blender conversions
+     (FBX, .blend: its glTF export does not carry tiles); conversion to trim strips. The atlas keeps one texture
+     per asset, so a UDIM set loses density in conversion: it does not reach the brief's densities (next item).
    * Done: bakes on mirrored parts and bleeding at chart borders. `bakecheck` reports border and interior bleeding
      apart and the share of mirrored frames; tests in `test_bakecheck`. Packing unmirrors reflected charts, so
      mirrored parts bake as the original does (no texel sharing between halves: open if texture space requires it).
@@ -186,8 +192,16 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
      or 2 channels, so a grey base colour with alpha crashed the build and a grey metallic-roughness map gave an
      empty channel; they are read as RGB/RGBA now. No existing recipe imports a material look, so no asset changes.
      Carrying emission or cutout opacity is engine work (a new texture slot and shader path): a separate decision.
-   * MSF-33 UVs against the brief: the ailerons and flaps warn UV_STRETCH (71–82% of their surface over 2:1), and the
-     exterior gets about 25–64 px/m where the brief asks 512–1,024 px/m (`yd-asset uv`).
+   * MSF-33 UVs against the brief (measured 2026-12-18; creator decisions needed, nothing in the study changed):
+     - Stretch: the control-surface lofts keep the loft's parameter grid as UVs, which shears on tapered, swept
+       surfaces. Built beside the study with `"uv": "box"` on the loft parts: aileron 82% -> 0% of surface over 2:1,
+       flap 71% -> 0%, rudder and pitch flap 0% (p95 1.12-1.30). One line per part in `tools/msf33/recipes.py`.
+     - Density: trim mode fits each chart's short side into its material's strip (`uv.trim`), so a panel a few metres
+       tall lands at 25-60 px/m whatever the recipe asks. The brief's 512-1,024 px/m exterior (2,048-4,096 panels,
+       4,096 controls) cannot come from one texture per asset (352 m2 of graphite at 512 px/m is about 90 Mpx).
+       It needs either tiling detail textures at physical scale over low-density unique maps (a new texture layer in
+       the format and `shaders/asset.frag`, which samples three slots through one UV set) or geometry cut into
+       strip-height bands for trim sheets. Engine and format decision.
 8. Done: **Benchmark D leaf nondeterminism** (found 2026-12-18 by the first real Claude session through the MCP server).
    Cause: the exact boolean is multithreaded. Repeat runs gave the same triangles (as a set) in a different vertex, face
    and loop order, with coordinates differing by about 1e-8 m, and the simplifier breaks ties by order (4 GLB variants

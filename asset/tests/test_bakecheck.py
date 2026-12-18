@@ -218,6 +218,41 @@ class Imported(unittest.TestCase):
         self.assertLess(abs(np.median(orm[:, 1]) - 64), 4, np.median(orm[:, 1]))
         self.assertLess(np.median(orm[:, 2]), 4)
 
+    def test_udim_tiles_into_the_atlas(self):
+        # Three 1 m squares side by side and one above, UVs one UDIM tile each (u 0..1, 1..2; v up 0..1, 1..2):
+        # 1001 red, 1002 blue, 1011 green, 1012 absent. In the built atlas each square must keep its tile's colour
+        # (sRGB 200 stays 200), and the build must say 1012 is missing.
+        d = os.path.join(self.tmp.name, 'udim'); os.makedirs(d, exist_ok=True)
+        col = {1001: (200, 30, 30), 1002: (30, 30, 200), 1011: (30, 200, 30)}
+        for n, c in col.items():
+            with open(os.path.join(d, 'skin.%d.png' % n), 'wb') as f: f.write(_png(np.broadcast_to(np.uint8(c), (8, 8, 3)), 0))
+        squares = {(0, 0): 1001, (1, 0): 1002, (0, 1): 1011, (1, 1): 1012}
+        P, T, UV = [], [], []
+        for (cx, cy), n in squares.items():
+            k = len(P)
+            P += [[cx, cy, 0], [cx + 1, cy, 0], [cx + 1, cy + 1, 0], [cx, cy + 1, 0]]
+            T += [[k, k + 1, k + 2], [k, k + 2, k + 3]]
+            q = np.array([[cx, -cy + 1], [cx + 1, -cy + 1], [cx + 1, -cy], [cx, -cy]], float)   # image convention, v down
+            UV += [q[[0, 1, 2]], q[[0, 2, 3]]]
+        obj = os.path.join(d, 'skin.obj')
+        importers.write_obj(obj, np.array(P, float), np.array(T), uv=np.array(UV), material='paint', mtl={'Kd': [1, 1, 1], 'map_Kd': 'skin.<UDIM>.png'})
+        r = _recipe(obj, 'paint', id='bk_udim', collision={"mode": "none"})
+        rep = build.build(r, self.tmp.name, texture_max=128, preview=False, log=QUIET, cache=Off(), blender=None)
+        c = self.dropped(rep)
+        self.assertIsNotNone(c, rep['checks']); self.assertIn('UDIM albedo tiles missing 1012', c['msg'])
+        a = export.read(rep['file']); L = a['lods'][0]; size = a['meta']['texture']['size']
+        fmt, _, data = a['textures']['albedo'][0]
+        img = texture.decode(fmt, data, size)[..., :3].astype(float)
+        from yda.raster import coverage
+        I = L['I'].astype(np.int64); centre = L['P'][I].mean(1) - bakecheck.offset(rep['file'])   # back to the source frame
+        for (cx, cy), n in squares.items():
+            f = np.flatnonzero((np.floor(centre[:, 0]) == cx) & (np.floor(centre[:, 1]) == cy))
+            sub = np.zeros(len(I), bool); sub[f] = True
+            mask = coverage(L['UV0'][I[sub]] * size, size, size) > 0
+            got = np.median(img[mask], 0)
+            want = col.get(n, (255, 255, 255))                   # the missing tile: the factor alone (Kd 1)
+            self.assertLess(np.abs(got - want).max(), 6, (n, got))
+
     def test_imported_normal_map_orientation(self):
         # A constant tangent-space normal leaning 0.3 along red, then along green (glTF: +x right, +y up the image).
         # On the quad, red must lean the surface towards +x, green towards +y (the image's top).

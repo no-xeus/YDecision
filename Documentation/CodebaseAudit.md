@@ -301,6 +301,9 @@ No save format changed: follower and inceptor values are ordinary joint values.
   and grey + alpha images kept 1 or 2 channels (a grey + alpha base colour crashed the build; a grey
   metallic-roughness map read as an empty channel). Risk: emission and cutout opacity stay unsupported by the file
   and the engine; the warning only makes the loss visible.
+  PA5 UDIM (2026-12-18): `importers.Tiled`, `udim_tile`, MTL `<UDIM>`/`.1001.` tile sets, `transfer.sample` per tile
+  (clamped), missing tiles in IMPORT_DROPPED; test `test_udim_tiles_into_the_atlas`; Python 129 OK, CTest 50/50.
+  Risk: glTF and Blender-converted sources carry no tiles; a UDIM set is resampled into one atlas and loses density.
   §25: `yda/mcp_server.py` (`yd-asset mcp`), tests `test_mcp_server` (9), evaluation AuthoringMCP.md. Since 0.2.0 each
   call is a child process in its own group (progress from YD_PROGRESS log lines, heartbeat, cancel kills the group).
   Risk: tool schemas are written beside argparse and can drift.

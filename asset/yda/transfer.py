@@ -24,12 +24,27 @@ class Source:
 
 
 def sample(img, uv):
-    """img (h, w, c) float, uv (k, 2) with u across and v down the rows -> (k, c), bilinear, repeating."""
+    """img (h, w, c) float, uv (k, 2) with u across and v down the rows -> (k, c), bilinear, repeating. A UDIM map
+    (importers.Tiled) samples each point in its own tile, clamped at the tile's edge; a missing tile gives 1 (the
+    material's factor alone)."""
+    from .importers import Tiled, udim_tile
+    if isinstance(img, Tiled):
+        uv = np.asarray(uv, float); col, row = udim_tile(uv)
+        out = np.ones((len(uv), img.shape[-1]))
+        for (c, r), tile in img.tiles.items():
+            s = (col == c) & (row == r)
+            if s.any(): out[s] = _bilinear(tile, np.column_stack([uv[s, 0] - c, uv[s, 1] + r]), clamp=True)
+        return out
+    return _bilinear(img, uv)
+
+
+def _bilinear(img, uv, clamp=False):
     h, w = img.shape[:2]
     x = uv[:, 0] * w - 0.5; y = uv[:, 1] * h - 0.5
     x0 = np.floor(x).astype(np.int64); y0 = np.floor(y).astype(np.int64)
     fx = (x - x0)[:, None]; fy = (y - y0)[:, None]
-    X0, X1, Y0, Y1 = x0 % w, (x0 + 1) % w, y0 % h, (y0 + 1) % h
+    if clamp: X0, X1, Y0, Y1 = np.clip(x0, 0, w - 1), np.clip(x0 + 1, 0, w - 1), np.clip(y0, 0, h - 1), np.clip(y0 + 1, 0, h - 1)
+    else: X0, X1, Y0, Y1 = x0 % w, (x0 + 1) % w, y0 % h, (y0 + 1) % h
     return (img[Y0, X0] * (1 - fx) * (1 - fy) + img[Y0, X1] * fx * (1 - fy) + img[Y1, X0] * (1 - fx) * fy + img[Y1, X1] * fx * fy)
 
 
