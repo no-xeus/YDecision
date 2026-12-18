@@ -67,8 +67,9 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
     auto angle=[&](const Value& v){ return number(v,"turn",-360,360); };
     const auto& format=property(*doc,"format",Value::String).s;
     const bool local=format=="yd-relief/2";
+    const bool clearings=local && doc->get("clearings");
     if (!doc->is(Value::Object) || (!local && format!="yd-relief/1") ||
-        doc->members.size()!=(local ? 8u : 5u)) fail("expected yd-relief/1 or yd-relief/2");
+        doc->members.size()!=(local ? (clearings ? 9u : 8u) : 5u)) fail("expected yd-relief/1 or yd-relief/2");
     Settings settings{unsigned(number(*doc,"uploads",8,64,true)),number(*doc,"pixels",.5,2),{}};
     auto frame=[&](const Value& v) {
         return settings.region->anchor.at(body.radius,glm::dvec2(vector(v,"offset",2)),angle(v));
@@ -130,6 +131,20 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
             field->clearings.push_back(Clearing::vault(rock.position(edited)-body.pos,rock.rotation(),
                                                        rock.mesh=="arch",rock.mesh=="crossing"));
     }
+    if (clearings) {
+        const auto& cuts=property(*doc,"clearings",Value::Array).items;
+        if (cuts.size()+field->clearings.size()>Clearing::limit) fail("clearing capacity");
+        auto edited=body;
+        edited.geology=field;
+        for (auto& cut:cuts) {
+            if (!cut.is(Value::Object) || cut.members.size()!=3) fail("expected three clearing fields");
+            auto f=frame(cut);
+            glm::dvec2 half(vector(cut,"half",2));
+            if (half.x<=0 || half.y<=0 || half.x>40 || half.y>40) fail("clearing half range");
+            auto origin=f.up*(body.radius+edited.height(f.up));
+            field->clearings.push_back({origin,glm::cross(f.forward,f.up),f.forward,half});
+        }
+    }
     body.geology=field;
     body.high+=expansion;
     body.low-=expansion;
@@ -153,6 +168,13 @@ inline std::string describe(const Region& region,const Body& b,const Weather& we
         out.begin_object().field("pitch_m",2*t.radius/Geology::N).field("min_m",double(*lo)).field("max_m",double(*hi));
         vec("origin_m",t.origin);
         vec("forward",t.forward);
+        out.end_object();
+    }
+    out.end_array().key("clearings").begin_array();
+    for (const auto& cut:b.geology->clearings) {
+        out.begin_object().field("half_width_m",cut.half.x).field("half_length_m",cut.half.y);
+        vec("origin_m",cut.centre);
+        vec("forward",cut.along);
         out.end_object();
     }
     out.end_array().key("formations").begin_array();

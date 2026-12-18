@@ -1,4 +1,5 @@
 #include "ecology.h"
+#include "vegetation.h"
 #include "landing_trial.h"
 #include <sstream>
 #include <cstdio>
@@ -29,6 +30,13 @@ int main(int argc,char** argv) {
                flight.first_contact,ship.legs,glm::length(ship.vel),stats.rescued,stats.built,stats.collision_ms,stats.waited);
         if (!flight.landed() || glm::length(ship.vel)>.1) return 6;
     }
+    Vegetation forest(world,&state);
+    auto atGrade=b.pos+d*(b.radius+b.height(d));
+    if (!forest.near(atGrade,16).empty()) return 12;
+    auto outside=forest.near(atGrade,50);
+    if (outside.empty() || !state.edits().empty()) return 13;
+    for (auto& tree:outside)
+        if (b.geology->clearings.back().contains(tree.root+.15*tree.up-b.pos)) return 14;
     auto ground=b.height(d);
     if (!state.apply({1,0,Ecology::Action::Crash,d})) return 7;
     b.scars=state.scars();

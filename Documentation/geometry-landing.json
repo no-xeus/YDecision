@@ -2,6 +2,7 @@
   "format":"yd-relief/2", "uploads":64, "pixels":0.85, "density":1,
   "anchor":{"up":[-0.36507317168676862,-0.71071874260111101,-0.60133222783255091],"forward":[0,1,0]},
   "camera":[0,-64],
+  "clearings":[{"offset":[0,-69],"turn":0,"half":[24,34]}],
   "stamps":[
     {"offset":[0,-64],"profile":"sculpt","turn":0,"radius":22,"height":1.25,"seed":3,"erosion":0},
     {"offset":[0,-64],"profile":"soil","turn":0,"radius":19,"height":0.07,"seed":78,"erosion":4},

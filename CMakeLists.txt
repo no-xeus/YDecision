@@ -314,3 +314,10 @@ target_include_directories(landing_test PRIVATE src)
 target_link_libraries(landing_test PRIVATE sim craft)
 add_test(NAME landing COMMAND landing_test "${CMAKE_SOURCE_DIR}/Documentation/geometry-landing.json" "${CMAKE_BINARY_DIR}/assets/geometry")
 set_tests_properties(landing PROPERTIES FIXTURES_REQUIRED formations)
+
+add_executable(yd-relief tools/yd_relief.cpp)
+target_include_directories(yd-relief PRIVATE src)
+target_link_libraries(yd-relief PRIVATE sim craft)
+add_test(NAME transect COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/transect_test.py"
+  $<TARGET_FILE:yd-relief> "${CMAKE_SOURCE_DIR}/Documentation/geometry-landing.json" "${CMAKE_BINARY_DIR}/assets/geometry")
+set_tests_properties(transect PROPERTIES FIXTURES_REQUIRED formations)

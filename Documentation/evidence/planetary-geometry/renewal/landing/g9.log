@@ -1,0 +1,13 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+grass selection and 512 detail slots, 0 errors
+group 0 mean 0.001674 max 0.094266 m
+group 1 mean 0.001534 max 0.065135 m
+group 2 mean 0.001213 max 0.117601 m
+group 3 mean 0.001610 max 0.013502 m
+group 4 mean 0.007363 max 0.336585 m
+stamp displacement mean 0.000006628 max 0.000107465 m across 20480 points
+branch socket max miss 0.000000015 plant heights, frond 5856 crown 9017 of 20480 UVs, 0 errors
+0 differing UVs on 160x128 grid, four woody kinds
+0 errors across 20480 samples on AMD Radeon RX 9070 XT (RADV GFX1201)
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+terminal contact step 855, 4 legs, rescues 0, impact 0

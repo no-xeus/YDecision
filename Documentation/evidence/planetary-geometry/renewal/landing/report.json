@@ -1,0 +1,67 @@
+{
+  "approach": {
+    "frames": 900,
+    "cpu_ms": [
+      0.7023,
+      1.1636,
+      1.5304
+    ],
+    "gpu_ms": [
+      6.1701,
+      7.7906,
+      7.9522
+    ],
+    "wall_ms": [
+      6.2904,
+      7.9748,
+      8.2488
+    ],
+    "pending_frames": 84,
+    "peak_wait_ms": 23.033199,
+    "peak_resident": 1360,
+    "peak_queue": 16,
+    "peak_vram": 1669906432,
+    "peak_assets_pending": 0,
+    "peak_draw_calls": 323,
+    "peak_dispatches": 4
+  },
+  "terminal": {
+    "frames": 720,
+    "cpu_ms": [
+      0.9924,
+      1.3402,
+      1.5593
+    ],
+    "gpu_ms": [
+      5.8556,
+      6.0063,
+      6.0986
+    ],
+    "wall_ms": [
+      6.0417,
+      6.3306,
+      6.56
+    ],
+    "pending_frames": 0,
+    "peak_wait_ms": 6.105415,
+    "peak_resident": 1376,
+    "peak_queue": 4,
+    "peak_vram": 1669906432,
+    "peak_assets_pending": 0,
+    "peak_draw_calls": 327,
+    "peak_dispatches": 4
+  },
+  "contact_frame": 1327,
+  "end": {
+    "frame": "1619",
+    "scripted": "0",
+    "altitude_m": "1.041",
+    "legs": "4",
+    "speed_m_s": "2.45092e-07",
+    "rescues": "0",
+    "tiles_built": "4",
+    "collision_ms": "19.0201",
+    "waits": "0",
+    "terrain_pending": "0"
+  }
+}
