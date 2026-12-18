@@ -69,3 +69,21 @@ Capture each of forest, recovery and canyon in a separate process with the same 
 Each 257² grid costs 264,196 bytes in a single allocation per stamped body, at most 16,908,544 bytes per body. An unstamped body gets no grid allocation. Each frame buffer adds 3,080 bytes for up to 64 transforms. Sky projects axes into the map basis using double precision in src/relief_stamps.h. The GPU uses float dot products in that basis and bilinear sampling in shaders/stamps.glsl. The CPU rejects distant tiles and radii below the layer's nominal texel width. The finest map has 3.90625 m spacing at its centre. Sub-texel occluders, moving scars, buildings and shell interiors need other shadow paths.
 
 To reproduce the comparison, render geometry-alpine, geometry-snow and geometry-canyon in separate processes using the canopy procedure above for 473f744 and the current build. Run `python -B tools/geometry_foliage.py build/shadow-ref build/shadow-test alpine snow canyon`. Run world_gpu_test for a separate numerical comparison of three overlapping grids near a cube corner. It measures the displacement term before addition to the float base height. Texel placement, filtering and final shadow boundaries have additional error.
+
+## Local placement and inspection
+
+Use [geometry-local.json](geometry-local.json) to place terrain and rock meshes around a double-precision anchor on the legacy planet. The v1 survey still uses the original nine views at each of five heights. The v2 example creates one region with five cameras.
+
+    cmake --build build --target yd formations region_test -j6
+    build/region_test Documentation/geometry-local.json build/assets/geometry
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --shots build/local --only geometry-local --relief Documentation/geometry-local.json --size 2560x1440 --validate
+    python -B tools/geometry_report.py build/local
+    python -B tools/geometry_compare.py build/local-empty build/local
+
+For build/local-empty repeat the capture using [the empty recipe](evidence/planetary-geometry/region/empty.json). Keep lighting, camera location and heading fixed. The camera height follows the resulting ground. When comparing another pair of recipes, choose a camera outside both edits or leave its grade unchanged. The comparator rejects pose drift. Use geometry-local-3 for a single walking capture, or --overlay 3 for a separate LOD inspection. The 90 m view looks down 1.18 radians to show nearby work.
+
+The yd-relief/2 object requires format, uploads, pixels, density, anchor, camera, stamps and formations. Budget and stamp parameter limits are the same as v1. The anchor takes two nonparallel three-vectors. The engine normalizes up as a direction from the planet centre, projects forward onto the tangent plane and computes right as forward cross up. Vector components have absolute limit 10,000. Camera and offset arrays contain metres [right, forward] in that plane, each between −10,000 and 10,000. A position is the normalized sum of radius times up and the two tangent displacements. The local heading is reprojected there. Turn uses right-handed degrees about the local outward normal.
+
+Each stamp replaces spot with offset. Each formation takes offset, turn and mesh. Up to 32 arch or tunnel instances reuse the corresponding .yda at unit scale with their pivots on the modified grade. Apply a cut stamp separately to open an entrance. The example uses a 44 m radius and a −5.7 m centre cut. Both the render preview and the region regression resolve identical placement transforms. The test walks the supplied route with static proxies in Jolt. It is specific to the example. There is no general clearance guarantee, live world import or automatic clipping of overlapping assemblies.
+
+The geometry-local.json output has format yd-inspection/1. Ground elevations are metres above the reference radius. The camera offset is the displacement term. Each grid reports its body-relative origin, pitch and displacement extrema. Mesh positions are absolute world metres. Water depths at the camera and formation pivots sample initial Weather at zero seconds. These sample points cannot rule out flooding elsewhere or later. Density is uniform across this preview. The example sets it to zero to isolate the excavation.

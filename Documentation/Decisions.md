@@ -75,3 +75,4 @@
 |DEFERRED|Volumetric editing, GPU occlusion and optional ray acceleration backend|Keep AMD raster support. No NVIDIA extension required.|
 |IMPLEMENTED|Canopy cards reuse interpolated atmospheric lighting beyond 24 m. Prune impossible candidate leaf cells.|P3 identities and indirect buffers unchanged. Retain pixel lighting near the eye and per-fragment terrain shadows.|
 |IMPLEMENTED|Reuse immutable relief grids for mountain shadows. Reject out-of-map and sub-texel tiles on the CPU.|Keep the existing map refresh schedule. No new device features. Dynamic damage needs a separate invalidation policy.|
+|EXPERIMENTAL|Use a double tangent frame for yd-relief/2 placement and fixed .yda pivots at the edited grade.|Preserve v1 camera paths. Validate offsets and mesh names before publishing the field. Log initial water depth to expose flooded cuts.|

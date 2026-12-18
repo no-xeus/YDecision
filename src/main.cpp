@@ -311,6 +311,12 @@ static void shots(const Options& o, World& world) {
         auto text=craft::json::read_file(o.relief.empty() ? YD_RELIEF : o.relief);
         if (!text) throw std::runtime_error("cannot read relief recipe");
         config=survey::recipe(world.bodies.front(),spots,*text);
+        if (config.region) {
+            if (o.only!="geometry" && o.only!="geometry-local" &&
+                !(o.only.size()==16 && o.only.starts_with("geometry-local-") && o.only.back()>='0' && o.only.back()<='4'))
+                throw std::invalid_argument("yd-relief/2 uses geometry-local views 0 to 4");
+        } else if (o.only.starts_with("geometry-local"))
+            throw std::invalid_argument("geometry-local requires a yd-relief/2 recipe");
     }
     Gpu gpu(nullptr, o.size, false, o.validate);
     Renderer r(gpu, world);
@@ -916,7 +922,29 @@ static void shots(const Options& o, World& world) {
         survey::device(gpu);
         const auto& b = world.bodies.front();
         trials.reserve(std::size(survey::sites));
-        for (auto site : survey::sites) {
+        if (config.region) {
+            const auto& region=*config.region;
+            auto& state=trials.emplace_back(b.radius);
+            state.weather.emplace(b);
+            std::ofstream report(o.shots+"/geometry-local.json");
+            report << survey::describe(region,b,*state.weather) << '\n';
+            if (!report.flush()) throw std::runtime_error("cannot write geometry inspection");
+            std::vector<Prop> formations;
+            uint32_t id=0x6a020000;
+            for (const auto& rock:region.formations) {
+                auto path=o.assets+"/geometry/"+rock.mesh+".yda";
+                if (!std::filesystem::exists(path)) throw std::runtime_error("build the formations target");
+                formations.push_back({r.assets().add(path),++id,rock.position(b),rock.rotation()});
+            }
+            for (int k=0;k<5;++k) {
+                // At 90 m keep the nearby site in frame, even for small cuts.
+                double down=k==2 ? 1.18 : survey::pitch[k];
+                Scene v{camera_at(b,region.camera.up,survey::altitude[k],region.camera.forward,down)};
+                v.props=formations;
+                v.ecology=&state;
+                all.push_back({"geometry-local-"+std::to_string(k),v});
+            }
+        } else for (auto site : survey::sites) {
             auto& state=trials.emplace_back(b.radius);
             state.weather.emplace(b);
             state.civilisation.found(*state.weather,spots[6].cam.pos-b.pos);

@@ -1,0 +1,61 @@
+#include "geometry_recipe.h"
+#include <cstdio>
+
+int main(int argc,char** argv) {
+    if (argc!=3) return 1;
+    auto text=craft::json::read_file(argv[1]);
+    if (!text) return 2;
+    World world;
+    auto& b=world.bodies[0];
+    auto base=b;
+    auto settings=survey::recipe(b,{},*text);
+    if (!settings.region || settings.region->formations.size()!=2 || b.geology->count()!=3) return 3;
+    auto& area=*settings.region;
+    Weather weather(b);
+    auto report=survey::describe(area,b,weather);
+    auto again=base;
+    auto replay=survey::recipe(again,{},*text);
+    if (report!=survey::describe(*replay.region,again,Weather(again)) || !craft::json::parse(report)) return 4;
+    if (base.height(area.camera.up)!=b.height(area.camera.up)) return 5;
+    auto old=b.geology;
+    auto high=b.high;
+    for (auto [key,replacement]:std::initializer_list<std::pair<std::string,std::string>>{
+            {"[0,1,0]","[0,0,0]"},{"[0,-36]","[1]"},{"[0,-36]","[0,10001]"},
+            {"tunnel","../ship"},{"[10,-12]","[1,2,3]"},{"offset","spot"},{"shelf","unknown"}}) {
+        auto malformed=*text;
+        malformed.replace(malformed.find(key),key.size(),replacement);
+        try { survey::recipe(b,{},malformed); return 6; }
+        catch (const std::invalid_argument& e) { if (!craft::json::parse(e.what())) return 7; }
+        if (b.geology!=old || b.high!=high) return 8;
+    }
+    // The preview and Jolt consume identical double positions and rotations.
+    Sim sim(world);
+    std::vector<Fixed> rocks;
+    for (const auto& rock:area.formations) {
+        auto proxy=load_proxy(std::string(argv[2])+"/"+rock.mesh+".yda");
+        if (!proxy || proxy->movable) return 9;
+        rocks.push_back({proxy,rock.position(b),rock.rotation()});
+    }
+    sim.fixed(rocks);
+    auto& camera=area.camera;
+    auto& frame=area.formations.front().frame;
+    auto centre=rocks.front().pos;
+    if (std::abs(base.height(frame.up)-b.height(frame.up)-5.7)>.001) return 10;
+    sim.enter(b.pos+camera.up*(b.radius+b.height(camera.up)),camera.forward);
+    sim.want({.move={0,1}});
+    bool crossed=false;
+    for (int i=0;i<3200;++i) {
+        sim.step();
+        auto p=sim.person_now();
+        if (i%32==0 && weather.water(glm::normalize(p.feet-b.pos),0).depth>0) return 13;
+        if (!crossed && std::abs(glm::dot(p.feet-centre,frame.forward))<.08) {
+            double gap=sim.ray(p.eyes,p.eyes+frame.up*6.)*6;
+            if (!(gap>.25 && gap<6 && b.altitude(p.feet)<.2)) return 11;
+            printf("clearance above eyes %.4f m\n",gap);
+            crossed=true;
+        }
+    }
+    double z=glm::dot(sim.person_now().feet-centre,frame.forward);
+    printf("exit %.3f m beyond centre, %u rescues\n",z,unsigned(sim.stats.rescued));
+    return crossed && z>36 && !sim.stats.rescued ? 0 : 12;
+}

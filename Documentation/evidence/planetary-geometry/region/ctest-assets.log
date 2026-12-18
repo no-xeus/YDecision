@@ -1,0 +1,9 @@
+Test project /tmp/yd-geometry/build
+    Start 51: asset_py
+1/2 Test #51: asset_py .........................   Passed   10.08 sec
+    Start 52: asset_blender
+2/2 Test #52: asset_blender ....................   Passed    2.64 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =  12.73 sec

@@ -2,13 +2,36 @@
 #include "craft/json.h"
 #include "geology.h"
 #include "travel.h"
+#include "weather.h"
 #include <algorithm>
 #include <stdexcept>
+#include <optional>
 
 namespace survey {
+struct Frame {
+    glm::dvec3 up, forward;
+
+    Frame at(double radius, glm::dvec2 offset, double turn=0) const {
+        auto right=glm::cross(forward,up);
+        auto normal=glm::normalize(up*radius+right*offset.x+forward*offset.y);
+        auto tangent=glm::normalize(forward-normal*glm::dot(forward,normal));
+        return {normal,glm::angleAxis(glm::radians(turn),normal)*tangent};
+    }
+};
+struct Formation {
+    std::string mesh;
+    Frame frame;
+    glm::dvec3 position(const Body& b) const { return b.pos+frame.up*(b.radius+b.height(frame.up)); }
+    glm::dquat rotation() const { return glm::quatLookAt(frame.forward,frame.up); }
+};
+struct Region {
+    Frame anchor, camera;
+    std::vector<Formation> formations;
+};
 struct Settings {
     unsigned uploads=64;
     double pixels=.85;
+    std::optional<Region> region;
 };
 
 // Strict survey-only import. Publish once before Streamer, Sim and Weather
@@ -31,35 +54,108 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
         if (!(low<=n && n<=high) || (integer && std::floor(n)!=n)) fail(std::string("range ")+key);
         return n;
     };
-    if (!doc->is(Value::Object) || doc->members.size()!=5 ||
-        property(*doc,"format",Value::String).s!="yd-relief/1") fail("expected yd-relief/1");
-    Settings settings{unsigned(number(*doc,"uploads",8,64,true)),number(*doc,"pixels",.5,2)};
+    auto vector=[&](const Value& v,const char* key,int n) {
+        const auto& a=property(v,key,Value::Array).items;
+        if (a.size()!=size_t(n)) fail(std::string("dimension ")+key);
+        glm::dvec3 out(0);
+        for (int i=0;i<n;++i) {
+            if (!a[i].is(Value::Number) || !(std::abs(a[i].n)<=10000)) fail(std::string("range ")+key);
+            out[i]=a[i].n;
+        }
+        return out;
+    };
+    auto angle=[&](const Value& v){ return number(v,"turn",-360,360); };
+    const auto& format=property(*doc,"format",Value::String).s;
+    const bool local=format=="yd-relief/2";
+    if (!doc->is(Value::Object) || (!local && format!="yd-relief/1") ||
+        doc->members.size()!=(local ? 8u : 5u)) fail("expected yd-relief/1 or yd-relief/2");
+    Settings settings{unsigned(number(*doc,"uploads",8,64,true)),number(*doc,"pixels",.5,2),{}};
+    auto frame=[&](const Value& v) {
+        return settings.region->anchor.at(body.radius,glm::dvec2(vector(v,"offset",2)),angle(v));
+    };
+    if (local) {
+        auto& region=settings.region.emplace();
+        const auto& anchor=property(*doc,"anchor",Value::Object);
+        if (anchor.members.size()!=2) fail("expected anchor up and forward");
+        auto up=vector(anchor,"up",3), heading=vector(anchor,"forward",3);
+        if (!(glm::length(up)>1e-8 && glm::length(heading)>1e-8)) fail("zero anchor axis");
+        up=glm::normalize(up);
+        auto right=glm::cross(glm::normalize(heading),up);
+        if (!(glm::length(right)>1e-6)) fail("parallel anchor axes");
+        region.anchor={up,glm::cross(up,glm::normalize(right))};
+        region.camera=region.anchor.at(body.radius,glm::dvec2(vector(*doc,"camera",2)));
+        const auto& rocks=property(*doc,"formations",Value::Array).items;
+        if (rocks.size()>32) fail("formation capacity");
+        for (const auto& rock:rocks) {
+            if (!rock.is(Value::Object) || rock.members.size()!=3) fail("expected three formation fields");
+            const auto& mesh=property(rock,"mesh",Value::String).s;
+            if (mesh!="arch" && mesh!="tunnel") fail("unknown formation "+mesh);
+            region.formations.push_back({mesh,frame(rock)});
+        }
+    }
     auto density=float(number(*doc,"density",0,2));
     auto field=std::make_shared<Geology>();
     field->density=density;
     double expansion=0;
     auto& stamps=property(*doc,"stamps",Value::Array).items;
-    if (stamps.size()>64) fail("stamp capacity");
+    if (stamps.size()>Geology::limit) fail("stamp capacity");
     for (auto& v:stamps) {
         if (!v.is(Value::Object) || v.members.size()!=7) fail("expected seven stamp fields");
         auto& name=property(v,"profile",Value::String).s;
         constexpr std::string_view names[]={"sculpt","glacial","gorge","dune","shelf","drift","soil","cut"};
         auto index=std::find(std::begin(names),std::end(names),name);
         if (index==std::end(names)) fail("unknown profile "+name);
-        auto slot=size_t(number(v,"spot",8,13,true));
-        auto& c=places.at(slot).cam;
-        auto up=glm::normalize(c.pos-body.pos);
-        auto direction=glm::angleAxis(number(v,"turn",-360,360)*glm::radians(1.),up)*c.forward();
+        Frame location;
+        if (local) location=frame(v);
+        else {
+            auto slot=size_t(number(v,"spot",8,13,true));
+            if (slot>=places.size()) fail("survey spot unavailable");
+            auto& c=places[slot].cam;
+            auto up=glm::normalize(c.pos-body.pos);
+            location={up,glm::angleAxis(glm::radians(angle(v)),up)*c.forward()};
+        }
         auto radius=number(v,"radius",1,10000);
         auto height=number(v,"height",-std::min(500.,radius),std::min(500.,radius));
         expansion+=2*std::abs(height);
         if (expansion>1500) fail("cumulative height envelope");
-        field->add(body,{up,direction,radius,height,Geology::Profile(index-names),
+        field->add(body,{location.up,location.forward,radius,height,Geology::Profile(index-names),
                    uint32_t(number(v,"seed",0,4294967295.,true)),unsigned(number(v,"erosion",0,128,true))});
     }
     body.geology=field;
     body.high+=expansion;
     body.low-=expansion;
     return settings;
+}
+
+inline std::string describe(const Region& region,const Body& b,const Weather& weather) {
+    craft::json::Writer out;
+    auto vec=[&](const char* key,glm::dvec3 v) {
+        out.key(key).begin_array().value(v.x).value(v.y).value(v.z).end_array();
+    };
+    out.begin_object().field("format","yd-inspection/1").field("radius_m",b.radius)
+        .field("camera_ground_m",b.height(region.camera.up))
+        .field("camera_water_depth_m",weather.water(region.camera.up,0).depth)
+        .field("camera_offset_m",b.geology->offset(region.camera.up*b.radius));
+    vec("camera_up",region.camera.up);
+    vec("camera_forward",region.camera.forward);
+    out.key("stamps").begin_array();
+    for (const auto& t:b.geology->layers()) {
+        auto [lo,hi]=std::minmax_element(t.grid.begin(),t.grid.end());
+        out.begin_object().field("pitch_m",2*t.radius/Geology::N).field("min_m",double(*lo)).field("max_m",double(*hi));
+        vec("origin_m",t.origin);
+        vec("forward",t.forward);
+        out.end_object();
+    }
+    out.end_array().key("formations").begin_array();
+    for (const auto& rock:region.formations) {
+        out.begin_object().field("mesh",rock.mesh)
+            .field("ground_m",b.height(rock.frame.up))
+            .field("water_depth_m",weather.water(rock.frame.up,0).depth);
+        vec("position_world_m",rock.position(b));
+        vec("forward",rock.frame.forward);
+        vec("up",rock.frame.up);
+        out.end_object();
+    }
+    return out.end_array().end_object().str();
 }
 }

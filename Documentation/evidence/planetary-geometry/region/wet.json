@@ -1,0 +1,14 @@
+{
+  "format":"yd-relief/2", "uploads":64, "pixels":0.85, "density":0,
+  "anchor":{"up":[-0.36259411002895,-0.711575,-0.60181935059228],"forward":[0,1,0]},
+  "camera":[0,-36],
+  "stamps":[
+    {"offset":[0,0],"profile":"cut","turn":0,"radius":44,"height":-5.7,"seed":3,"erosion":0},
+    {"offset":[-23,5],"profile":"glacial","turn":-17,"radius":19,"height":8,"seed":64,"erosion":12},
+    {"offset":[17,28],"profile":"shelf","turn":30,"radius":14,"height":5,"seed":42,"erosion":8}
+  ],
+  "formations":[
+    {"mesh":"tunnel","offset":[0,0],"turn":0},
+    {"mesh":"arch","offset":[10,-12],"turn":26}
+  ]
+}

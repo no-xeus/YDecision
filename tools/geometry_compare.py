@@ -5,7 +5,7 @@ from pathlib import Path
 import struct
 import sys
 
-from geometry_report import report
+from geometry_report import LOCAL, report
 
 SITES = ("forest", "alpine", "canyon", "arch", "dunes", "snow", "cave", "recovery", "damage")
 STILLS = {f"geometry-{s}-{n}" for s in SITES for n in range(5)}
@@ -19,7 +19,7 @@ def pose_hash(path):
         if row["frame"] != i:
             raise ValueError(f"{path} frame sequence")
         pose = struct.pack("<8d", *row["eye"], *row["rotation"], row["fov"])
-        if path.stem in STILLS:
+        if path.stem in STILLS or path.stem in LOCAL:
             if i == 0:
                 first = pose
             if pose != first:
@@ -32,9 +32,13 @@ def pose_hash(path):
 
 def check(folder):
     data = report(folder)
-    if set(data) != STILLS | {"turns", "descent"}:
+    if set(data) == LOCAL:
+        images = LOCAL
+    elif set(data) == STILLS | {"turns", "descent"}:
+        images = IMAGES
+    else:
         raise ValueError("unexpected scene list")
-    for image in IMAGES:
+    for image in images:
         file = folder / (image + ".png")
         with file.open("rb") as f:
             header = f.read(24)
@@ -45,6 +49,8 @@ def check(folder):
 
 def compare(before, after):
     ref, trial = check(before), check(after)
+    if ref.keys() != trial.keys():
+        raise ValueError("different surveys")
     result = {}
     for key, sample in trial.items():
         name = key+".jsonl"

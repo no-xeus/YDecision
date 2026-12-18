@@ -24,6 +24,9 @@ class ReplayTest(unittest.TestCase):
                 pose_hash(p)
             with self.assertRaises(ValueError):
                 report(Path(folder))
+            p = p.rename(p.with_name("geometry-local-0.jsonl"))
+            with self.assertRaises(ValueError):
+                pose_hash(p)
             p.rename(p.with_name("turns.jsonl"))
             self.assertNotEqual(pose_hash(p.with_name("turns.jsonl")), original)
 
