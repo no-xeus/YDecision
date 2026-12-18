@@ -55,6 +55,8 @@ foreach(s terrain.vert terrain.frag thing.vert thing.frag asset.vert asset.frag 
   set(extra_shader_deps)
   if(s STREQUAL "flora.comp")
     list(APPEND extra_shader_deps shaders/reserve.glsl shaders/scars.glsl)
+  elseif(s STREQUAL "flora.vert")
+    list(APPEND extra_shader_deps shaders/crown.glsl)
   elseif(s STREQUAL "flora.frag")
     list(APPEND extra_shader_deps shaders/leaves.glsl)
   elseif(s STREQUAL "terrain.vert")
@@ -269,7 +271,7 @@ endif()
 set(parity ${CMAKE_BINARY_DIR}/spv/parity.comp.inc)
 add_custom_command(OUTPUT ${parity}
   COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=c -o ${parity} ${CMAKE_SOURCE_DIR}/shaders/parity.comp
-  DEPENDS shaders/parity.comp shaders/stamps.glsl shaders/leaves.glsl shaders/scars.glsl shaders/reserve.glsl shaders/height.glsl shaders/biome.glsl shaders/community.h shaders/flora_hash.h VERBATIM)
+  DEPENDS shaders/parity.comp shaders/crown.glsl shaders/stamps.glsl shaders/leaves.glsl shaders/scars.glsl shaders/reserve.glsl shaders/height.glsl shaders/biome.glsl shaders/community.h shaders/flora_hash.h VERBATIM)
 add_executable(world_gpu_test EXCLUDE_FROM_ALL tests/world_gpu_test.cpp src/gpu.cpp ${parity})
 target_include_directories(world_gpu_test PRIVATE src ${CMAKE_BINARY_DIR}/spv)
 target_link_libraries(world_gpu_test PRIVATE world thirdparty)

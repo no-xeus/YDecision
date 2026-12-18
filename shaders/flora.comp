@@ -131,7 +131,12 @@ void main() {
             p.up = normalize(mix(up, n, .35));
             p.seed = h2;
             float fade = smoothstep(GRASS_FAR - 14, GRASS_FAR, away);
-            p.look = 0u | wet << 4 | uint(dry * 15) << 8 | uint(fade * 255) << 12;
+            // A ground-layer variant of the same P3 cell. Clusters follow
+            // woody habitat and moisture, independently of the size roll.
+            float grove = smoothstep(.22,.7,extra.y) * smoothstep(.24,.62,extra.x);
+            float patchiness = clumps(face,float(gx)/5,float(gy)/5);
+            bool frond = float(flora_next(h2)&65535u) < 65536.*grove*patchiness;
+            p.look = (frond ? 1u : 0u) | wet << 4 | uint(dry * 15) << 8 | uint(fade * 255) << 12;
             if (!seen(at + up * p.size * .5, p.size + .5)) continue;
             put(away < GRASS_NEAR ? 0u : 1u, p);
         } else {
@@ -156,7 +161,10 @@ void main() {
             float fade = smoothstep(TREES_FAR - 220, TREES_FAR, away);
             p.look = kind | wet << 4 | uint(clamp(1 - extra.x * 1.4, 0, 1) * 15) << 8 | uint(fade * 255) << 12;
             if (!seen(at + up * tall * .5, tall * .6 + 1)) continue;
-            put(away < TREES_NEAR * (kind == 3u ? .5 : 1) ? 2u : 3u, p);
+            // Spread the change of silhouette over a band fixed to the
+            // plant, so a moving camera never switches a whole ring at once.
+            float limit = TREES_NEAR - 40.*float((flora_next(h2)>>16)&255u)/255.;
+            put(away < limit * (kind == 3u ? .5 : 1) ? 2u : 3u, p);
         }
     }
 }

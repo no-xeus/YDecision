@@ -10,6 +10,7 @@
 #include "flora_hash.h"
 #include "reserve.glsl"
 #include "leaves.glsl"
+#include "crown.glsl"
 layout(local_size_x=64) in;
 struct Sample {
     vec3 point;
@@ -24,6 +25,8 @@ struct Sample {
     uint fine, parent, mask, leafMismatch;
     vec2 tangent;
     float offset;
+    vec3 socket;
+    float reach, split, frond, crown;
 };
 layout(buffer_reference, scalar) buffer Samples { uvec4 draws[4]; StampBatch stamps; Sample data[]; };
 layout(push_constant, scalar) uniform Push { Samples samples; } pc;
@@ -43,6 +46,17 @@ void main() {
     for (uint species = 0u; species < 4u; ++species)
         if (leafCoverage(uv, species, false) != leafCoverage(uv, species, true))
             s.leafMismatch |= 1u << species;
+    // Exercise every scaffold on each woody kind. A strong bend makes
+    // sockets evaluated on a continuous curve miss the three straight rings.
+    uint kind = i%4u, branch = i/4u%8u;
+    vec3 up = vec3(0,1,0), ax = vec3(1,0,0), ay = cross(up,ax);
+    vec3 r = rand3(s.seed + branch*104729u);
+    Bough tree = bough(kind,branch,r,up,ax,ay,vec3(.14,0,-.08),.11);
+    s.socket = tree.base;
+    s.reach = length(tree.tip-tree.base);
+    s.split = length(tree.fork-mix(tree.base,tree.tip,.57));
+    s.frond = frondLight(uv);
+    s.crown = crownLight(uv*2.-1.,kind==1u ? .29 : 0.,float(s.seed&255u));
     s.offset = 0.;
     vec3 ray = normalize(vec3(1.,s.tangent));
     for (uint j=0; j<pc.samples.stamps.count; ++j)

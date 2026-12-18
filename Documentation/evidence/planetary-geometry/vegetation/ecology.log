@@ -1,0 +1,19 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=1.223 flora_compute=0.550 flora_draw=0.984 water=0.000 compute_peak=0.552 ms flora_patches=139 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/ecology/122.png  ecology forest edge                 271 patches, complete after  660 ms, 4.05 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=2.132 flora_compute=0.549 flora_draw=0.774 water=0.000 compute_peak=0.552 ms flora_patches=145 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/ecology/123.png  ecology plain                       284 patches, complete after  494 ms, 4.56 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=2.172 flora_compute=0.545 flora_draw=0.177 water=0.000 compute_peak=0.551 ms flora_patches=155 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/ecology/124.png  ecology dunes                       292 patches, complete after  604 ms, 4.51 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=3.598 flora_compute=0.547 flora_draw=0.022 water=0.000 compute_peak=0.549 ms flora_patches=195 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/ecology/125.png  ecology snowline                    393 patches, complete after  836 ms, 5.55 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=2.172 flora_compute=0.545 flora_draw=0.055 water=0.000 compute_peak=0.550 ms flora_patches=123 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/ecology/126.png  ecology coast                       237 patches, complete after  534 ms, 4.15 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=1.927 flora_compute=0.610 flora_draw=1.480 water=0.000 compute_peak=0.616 ms flora_patches=132 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/ecology/127.png  ecology river                       277 patches, complete after  536 ms, 5.30 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=1.876 flora_compute=1.060 flora_draw=1.056 water=0.000 compute_peak=1.066 ms flora_patches=139 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/ecology/128.png  ecology clearing                    271 patches, complete after  558 ms, 5.21 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=1.337 flora_compute=1.052 flora_draw=1.198 water=0.000 compute_peak=1.056 ms flora_patches=139 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/ecology/129.png  ecology recruitment                 271 patches, complete after  116 ms, 4.76 ms on the card
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=2.242 flora_compute=0.548 flora_draw=0.682 water=0.000 compute_peak=0.551 ms flora_patches=145 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/ecology/130.png  ecology midnight comparison         284 patches, complete after  421 ms, 4.92 ms on the card

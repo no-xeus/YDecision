@@ -1,0 +1,34 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+weather storm h=337 cloud=0.95 rain=0.803 snow=0.00 wind=4.34 Q=309.67 depth=0.00
+weather calm overcast h=451 cloud=0.83 rain=0.031 snow=0.00 wind=1.99 Q=411.26 depth=0.00
+weather sunlight h=782 cloud=0.13 rain=0.000 snow=0.74 wind=2.90 Q=6.71 depth=0.00
+weather snowline h=1440 cloud=0.91 rain=0.589 snow=467.32 wind=4.79 Q=355.56 depth=0.00
+bank -0.441464646465 0.712806132119 -0.544992095296 offset 0.515
+weather flooded bank h=480 cloud=0.97 rain=2.445 snow=0.00 wind=3.84 Q=304.42 depth=2.79
+weather coast h=699 cloud=0.57 rain=0.000 snow=37.19 wind=10.28 Q=0.06 depth=0.00
+weather open ocean h=1337 cloud=0.21 rain=0.000 snow=0.00 wind=4.93 Q=0.00 depth=3661.27
+weather underwater h=1424 cloud=0.14 rain=0.000 snow=0.00 wind=1.37 Q=0.00 depth=10.43
+tails weather storm wall=4.093/5.464/7.540 cpu=3.917/4.788/4.958 card=3.560/4.937/4.970 ms (p50/p99/max) assets=0.000 ms props=0 drawn=0 draws=0 triangles=0 casters=0 shadow_triangles=0 resident=0.0 MiB
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=2.106 flora_compute=0.550 flora_draw=0.695 water=0.104 compute_peak=0.553 ms flora_patches=147 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/weather/131.png  weather storm                       286 patches, complete after  637 ms, 3.30 ms on the card
+tails weather calm overcast wall=4.052/5.702/7.470 cpu=3.970/4.687/4.793 card=3.500/4.927/4.937 ms (p50/p99/max) assets=0.000 ms props=0 drawn=0 draws=0 triangles=0 casters=0 shadow_triangles=0 resident=0.0 MiB
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=2.163 flora_compute=0.544 flora_draw=0.658 water=0.106 compute_peak=0.547 ms flora_patches=147 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/weather/132.png  weather calm overcast               286 patches, complete after  122 ms, 3.26 ms on the card
+tails weather sunlight wall=3.800/5.506/5.920 cpu=3.704/4.769/5.678 card=3.363/4.658/4.673 ms (p50/p99/max) assets=0.000 ms props=0 drawn=0 draws=0 triangles=0 casters=0 shadow_triangles=0 resident=0.0 MiB
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=2.118 flora_compute=0.545 flora_draw=0.603 water=0.102 compute_peak=0.547 ms flora_patches=147 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/weather/133.png  weather sunlight                    286 patches, complete after  113 ms, 3.08 ms on the card
+tails weather snowline wall=4.984/8.206/9.572 cpu=4.287/6.748/6.846 card=4.927/5.703/5.735 ms (p50/p99/max) assets=0.000 ms props=0 drawn=0 draws=0 triangles=0 casters=0 shadow_triangles=0 resident=0.0 MiB
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=3.633 flora_compute=0.540 flora_draw=0.022 water=0.082 compute_peak=0.544 ms flora_patches=195 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/weather/134.png  weather snowline                    393 patches, complete after  659 ms, 3.61 ms on the card
+tails weather flooded bank wall=4.852/9.054/11.562 cpu=4.764/7.652/8.724 card=4.392/5.186/5.236 ms (p50/p99/max) assets=0.000 ms props=0 drawn=0 draws=0 triangles=0 casters=0 shadow_triangles=0 resident=0.0 MiB
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=1.747 flora_compute=0.551 flora_draw=1.479 water=0.312 compute_peak=0.554 ms flora_patches=143 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/weather/135.png  weather flooded bank                261 patches, complete after  515 ms, 4.06 ms on the card
+tails weather coast wall=4.106/18.930/23.143 cpu=3.963/6.931/7.396 card=3.916/6.412/6.429 ms (p50/p99/max) assets=0.000 ms props=0 drawn=0 draws=0 triangles=0 casters=0 shadow_triangles=0 resident=0.0 MiB
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=4.097 flora_compute=0.538 flora_draw=0.058 water=0.113 compute_peak=0.546 ms flora_patches=118 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/weather/136.png  weather coast                       221 patches, complete after  413 ms, 3.25 ms on the card
+tails weather open ocean wall=2.603/4.167/4.191 cpu=0.426/0.668/0.803 card=2.575/3.823/3.854 ms (p50/p99/max) assets=0.000 ms props=0 drawn=0 draws=0 triangles=0 casters=0 shadow_triangles=0 resident=0.0 MiB
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=2.491 flora_compute=0.000 flora_draw=0.000 water=0.074 compute_peak=0.000 ms flora_patches=0 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/weather/137.png  weather open ocean                  106 patches, complete after  176 ms, 1.97 ms on the card
+tails weather underwater wall=4.348/4.818/5.434 cpu=4.324/4.787/4.815 card=3.787/4.381/4.614 ms (p50/p99/max) assets=0.000 ms props=0 drawn=0 draws=0 triangles=0 casters=0 shadow_triangles=0 resident=0.0 MiB
+AMD Radeon RX 9070 XT (RADV GFX1201) 1280x720 mean16 ground=3.006 flora_compute=0.356 flora_draw=0.000 water=0.132 compute_peak=0.358 ms flora_patches=144 memory=1418/15141 MiB
+/home/noxeus/.config/.YD/build/advanced-flora/weather/138.png  weather underwater                  277 patches, complete after  545 ms, 3.57 ms on the card

@@ -23,34 +23,38 @@ layout(location = 0) out vec4 color;
 
 #include "leaves.glsl"
 
-// Outline of a whole tree seen from the side (mode 3) or from above (mode 4).
-float outline(vec2 uv, uint species, bool above) {
-    float rough = h21(uv * 14) * .18 + h21(uv * 37) * .1;
-    if (above) return length(uv - .5) * 2 < .9 - rough ? 1 : 0;
-    float x = abs(uv.x - .5) * 2, y = uv.y;
-    if (species == 1u) return (x < .04 && y < .3) || (y > .15 && x < (1.02 - y) * 1.05 - rough * .6) ? 1 : 0;
-    if (species == 2u) return (x < .05 && y < .8) || (y > .74 && y < .97 && x < 1 - rough - pow(abs(y - .86) * 8, 2) * .2) ? 1 : 0;
-    float low = species == 3u ? .0 : .28, mid = species == 3u ? .45 : .66, r = species == 3u ? .5 : .36;
-    float e = length(vec2(x * .9, (y - mid) / r));
-    return (x < .045 && y < mid && species != 3u) || (y > low && e < 1 - rough) ? 1 : 0;
+// Continuous, elongated grain on close bark.
+float grain(vec2 p) {
+    vec2 i = floor(p), f = smoothstep(vec2(0),vec2(1),fract(p));
+    return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),
+               mix(h21(i+vec2(0,1)),h21(i+vec2(1)),f.x),f.y);
 }
 
 void main() {
-    uint m = mode & 15u, species = mode >> 4;
+    uint m = mode & 15u, species = (mode >> 4) & 15u;
     if (m == 2u && leafCoverage(card.xy, species, false) < .5) discard;
-    if ((m == 3u || m == 4u) && outline(card.xy, species, m == 4u) < .5) discard;
+    float variation = 1.;
+    if (m == 3u) {
+        float taper = species == 1u ? .29*(1.-abs(dot(up_in,normalize(from_camera)))) : 0.;
+        variation = crownLight(card.xy,taper,float(mode>>8));
+        if (variation == 0.) discard;
+    }
+    if (m == 5u) {
+        variation = frondLight(card.xy);
+        if (variation == 0.) discard;
+    }
     vec3 n = normalize(normal);
-    if (!gl_FrontFacing && m != 2u) n = -n;
+    if (!gl_FrontFacing && m != 2u && m != 3u && m != 4u) n = -n;
     vec3 sun = pc.sun.xyz, up = normalize(up_in);
     float far = length(from_camera);
     float pixel = far * 2 * pc.up.w / pc.back.w;
     float facing = dot(n, sun);
     // Through a leaf or blade some of the sun comes, and both sides of a card are lit.
-    bool thin = m == 0u || m == 2u || m >= 3u;
+    bool thin = m == 0u || m == 2u || m == 3u || m == 5u;
     float light = thin ? max(abs(facing), 0) * (facing > 0 ? 1 : .55) : max(facing, 0);
     float ao = card.z;
     vec3 sunny = incident, sky = ambient, left = extinction, air = inscatter;
-    if (m < 2u || far < 24.) {
+    if (m < 2u || m == 5u || far < 24.) {
         vec3 high;
         if (!light_at(from_camera, sunny, sky, high)) sunny = sky = vec3(0);
         air = through_air(from_camera / far, far, 5, left);
@@ -58,11 +62,14 @@ void main() {
     vec3 centre = pc.frame.map_centre, place = from_camera - centre;
     float height = length(place) - pc.frame.map_radius;
     if (light > 0) light *= over_mountains(normalize(place), height, pixel);
-    vec3 base = albedo;
+    vec3 base = albedo * variation;
     if (m == 1u) {
-        float groove=card.x*94.+.5*sin(card.y*15.)+.22*sin(card.y*35.);
-        float ridge=pow(abs(sin(groove)),.4);
-        base*=mix(.54,1.12,ridge)*(.81+.33*h21(card.xy*vec2(330,32)));
+        vec2 p = card.xy*vec2(62.,9.);
+        p.x += 1.85*grain(p*.32);
+        float ridge = grain(p);
+        float fleck = grain(p*vec2(4.,6.));
+        base *= (.43+.77*smoothstep(.15,.55,ridge+.21*fleck))*(.71+.52*fleck);
+        base *= 1.-.26*clamp(pc.frame.weather.y*.5,0.,1.);
     }
     vec3 around = sky * (.55 + .45 * dot(n, up)) * ao;
     vec3 shine = sunny * light * (.35 + .65 * ao) * (thin && facing < 0 ? vec3(.9, 1.1, .6) : vec3(1));

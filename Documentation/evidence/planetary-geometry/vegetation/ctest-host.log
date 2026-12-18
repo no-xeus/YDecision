@@ -1,0 +1,13 @@
+Test project /tmp/yd-geometry/build
+    Start 46: asset_fixture
+1/4 Test #46: asset_fixture ....................   Passed    0.15 sec
+    Start 47: asset_assembly
+2/4 Test #47: asset_assembly ...................   Passed    0.13 sec
+    Start 49: asset_stream
+3/4 Test #49: asset_stream .....................   Passed    3.94 sec
+    Start 50: asset_damage
+4/4 Test #50: asset_damage .....................   Passed    0.12 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   4.34 sec

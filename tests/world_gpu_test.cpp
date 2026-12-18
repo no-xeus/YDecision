@@ -22,8 +22,10 @@ struct Sample {
     uint32_t ticket, fine, parent, mask, leafMismatch;
     glm::vec2 tangent;
     float offset;
+    glm::vec3 socket;
+    float reach, split, frond, crown;
 };
-static_assert(sizeof(Sample)==116);
+static_assert(sizeof(Sample)==144);
 
 int main() {
     Gpu gpu(nullptr,{64,64},false,true);
@@ -102,6 +104,8 @@ int main() {
     double worst[5]{}, sum[5]{};
     unsigned errors = batch->count!=3, leafErrors = 0;
     double maxOffset=0, meanOffset=0;
+    unsigned woodyErrors=0, frondPixels=0, crownPixels=0;
+    double maxMiss=0;
     unsigned claims[4][free_slots]{};
     for (unsigned k=0; k<4; ++k)
         if (draws[k].instanceCount != FLORA_CAP[k] || draws[k].firstInstance != FLORA_BASE[k] ||
@@ -113,6 +117,19 @@ int main() {
         maxOffset=std::max(maxOffset,delta);
         meanOffset+=delta/count;
         if (s.leafMismatch) ++leafErrors;
+        // Reconstruct the line segment at the socket height independently
+        // of the GPU branch generator. Check tip/fork and mask bounds too.
+        constexpr double heights[] = {.55,.92,.62,.18};
+        double h=heights[i%4], t=s.socket.y/h;
+        double ring=std::floor(t*3);
+        double lateral=h*glm::mix(ring*ring,(ring+1)*(ring+1),t*3-ring)/9.;
+        double miss=glm::length(glm::dvec2(s.socket.x,s.socket.z)-glm::dvec2(.14,-.08)*lateral);
+        maxMiss=std::max(maxMiss,miss);
+        if (!(t>0 && t<1 && miss<1e-6 && s.reach>.02 && s.reach<1 &&
+              s.split>.01 && s.split<.6 && s.frond>=0 && s.frond<2 && s.crown>=0 && s.crown<2))
+            ++woodyErrors;
+        frondPixels+=s.frond>0;
+        crownPixels+=s.crown>0;
         if (s.mask!=masks[i]) ++errors;
         auto limit = FLORA_CAP[i%4];
         if (s.ticket < limit-free_slots) ++errors;
@@ -129,7 +146,12 @@ int main() {
         for (auto writes : partition) if (writes != 1) ++errors;
     for (int j=0; j<5; ++j) printf("group %d mean %.6f max %.6f m\n",j,sum[j]*5/count,worst[j]);
     printf("stamp displacement mean %.9f max %.9f m across %u points\n",meanOffset,maxOffset,count);
-    errors += leafErrors;
+    // Detect a solid quad or a missing layer without freezing artistic variation.
+    if (frondPixels<count/5 || frondPixels>count/2 || crownPixels<count/4 || crownPixels>count*2/3)
+        ++woodyErrors;
+    printf("branch socket max miss %.9f plant heights, frond %u crown %u of %u UVs, %u errors\n",
+           maxMiss,frondPixels,crownPixels,count,woodyErrors);
+    errors += leafErrors+woodyErrors;
     printf("%u differing UVs on 160x128 grid, four woody kinds\n",leafErrors);
     printf("%u errors across %u samples on %s\n",errors,count,gpu.name.c_str());
     vkDestroyPipeline(gpu.device,pipeline,nullptr);
