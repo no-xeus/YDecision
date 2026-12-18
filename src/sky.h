@@ -21,6 +21,7 @@ public:
 
     // New sizes, and the finished picture and its depth, which the shaders read.
     void resize(VkImageView scene, VkImageView depth);
+    void show_grass(VkImageView view) { show(15, view, fine_); }
     void show_ship(VkImageView map) { show(12, map, smooth_); }   // its shadow, see hull.h
     void show_suit(VkImageView map) { show(13, map, smooth_); }   // the person's, see suit.h
     void show_portrait(uint32_t which, VkImageView view) { show(16 + which, view, which < 2 ? smooth_ : fine_); }   // see portrait.h

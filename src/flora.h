@@ -1,6 +1,6 @@
 #pragma once
 // Grass, shrubs and trees. Nothing about them is kept: each frame the card makes them again from the patches of ground being
-// drawn (shaders/flora.comp) and draws them with four indirect calls (shaders/flora.vert). Which plant stands in which cell
+// drawn (shaders/flora.comp) and draws them with five indirect calls (shaders/flora.vert). Which plant stands in which cell
 // follows from the cell alone (shaders/flora_hash.h), so the processor can find the same trees later, for collision or for
 // remembering one that was cut down.
 #include "gpu.h"
@@ -18,13 +18,15 @@ public:
         float morph_to;
         uint32_t first, face_level, x, y;
         float productivity;
+        uint32_t weather;   // soil wetness and snow, six and five bits respectively
     };
-    static_assert(sizeof(Patch) == 52);
+    static_assert(sizeof(Patch) == 56);
     static constexpr uint32_t MOST = 2048;   // patches with plants in one frame
     static constexpr double RANGE = 1300;    // metres; further off the ground shows the colour of woods
 
     Flora(Gpu& gpu, VkPipelineLayout layout);
     ~Flora();
+    VkImageView grass_view() const { return grass_.view; }
     // Before the frame's commands: where the shaders find this frame's plants, 0 for none.
     VkDeviceAddress prepare(const std::vector<Patch>& patches, const Ecology* ecology);
     void make(VkCommandBuffer cmd) const;    // the compute pass, and a barrier before the plants are drawn
@@ -34,19 +36,22 @@ public:
     // as the shader wrote them (root from the camera, tall, kind). Call with the card idle.
     static inline bool readable = false;
     bool measure=false;
-    uint32_t previous=0;
+    uint32_t previous=0, previous_detail=0;
     struct Drawn { glm::vec3 pos; float size; uint32_t kind; };
     std::vector<Drawn> trees() const;
 
 private:
     struct Head {                        // as FloraBlock
-        uint32_t draws[4][4];
+        uint32_t draws[5][4];
         VkDeviceAddress plants;
         uint32_t count, edits;
-        VkDeviceAddress changes;
+        VkDeviceAddress changes, blades;
+        uint32_t detail[FLORA_DETAIL];
     };
-    static_assert(sizeof(Head) == 88 && sizeof(Ecology::Edit) == 16);
+    static_assert(sizeof(Head) == 112 + FLORA_DETAIL * 4 && sizeof(Ecology::Edit) == 16);
     Gpu& gpu_;
+    Image grass_;
+    Buffer blades_;
     VkPipeline make_ = VK_NULL_HANDLE;
     Buffer block_[Gpu::FRAMES], plants_[Gpu::FRAMES];
     Buffer changes_[Gpu::FRAMES];

@@ -1,7 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-// Plants made from nothing but their seed: grass in clumps of blades, trees of a trunk and cards of leaves, and far away
-// a leader and two projected crown lobes. Which of the four draws this is follows from where the plant lies in the buffer.
+// Seeded grass meshes and crown geometry. Trees have a trunk and sprays of leaves, and far away
+// a leader and two projected crown lobes. Which of the five draws this is follows from where the plant lies in the buffer.
 #include "common.glsl"
 #include "flora_hash.h"
 #include "sets.glsl"
@@ -12,7 +12,7 @@ layout(location = 0) out vec3 from_camera;
 layout(location = 1) out vec3 normal;
 layout(location = 2) out vec3 albedo;
 layout(location = 3) out vec3 card;          // xy: place on a card or blade, z: light that reaches inside
-layout(location = 4) flat out uint mode;     // 0 grass, 1 bark, 2 leaves, 3 far crown, 4 far trunk, 5 frond; species << 4, crown pattern << 8
+layout(location = 4) flat out uint mode;     // 0 grass, 1 bark, 2 leaves, 3 far crown, 4 far trunk, 5 frond, 6 grass asset; species << 4, crown pattern << 8
 layout(location = 5) out vec3 up_out;
 layout(location = 6) out vec3 incident;
 layout(location = 7) out vec3 ambient;
@@ -32,8 +32,12 @@ vec3 sway(vec3 up, float t, float phase, float stiff) {
          + cross(up, normalize(push + vec3(1e-4))) * sin(time * 2.3 + phase) * t * t * stiff * 0.02 * length(push);
 }
 
+#include "grass.glsl"
+
 void main() {
     uint index = gl_InstanceIndex;
+    bool closeGrass = index >= FLORA_PLANTS;
+    if (closeGrass) index = pc.frame.flora.detail[index-FLORA_PLANTS];
     uint draw = index >= FLORA_BASE[3] ? 3u : index >= FLORA_BASE[2] ? 2u : index >= FLORA_BASE[1] ? 1u : 0u;
     Plant p = pc.frame.flora.plants.p[index];
     uint species = p.look & 15u;
@@ -52,7 +56,7 @@ void main() {
 
     // Repurpose three near blades for sub-step debris, without increasing
     // the indirect vertex budget. The same cell edits and soil cover apply.
-    if (draw==0u && species==0u && v>=234u && (p.seed & 3u)!=0u) {
+    if (!closeGrass && draw==0u && species!=FROND && v>=234u && (p.seed & 3u)!=0u) {
         uint q=(v-234u)/6u;
         uint piece=q/3u;
         vec3 r=rand3(p.seed+piece*3571u);
@@ -70,10 +74,13 @@ void main() {
         colour*=1.-.33*clamp(pc.frame.weather.y+wet*.5,0.,1.);
         m=1u;
         ext=vec3(c,.75);
+    } else if (draw <= 1u && species != FROND && (closeGrass || v < 234u)) {
+        grassGeometry(p,species,v,c,ax,ay,size,closeGrass,local,n,colour,ext);
+        m = 6u;
     } else if (draw <= 1u) {
         // Trade blade count for curvature. Fronds use eight six-segment
         // strips near the eye and three two-segment strips at a distance.
-        bool frond = species == 1u;
+        bool frond = species == FROND;
         uint segs = (draw == 0u ? 3u : 1u) * (frond ? 2u : 1u);
         uint per = segs * 6u, blade = v / per, seg = (v % per) / 6u;
         vec3 r = rand3(p.seed + blade * 7919u);
@@ -252,7 +259,7 @@ void main() {
     // Atmospheric transport varies slowly over a distant crown. Keep
     // pixel coverage, normals and mountain shadows in the fragment stage.
     incident = ambient = extinction = inscatter = vec3(0);
-    if (m >= 2u && m <= 4u) {
+    if ((m >= 2u && m <= 4u) || m == 6u) {
         vec3 high;
         if (!light_at(from_camera, incident, ambient, high)) incident = ambient = vec3(0);
         float distance_ = max(length(from_camera), .001);

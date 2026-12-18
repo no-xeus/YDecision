@@ -96,3 +96,25 @@ Use the canopy cost check above with 971a4a1 as the reference. The comparator st
 * Each close tree spends 144 vertices on the trunk, 336 on six roots and eight limbs, 144 on triangular forks and 216 on 36 foliage sprays. In shaders/crown.glsl a branch starts on a linear segment between two bent trunk rings. The fork follows the limb, with attached leaf clusters and a separate flutter term. Species determine height, reach, lift and spread. Trunk physics uses the existing upright model. Fine branches, roots and the understory have no added colliders.
 * A stable random switch distance replaces the single 170 m boundary. The 18 distant vertices draw a narrow trunk and two masked crown lobes. Each lobe projects its horizontal and vertical radii using the eye direction. Rounded normals, varying tint and irregular gaps approximate foliage. The depth is still planar. Fade at the outer 1,250 m limit is unchanged.
 * The Vulkan test bends the leader, checks branch sockets against the piecewise linear centreline, bounds limb lengths, measures the two new mask coverages and compares the optimized leaf evaluator against exhaustive lookup. The test samples the shader helpers. It cannot certify the final image or temporal stability.
+
+## Grass assets
+
+[Credits](../CREDITS.md) identify the free CC0 sources. [Input manifest](../models/grass/sources.json) pins each glTF, geometry buffer, diffuse and opacity map by URL and SHA-256. The importer accepts those specific layouts. It works in each mesh's local coordinates, ignoring presentation offsets. A reduced model retains complete, grounded blade components. Only complete seedlings retain detached seed heads. It normalizes height, preserves normals and UVs, groups five seedlings for Bermuda and pads unused triangles with degenerate vertices.
+
+The YDG2 file is 6,312,656 bytes. After the 16-byte header are nine reduced and nine detailed meshes (198 and 2,304 vertex slots each, 32 bytes per vertex) followed by a 2,048² BC7 sRGB atlas with seven levels. Filter colour times alpha in linear light and divide by surviving coverage in the shader. The upper quadrants contain green and dry Grass Medium 01. The lower quadrants contain Grass Medium 02 and Grass Bermuda 01. The art is packaged for the existing indirect Flora path. No .yda, terrain mesh or save format changes.
+
+* After the P3, surface, slope and scar checks, keep the existing woodland frond roll. The remaining grass uses a stable mix of meadow, straw and short forms. Dry savanna favours straw. Riverbank and high moisture favour the taller Medium 02 blades. Cool high ground uses the low Bermuda form as a visual proxy. The original density test still controls which cells can support any grass. Wetness darkens the colour. Snow lowers and partly buries the tufts.
+* The ordinary draw uses three curved masked strips out to 62 m and a reduced mesh out to 24 m. Near the eye the strips contract as a cluster of three detailed meshes grows in between 6 and 2.5 m. The existing seed determines orientation. Wind and contact displacement act on height above the root. When the capped list fills, unclaimed cells keep the strips. This does not affect the save or the number of distinct plants.
+* The extra draw submits at most 512 × 6,912 vertices. It uses up to 2,048 bytes of cell references per frame. The mesh and atlas payloads are 720,576 and 5,592,064 bytes respectively. Survey logs count detail separately from distinct plants. Older captures without grass_detail still report four draws. The per-patch record grew by four bytes.
+
+To stage a fresh pack and compare it with the embedded version, use the commands below. The reproduction needs NumPy and ffmpeg, with network access only for missing sources when explicitly fetched.
+
+    python3 -B models/grass/pack.py build/grass-sources build/grass-preview.bin --fetch
+    cmp models/grass/grass.bin build/grass-preview.bin
+    cmake --build build --target yd grass_test world_gpu_test -j6
+    ctest --test-dir build -R '^grass$' --output-on-failure
+    build/world_gpu_test
+    VK_LAYER_VALIDATE_SYNC=1 build/yd --shots build/grass-meadow --only geometry-local --relief Documentation/evidence/planetary-geometry/grass/meadow.json --size 2560x1440 --validate
+    python3 -B tools/geometry_report.py build/grass-meadow
+
+Repeat with savanna.json and bank.json in different output directories. The cameras sample unmodified terrain at density 1. The test checks the actual biome at each anchor, root extents, normals and UVs for both mesh sets and the atlas layout. It cannot verify every contact on a slope or prevent grass crossing scattered rocks.

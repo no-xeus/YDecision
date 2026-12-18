@@ -24,20 +24,22 @@ struct Sample {
     float offset;
     glm::vec3 socket;
     float reach, split, frond, crown;
+    uint32_t grass, detail;
 };
-static_assert(sizeof(Sample)==144);
+static_assert(sizeof(Sample)==152);
 
 int main() {
     Gpu gpu(nullptr,{64,64},false,true);
     World world;
     constexpr uint32_t count = 20480;
-    auto buffer = gpu.make_buffer(64+sizeof(relief::Batch)+sizeof(Sample)*count,
+    auto buffer = gpu.make_buffer(80+sizeof(relief::Batch)+sizeof(Sample)*count,
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,true);
     auto* draws = static_cast<VkDrawIndirectCommand*>(buffer.mapped);
     constexpr unsigned free_slots = 1024;
     for (unsigned k=0; k<4; ++k)
         draws[k] = {FLORA_CORNERS[k],FLORA_CAP[k]-free_slots,0,FLORA_BASE[k]};
-    auto* batch = reinterpret_cast<relief::Batch*>(draws+4);
+    draws[4] = {3*GRASS_FINE,0,0,FLORA_PLANTS};
+    auto* batch = reinterpret_cast<relief::Batch*>(draws+5);
     auto* samples = reinterpret_cast<Sample*>(batch+1);
     std::vector<double> reference(count);
     auto body=world.bodies.front();
@@ -106,7 +108,9 @@ int main() {
     double maxOffset=0, meanOffset=0;
     unsigned woodyErrors=0, frondPixels=0, crownPixels=0;
     double maxMiss=0;
-    unsigned claims[4][free_slots]{};
+    unsigned claims[4][free_slots]{}, detailClaims[FLORA_DETAIL]{}, grassErrors=0;
+    if (draws[4].instanceCount!=FLORA_DETAIL || draws[4].firstInstance!=FLORA_PLANTS ||
+        draws[4].vertexCount!=3*GRASS_FINE || draws[4].firstVertex) ++grassErrors;
     for (unsigned k=0; k<4; ++k)
         if (draws[k].instanceCount != FLORA_CAP[k] || draws[k].firstInstance != FLORA_BASE[k] ||
             draws[k].vertexCount != FLORA_CORNERS[k] || draws[k].firstVertex != 0) ++errors;
@@ -130,6 +134,8 @@ int main() {
             ++woodyErrors;
         frondPixels+=s.frond>0;
         crownPixels+=s.crown>0;
+        if (s.grass!=grass_kind(s.surface&15u,(s.surface>>12)&15u,i/16u%16u,s.seed>>24)) ++grassErrors;
+        if (s.detail<FLORA_DETAIL) ++detailClaims[s.detail];
         if (s.mask!=masks[i]) ++errors;
         auto limit = FLORA_CAP[i%4];
         if (s.ticket < limit-free_slots) ++errors;
@@ -142,6 +148,9 @@ int main() {
               glm::length(c.woody-s.woody)<1e-5 && glm::length(c.soft-s.soft)<1e-5 && glm::length(c.hard-s.hard)<1e-5 &&
               std::abs(c.trees-s.extra.y)<1e-5 && std::abs(s.extra.x-double(i%16)/15)<1e-5)) ++errors;
     }
+    for (auto writes : detailClaims) if (writes!=1) ++grassErrors;
+    printf("grass selection and %u detail slots, %u errors\n",FLORA_DETAIL,grassErrors);
+    errors+=grassErrors;
     for (auto& partition : claims)
         for (auto writes : partition) if (writes != 1) ++errors;
     for (int j=0; j<5; ++j) printf("group %d mean %.6f max %.6f m\n",j,sum[j]*5/count,worst[j]);

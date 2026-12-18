@@ -14,6 +14,7 @@ layout(set = 0, binding = 11) uniform sampler2D cloud_old_far_tex;
 layout(set = 0, binding = 12) uniform sampler2D ship_tex;         // the ship seen from the sun, see ship.glsl
 layout(set = 0, binding = 13) uniform sampler2D suit_tex;         // the person, the same way
 layout(set = 0, binding = 14) uniform sampler2D props_tex;        // the assets near the camera, the same way (src/assets.h)
+layout(set = 0, binding = 15) uniform sampler2D grass_tex;       // Poly Haven, filtered linear RGB times coverage
 layout(set = 0, binding = 16) uniform sampler2D head_tex;        // the scanned head alone, seen from the sun, finer
 layout(set = 0, binding = 17) uniform sampler2D hair_tex;        // the nearest of its hairs, the same way
 layout(set = 0, binding = 18) uniform sampler2D face_color;      // portrait.bin: the face, then the back of the head

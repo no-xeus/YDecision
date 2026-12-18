@@ -33,6 +33,12 @@ float grain(vec2 p) {
 void main() {
     uint m = mode & 15u, species = (mode >> 4) & 15u;
     if (m == 2u && leafCoverage(card.xy, species, false) < .5) discard;
+    vec3 pigment = albedo;
+    if (m == 6u) {
+        vec4 sample_ = texture(grass_tex,card.xy);
+        if (sample_.a < .38) discard;
+        pigment *= sample_.rgb/sample_.a;
+    }
     float variation = 1.;
     if (m == 3u) {
         float taper = species == 1u ? .29*(1.-abs(dot(up_in,normalize(from_camera)))) : 0.;
@@ -44,17 +50,20 @@ void main() {
         if (variation == 0.) discard;
     }
     vec3 n = normalize(normal);
-    if (!gl_FrontFacing && m != 2u && m != 3u && m != 4u) n = -n;
+    if (m == 6u) {
+        // Keep both sides of each tuft lit from the sky hemisphere.
+        n = normalize(n + up_in*max(.0,.45-dot(n,up_in)));
+    } else if (!gl_FrontFacing && m != 2u && m != 3u && m != 4u) n = -n;
     vec3 sun = pc.sun.xyz, up = normalize(up_in);
     float far = length(from_camera);
     float pixel = far * 2 * pc.up.w / pc.back.w;
     float facing = dot(n, sun);
     // Through a leaf or blade some of the sun comes, and both sides of a card are lit.
-    bool thin = m == 0u || m == 2u || m == 3u || m == 5u;
+    bool thin = m == 0u || m == 2u || m == 3u || m == 5u || m == 6u;
     float light = thin ? max(abs(facing), 0) * (facing > 0 ? 1 : .55) : max(facing, 0);
     float ao = card.z;
     vec3 sunny = incident, sky = ambient, left = extinction, air = inscatter;
-    if (m < 2u || m == 5u || far < 24.) {
+    if (m < 2u || m == 5u || far < (m == 6u ? 3. : 24.)) {
         vec3 high;
         if (!light_at(from_camera, sunny, sky, high)) sunny = sky = vec3(0);
         air = through_air(from_camera / far, far, 5, left);
@@ -62,7 +71,7 @@ void main() {
     vec3 centre = pc.frame.map_centre, place = from_camera - centre;
     float height = length(place) - pc.frame.map_radius;
     if (light > 0) light *= over_mountains(normalize(place), height, pixel);
-    vec3 base = albedo * variation;
+    vec3 base = pigment * variation;
     if (m == 1u) {
         vec2 p = card.xy*vec2(62.,9.);
         p.x += 1.85*grain(p*.32);

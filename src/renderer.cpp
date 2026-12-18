@@ -125,6 +125,7 @@ constexpr VkDeviceSize PATCH_BYTES = sizeof(terrain::Vertex) * terrain::VERTS;
 
 Renderer::Renderer(Gpu& gpu, const World& world) : gpu_(gpu), world_(world), streamer_(world, terrain::SLOTS), sky_(gpu, world), flora_(gpu, sky_.layout), stones_(gpu, world), hull_(gpu), suit_(gpu), portrait_(gpu),
       assets_(gpu, sky_.set_layouts(), Sky::PUSH, Sky::STAGES) {
+    sky_.show_grass(flora_.grass_view());
     sky_.show_ship(hull_.map.view);
     sky_.show_suit(suit_.map.view);
     sky_.show_portrait(0, portrait_.head_map.view);
@@ -433,7 +434,8 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
             glm::length(d.centre - (cam.pos - b.pos)) <= Flora::RANGE + 2 * to / terrain::DETAIL) {
             plants.push_back({p.offset, p.morph_from, p.centre, p.morph_to,
                               d.slot * terrain::VERTS, uint32_t(d.key.face) | (uint32_t(d.key.level) << 8) | (shift << 16), d.key.x, d.key.y,
-                              (b.geology ? b.geology->density : 1.f) * (scene.ecology ? float(Ecology::productivity(scene.ecology->sample(d.centre))) : 1.f)});
+                              (b.geology ? b.geology->density : 1.f) * (scene.ecology ? float(Ecology::productivity(scene.ecology->sample(d.centre))) : 1.f),
+                              uint32_t(p.hydro.y*63+.5f) | (uint32_t(p.hydro.z*31+.5f) << 6)});
         }
     }
 
@@ -498,6 +500,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     sky_.flora = flora_.prepare(plants, scene.ecology);
     last_eye_ = cam.pos;
     stats.plants=flora_.previous;
+    stats.grass_detail=flora_.previous_detail;
     stats.flora_patches = flora_.patches();
     sky_.coverage = weather ? &weather->clouds() : nullptr;
     sky_.wind = sky_.weather = sky_.ocean = sky_.waves = vec4(0);

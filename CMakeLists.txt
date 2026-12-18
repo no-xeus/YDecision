@@ -56,7 +56,7 @@ foreach(s terrain.vert terrain.frag thing.vert thing.frag asset.vert asset.frag 
   if(s STREQUAL "flora.comp")
     list(APPEND extra_shader_deps shaders/reserve.glsl shaders/scars.glsl)
   elseif(s STREQUAL "flora.vert")
-    list(APPEND extra_shader_deps shaders/crown.glsl)
+    list(APPEND extra_shader_deps shaders/crown.glsl shaders/grass.glsl)
   elseif(s STREQUAL "flora.frag")
     list(APPEND extra_shader_deps shaders/leaves.glsl)
   elseif(s STREQUAL "terrain.vert")
@@ -121,6 +121,7 @@ target_compile_options(craft_jolt PRIVATE -Wall -Wextra -Wno-missing-field-initi
 target_link_libraries(craft_jolt PUBLIC craft Jolt PRIVATE sim)
 
 add_executable(yd src/main.cpp src/craft_play.cpp src/menu.cpp src/gpu.cpp src/sky.cpp src/flora.cpp src/stones.cpp src/hull.cpp src/suit.cpp src/portrait.cpp src/assets.cpp src/yard.cpp src/renderer.cpp ${SPV})
+set_source_files_properties(src/flora.cpp PROPERTIES COMPILE_DEFINITIONS GRASS_BIN="${CMAKE_SOURCE_DIR}/models/grass/grass.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/grass/grass.bin")
 set_source_files_properties(src/suit.cpp PROPERTIES COMPILE_DEFINITIONS YD_PROBE="${CMAKE_SOURCE_DIR}/models/studio.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/studio.bin")
 set_source_files_properties(src/portrait.cpp PROPERTIES COMPILE_DEFINITIONS PORTRAIT_BIN="${CMAKE_SOURCE_DIR}/models/portrait.bin" OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/models/portrait.bin")
 target_include_directories(yd PRIVATE ${CMAKE_BINARY_DIR}/spv)
@@ -299,3 +300,10 @@ target_include_directories(region_test PRIVATE src)
 target_link_libraries(region_test PRIVATE sim craft)
 add_test(NAME region COMMAND region_test "${CMAKE_SOURCE_DIR}/Documentation/geometry-local.json" "${CMAKE_BINARY_DIR}/assets/geometry")
 set_tests_properties(region PROPERTIES FIXTURES_REQUIRED formations)
+
+add_executable(grass_test tests/grass_test.cpp)
+target_include_directories(grass_test PRIVATE src)
+target_link_libraries(grass_test PRIVATE sim craft)
+set(grass_views "${CMAKE_SOURCE_DIR}/Documentation/evidence/planetary-geometry/grass")
+add_test(NAME grass COMMAND grass_test "${CMAKE_SOURCE_DIR}/models/grass/grass.bin"
+  "${grass_views}/meadow.json" "${grass_views}/savanna.json" "${grass_views}/bank.json")

@@ -156,7 +156,7 @@ struct Plant {
     float size;          // tall, metres
     vec3 up;             // the way it grows
     uint seed;
-    uint look;           // kind 4 bits, moisture 4, dryness 4, how far it has faded in 8
+    uint look;           // kind 4 bits, moisture 4, dryness 4, fade 8. Ground adds wetness 6, snow 5, detail 1
 };
 layout(buffer_reference, scalar) buffer Plants { Plant p[]; };
 struct FloraEdit { uvec3 cell; float growth; };
@@ -170,13 +170,21 @@ struct FloraPatch {
     uint face_level;     // face, level << 8, lattice shift << 16
     uint x, y;           // its place in the quadtree
     float productivity;
+    uint weather;
 };
+struct GrassVertex {
+    vec3 position, normal;
+    vec2 uv;
+};
+layout(buffer_reference, scalar) readonly buffer GrassMesh { GrassVertex vertex[]; };
 layout(buffer_reference, scalar) buffer FloraBlock {
-    uvec4 draws[4];      // as VkDrawIndirectCommand: grass near, grass far, trees near, trees far
+    uvec4 draws[5];      // grass near/far, trees near/far, close grass detail
     Plants plants;
     uint count;          // patches
     uint edits;
     FloraEdits changes;
+    GrassMesh blades;
+    uint detail[512];   // near grass indices, FLORA_DETAIL in flora_hash.h
     FloraPatch patches[];
 };
 layout(buffer_reference, scalar) readonly buffer Frame {

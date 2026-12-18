@@ -34,7 +34,8 @@ def report(folder):
             installed = sum(x["uploaded"] for x in rows)
             entry.update(
                 visible_plants=rows[-1]["plants"], peak_plants=max(x["plants"] for x in rows),
-                flora_indirect_draws=4 if rows[-1]["flora_patches"] else 0,
+                flora_indirect_draws=(5 if "grass_detail" in rows[-1] else 4) if rows[-1]["flora_patches"] else 0,
+                peak_grass_detail=max((x.get("grass_detail", 0) for x in rows)) if "grass_detail" in rows[-1] else None,
                 flora_dispatches=int(bool(rows[-1]["flora_patches"])),
                 pending_high=max(x["pending"] for x in rows),
                 worker_ms_per_patch=round(sum(x["build_ms"] for x in rows)/installed, 4) if installed else None,

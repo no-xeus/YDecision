@@ -39,7 +39,7 @@ inline void sample(std::ostream& log, int frame, const Camera& c, Renderer& r, G
         << ",\"uploaded\":" << s.uploaded
         << ",\"build_ms\":" << s.build_ms << ",\"latency_ms\":" << s.latency_ms
         << ",\"staging_ms\":" << s.staging_ms << ",\"pending\":" << s.pending
-        << ",\"plants\":" << s.plants << ",\"split_children\":" << s.splits << ",\"merged_parents\":" << s.merges
+        << ",\"plants\":" << s.plants << ",\"grass_detail\":" << s.grass_detail << ",\"split_children\":" << s.splits << ",\"merged_parents\":" << s.merges
         << ",\"flora_patches\":" << s.flora_patches
         << ",\"vram_bytes\":" << gpu.budget().first << "}\n";
 }

@@ -183,3 +183,10 @@ Planet 1000 km radius, moon 250 km at 40 000 km, sun 70 000 km at 15 million km:
 ### Character fitting
 
 F1 → Who you are → Facial detail edits the shared appearance. The default build uses Python 3 and NumPy when available to generate fitted.mesh from the original mesh. Configure with `-DYD_FIT_WARDROBE=OFF` to skip this step. With Blender also available, run `cmake --build build --target check_fit` for the [pose diagnostics](Documentation/Clothing.md).
+
+
+### Grass sources
+
+The build embeds `models/grass/grass.bin` from Git LFS. No downloads during play. To reproduce the pack separately, run
+`python3 -B models/grass/pack.py build/grass-sources build/grass-preview.bin --fetch`
+with NumPy and ffmpeg. Omit `--fetch` to reuse the verified local cache. See [sources and habitat checks](Documentation/PlanetaryGeometry.md#grass-assets) and [credits](CREDITS.md).

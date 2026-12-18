@@ -42,7 +42,15 @@ bool seen(vec3 at, float r) {
 void put(uint kind, Plant p) {
     FloraBlock f = pc.frame.flora;
     uint i = reserve_plant(FloraCounters(f), kind);
-    if (i < FLORA_CAP[kind]) f.plants.p[FLORA_BASE[kind] + i] = p;
+    if (i >= FLORA_CAP[kind]) return;
+    if (kind == 0u && (p.look&15u) != FROND && dot(p.pos,p.pos) < 36.) {
+        uint slot = reserve_plant(FloraCounters(f),4u);
+        if (slot < FLORA_DETAIL) {
+            f.detail[slot] = i;
+            p.look |= 1u << 31;
+        }
+    }
+    f.plants.p[FLORA_BASE[kind] + i] = p;
 }
 
 // Exact lexicographic CPU cell order. A hash collision cannot remove a neighbour.
@@ -136,7 +144,9 @@ void main() {
             float grove = smoothstep(.22,.7,extra.y) * smoothstep(.24,.62,extra.x);
             float patchiness = clumps(face,float(gx)/5,float(gy)/5);
             bool frond = float(flora_next(h2)&65535u) < 65536.*grove*patchiness;
-            p.look = (frond ? 1u : 0u) | wet << 4 | uint(dry * 15) << 8 | uint(fade * 255) << 12;
+            uint kind = frond ? FROND : grass_kind(biome,wet,uint(dry*15),flora_next(h2)>>24);
+            if (!frond) p.up = n;  // align the tuft base with the local grade
+            p.look = kind | wet << 4 | uint(dry * 15) << 8 | uint(fade * 255) << 12 | fp.weather << 20;
             if (!seen(at + up * p.size * .5, p.size + .5)) continue;
             put(away < GRASS_NEAR ? 0u : 1u, p);
         } else {

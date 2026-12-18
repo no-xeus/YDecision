@@ -11,6 +11,11 @@ Needed wherever the game is shared:
   used to fit the scan. https://github.com/USC-ICT/ICT-FaceKit
 - **Poly Haven** HDRIs studio_small_09, kloofendal_overcast_puresky, small_empty_room_1, dikhololo_night, CC0 (no credit needed).
 
+- **Grass geometry and textures**, public domain under [Poly Haven CC0](https://polyhaven.com/license).
+  [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) by Rico Cilliers (models) and Rob Tuytel (photography),
+  [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) and [Grass Bermuda 01](https://polyhaven.com/a/grass_bermuda_01) by Rico Cilliers.
+  The game uses selected blades, grouped seedlings and a packed colour and opacity atlas. The original assets are free from Poly Haven.
+
 Thanks asked for:
 
 - **CMU Graphics Lab Motion Capture Database**, http://mocap.cs.cmu.edu, created with funding from NSF EIA-0196217;
