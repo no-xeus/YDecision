@@ -20,6 +20,23 @@ int main() {
     require(std::abs(authored.height(axis)-b.height(axis)+3)<1e-8);
     require(authored.height(-axis)==b.height(-axis));
     require(field->offset(axis*b.radius+dvec3(100,0,0))==0);
+    Geology raw,wet,replay;
+    Body dry=b; dry.rivers.reset();
+    Geology::Stamp g{{1,0,0},{0,1,0},128,60,Geology::Profile::Gorge,8};
+    raw.add(dry,g);
+    g.erosion=16;
+    wet.add(dry,g);
+    replay.add(dry,g);
+    double mass=0,change=0;
+    for (int i=-128;i<=128;++i) for (int j=-128;j<=128;++j) {
+        dvec3 p(b.radius,i,j);
+        require(wet.offset(p)==replay.offset(p));
+        double diff=wet.offset(p)-raw.offset(p);
+        mass+=diff;
+        change+=std::abs(diff);
+    }
+    require(change>100 && std::abs(mass)<.01);
+    printf("transport L1 %.4f residual %.7f\n",change,mass);
     auto level=max_level(b);
     double worst=0, chord=0;
     auto start=std::chrono::steady_clock::now();

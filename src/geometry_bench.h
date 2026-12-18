@@ -46,7 +46,7 @@ inline void landscape(Body& b,const std::vector<Place>& spots) {
     using P=Geology::Profile;
     auto stamp=[&](int slot,P kind,double radius,double height,uint32_t seed) {
         const auto& c=spots[slot].cam;
-        field->add(b,{c.pos-b.pos,c.forward(),radius,height,kind,seed});
+        field->add(b,{c.pos-b.pos,c.forward(),radius,height,kind,seed,kind==P::Drift ? 0u : 16u});
     };
     stamp(11,P::Glacial,540,184,81);
     stamp(13,P::Gorge,175,38,92);

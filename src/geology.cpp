@@ -1,3 +1,4 @@
+#include "rivers.h"
 #include "geology.h"
 #include "world.h"
 #include "noise.h"
@@ -33,18 +34,61 @@ static double shape(Geology::Profile profile,double x,double y,uint32_t seed) {
     }
 }
 
+// Closed patch transport. Each interior sample sends water and a bounded
+// sediment load to its steepest lower neighbour. Incoming material settles
+// before the next rainfall. Talus above the repose slope slumps separately.
+static void erode(std::vector<float>& grid,int n,double pitch,unsigned steps) {
+    std::vector<double> h(grid.begin(),grid.end()), next(h), flow(h.size()),rain(h.size());
+    auto inside=[&](int i){
+        double x=2.*(i%n)/(n-1)-1,y=2.*(i/n)/(n-1)-1;
+        return x*x+y*y<.94;
+    };
+    for (unsigned k=0;k<steps;++k) {
+        next=h;
+        std::fill(rain.begin(),rain.end(),1.);
+        for (int i=n+1;i<int(h.size())-n-1;++i) {
+            if (!inside(i)) continue;
+            int dest=i;
+            for (int j : {i-1,i+1,i-n,i+n})
+                if (inside(j) && h[j]<h[dest]) dest=j;
+            if (i==dest) continue;
+            double drop=h[i]-h[dest];
+            double water=1+.8*flow[i];
+            rain[dest]+=water;
+            double load=.012*std::sqrt(water)*std::min(drop,pitch);
+            double slide=.09*std::max(0.,drop-.72*pitch);
+            double moved=std::min(.15*drop,slide+load);
+            next[i]-=moved;
+            next[dest]+=moved;
+        }
+        h.swap(next);
+        flow.swap(rain);
+    }
+    std::copy(h.begin(),h.end(),grid.begin());
+}
+
 void Geology::add(const Body& base,Stamp s) {
     auto up=glm::normalize(s.centre), right=glm::normalize(glm::cross(s.along,up));
     if (!(std::abs(glm::length(right)-1)<1e-8 && s.radius>=1 && s.radius<=base.radius*.1 &&
-          std::abs(s.height)<=std::min(s.radius,500.) && tiles.size()<64))
+          std::abs(s.height)<=std::min(s.radius,500.) && s.erosion<=128 && tiles.size()<64))
         throw std::invalid_argument("geology stamp");
     Tile t{up*base.radius,right,glm::cross(up,right),s.radius,{}};
     t.grid.reserve((N+1)*(N+1));
     for (int j=0;j<=N;++j) for (int i=0;i<=N;++i) {
         double x=2.*i/N-1,y=2.*j/N-1;
         double fade=1-glm::smoothstep(.60,1.,x*x+y*y);
-        t.grid.push_back(float(s.height*fade*shape(s.profile,x,y,s.seed)));
+        double elevation=shape(s.profile,x,y,s.seed);
+        if (s.profile==Profile::Gorge && base.rivers) {
+            auto dir=glm::normalize(t.origin+s.radius*(x*t.right+y*t.forward));
+            double bank=base.rivers->distance(dir);
+            double above=glm::smoothstep(8.,48.,bank);
+            double terrace=glm::smoothstep(17.,29.,bank+6*noise(dvec3(x,y,.4)*6.,s.seed));
+            elevation=.52*above+.38*terrace+.10*above*noise(dvec3(x,y,.2)*25.,s.seed)
+                      -.04*(1-glm::smoothstep(-10.,4.,bank));
+        }
+        t.grid.push_back(float(s.height*fade*elevation));
     }
+    if (s.erosion) erode(t.grid,N+1,2*s.radius/N,s.erosion);
     tiles.push_back(std::move(t));
 }
 

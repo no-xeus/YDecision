@@ -256,6 +256,10 @@ void main() {
         vec3 earth = mix(vec3(.39,.29,.19), vec3(.52,.41,.28), smoothstep(-.5, .5, mottle)) * (1 - .45 * crack);
         float layer = noise(vec3(height / 90, globe.xy * 40), 0).x * 0.5 + noise(vec3(height / 23, globe.yz * 60), 0).x * 0.5;
         vec3 stone = mix(vec3(0.19, 0.17, 0.15), vec3(0.36, 0.32, 0.27), layer * 0.5 + 0.5);
+        // Tilted sedimentary beds. Suppress sub-pixel layers on approach.
+        float bedding = height * 2.8 + 4.0 * layer + .33 * broad;
+        float exposure = rock * (1.0 - smoothstep(.3, 1.7, pixel));
+        stone *= 1.0 + exposure * (.16 * sin(bedding) + .09 * sin(bedding * 2.41));
         stone = mix(stone, stone * vec3(1.15, .9, .75), smoothstep(.3, .9, ws.w + ws.z));   // warmer in deserts
         vec3 moss = mix(vec3(.11,.12,.065), vec3(.24,.23,.13), smoothstep(-.6, .6, dust + grit * .5));
         vec3 snow = vec3(.80,.83,.88) * (1 + .04 * grit);

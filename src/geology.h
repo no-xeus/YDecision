@@ -15,6 +15,7 @@ public:
         double radius, height;
         Profile profile;
         uint32_t seed;
+        unsigned erosion=0;
     };
     void add(const Body& base, Stamp stamp);
     double offset(glm::dvec3 p) const;
