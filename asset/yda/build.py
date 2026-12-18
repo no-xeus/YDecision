@@ -271,6 +271,13 @@ def _collision(r, parts, R_list, pivot):
     if mode == 'box': return [collision.obb(allp)]
     if mode == 'hull': return [collision.hull(allp, c['max_points'])]
     if mode == 'decompose': return collision.decompose(R_list[0], c['max_hulls'], c.get('concavity', 0.04), max_points=c['max_points'])
+    if mode == 'proxies':
+        # authored proxies in the recipe frame, each {"min": [x,y,z], "max": [x,y,z]} (a box) or {"points": [[x,y,z],...]}
+        # (a convex hull): an opening that a decomposition would fill (a doorway, a hatch) stays open. Runtime shapes
+        # are the existing box and hull.
+        if r.get('pivot', 'origin') != 'origin': raise ValueError("collision proxies are in the recipe frame: needs pivot 'origin'")
+        return [collision.aabb(np.array([b['min'], b['max']], float)) if 'min' in b else collision.hull(np.asarray(b['points'], float), c['max_points'])
+                for b in c['proxies']]
     if mode == 'mesh':
         R = R_list[-1]
         P, inv = np.unique(np.round(R['P'], 5), axis=0, return_inverse=True)

@@ -38,7 +38,7 @@ def _ops():
         uv=['auto', 'box', 'cluster', 'cylinder', 'planar'],
         layers=list(material.LAYERS), presets={k: v for k, v in material.PRESETS.items()},
         classes=spec.CLASSES, part_keys=sorted(spec.RESERVED),
-        collision=['parts', 'box', 'hull', 'decompose', 'mesh', 'none'])
+        collision=['parts', 'box', 'proxies', 'hull', 'decompose', 'mesh', 'none'])
 
 
 def main(argv=None):

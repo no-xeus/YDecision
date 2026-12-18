@@ -206,26 +206,39 @@ def review(id_or_path, piece, gate=None, state=None, by='agent', notes='', evide
     return entry
 
 
-def engine(id_or_path, shots, lift=0.0, size=None, exe=None, log=print):
+def engine(id_or_path, shots, lift=0.0, size=None, exe=None, log=print, layout=None, name='engine', render=True):
     """Vulkan pictures of the built pieces together, in their own frame (ship axes, lifted `lift` metres so a hull's belly
     clears the ground): an assembly of the workspace's recipes, `yd --asset-assembly` with aimed shots
-    ({name: (eye, at)} in that frame). Needs a built workspace and build/yd. -> {name: picture}"""
+    ({name: (eye, at)} in that frame). `layout` ({"components": {name: piece id or recipe path from the repo},
+    "instances": [assembly instances, attach included]}) places them with other components instead: a door in a wall.
+    Needs a built workspace and build/yd. -> {name: picture}"""
     ws = load(id_or_path); out = build_dir(ws)
     with open(os.path.join(out, 'build.json')) as f: last = json.load(f)
     comps, inst = {}, []
-    for pid, info in sorted(last['pieces'].items()):
-        if info.get('status') in (None, 'empty', 'fail'): continue
-        comps[pid] = os.path.join(out, 'recipes', pid + '.json')
-        inst.append({'name': pid, 'component': pid, 'at': [0, lift, 0]})
-    asm = {'id': ws['id'] + '_engine', 'kind': 'assembly', 'description': 'workspace %s pieces for engine inspection' % ws['id'],
+    built = {pid for pid, info in last['pieces'].items() if info.get('status') not in (None, 'empty', 'fail')}
+    if layout is None:
+        for pid in sorted(built):
+            comps[pid] = os.path.join(out, 'recipes', pid + '.json')
+            inst.append({'name': pid, 'component': pid, 'at': [0, lift, 0]})
+    else:
+        for cname, src in layout['components'].items():
+            if src in ws['pieces'] and src not in built: raise RuntimeError('ENGINE: piece %s is not built' % src)
+            comps[cname] = os.path.join(out, 'recipes', src + '.json') if src in ws['pieces'] else os.path.join(REPO, src)
+        for i in layout['instances']:
+            i = dict(i)
+            if 'at' in i: i['at'] = [i['at'][0], i['at'][1] + lift, i['at'][2]]
+            inst.append(i)
+    asm = {'id': ws['id'] + '_' + name, 'kind': 'assembly', 'description': 'workspace %s pieces for engine inspection' % ws['id'],
            'components': comps, 'instances': inst}
-    eng = os.path.join(out, 'engine'); os.makedirs(eng, exist_ok=True)
+    eng = os.path.join(out, name); os.makedirs(eng, exist_ok=True)
     ap = os.path.join(eng, 'assembly.json')
     with open(ap, 'w') as f: json.dump(asm, f, indent=1)
     import subprocess, sys
     tm = ws.get('export', {}).get('texture_max', 1024)
-    subprocess.run([sys.executable, '-B', os.path.join(REPO, 'asset', 'yd-asset'), 'assemble', ap, '-o', eng, '--texture-max', str(tm)],
-                   check=True, capture_output=True, text=True)
+    a = subprocess.run([sys.executable, '-B', os.path.join(REPO, 'asset', 'yd-asset'), 'assemble', ap, '-o', eng, '--texture-max', str(tm)],
+                       capture_output=True, text=True)
+    if a.returncode: raise RuntimeError('ASSEMBLE: %s\n%s' % (ap, (a.stdout + a.stderr)[-2000:]))
+    if not render: return dict(assembly=ap, report=(a.stdout.strip().splitlines() or [''])[-1])
     yds = os.path.join(eng, asm['id'] + '.yds')
     args = [exe or os.path.join(REPO, 'build', 'yd'), '--assets', eng, '--asset-assembly', yds, os.path.join(eng, 'pictures')]
     if size: args[1:1] = ['--size', size]

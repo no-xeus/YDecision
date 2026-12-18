@@ -205,6 +205,31 @@ def hatch(ob, polygon, view='top', gap=0.004, facing=None, thickness=0.01, name=
     return door
 
 
+def union(obs, name=None):
+    """One closed solid from touching or overlapping closed solids (exact boolean), keeping each part's material:
+    separate boxes that share a face weld into non-manifold edges on export, a union does not. -> the first object"""
+    bpy, _, _ = _b()
+    base = obs[0]
+    for o in obs[1:]:
+        m = base.modifiers.new('yd_union', 'BOOLEAN')
+        m.operation = 'UNION'; m.solver = 'EXACT'; m.object = o
+        if hasattr(m, 'material_mode'): m.material_mode = 'TRANSFER'
+        with bpy.context.temp_override(object=base, active_object=base, selected_objects=[base]):
+            bpy.ops.object.modifier_apply(modifier=m.name)
+        bpy.data.objects.remove(o)
+    _, bmesh, _ = _b()
+    bm = bmesh.new(); bm.from_mesh(base.data)                   # exact booleans leave zero-area slivers on shared faces
+    bmesh.ops.dissolve_degenerate(bm, dist=1e-6, edges=list(bm.edges))
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-6)
+    # cut seams leave faces with collinear points; the export would fan them into zero-area triangles. A beauty
+    # triangulation per face chooses diagonals that avoid them, and unlike dissolve_limit it is the same every run
+    bmesh.ops.triangulate(bm, faces=list(bm.faces), quad_method='BEAUTY', ngon_method='BEAUTY')
+    bm.to_mesh(base.data); bm.free(); base.data.update()
+    if name: base.name = name; base.data.name = name
+    _record(base, 'union', parts=len(obs))
+    return base
+
+
 def shell(ob, thickness, offset=-1.0):
     bpy, _, _ = _b()
     m = ob.modifiers.new('yd_shell', 'SOLIDIFY')

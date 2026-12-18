@@ -233,7 +233,7 @@ Each check passes, warns or fails, and the report gives the value and limit. To 
 | ALBEDO_RANGE, METAL_ALBEDO | Use presets, or keep custom albedo within physical ranges |
 | ROUGHNESS | Nothing real is a mirror. Raise `rough`. Glazing is the exception: there it fails above 0.3 (frosted) |
 | NORMAL_MAP | Height amplitudes too large for their scale |
-| COLLISION, COLLISION_FIT | More hulls (`decompose`), per-part proxies, or `collide` on the parts that matter |
+| COLLISION, COLLISION_FIT | More hulls (`decompose`), per-part proxies, or `collide` on the parts that matter. An opening a person walks through (a door, a hatch): author `"collision": {"mode": "proxies", "proxies": [{"min": [x,y,z], "max": [x,y,z]}, {"points": [[x,y,z], ...]}]}` (boxes and convex hulls, recipe frame, pivot `origin`), since a decomposition fills it and COLLISION_FIT (surface coverage) does not notice |
 | SCALE, PIVOT | Units are metres. Props stand on y = 0 at their middle |
 | HIGHPOLY | Build with Blender, or raise the cage (detail further than 1.5× the measured gap) |
 

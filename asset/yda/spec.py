@@ -12,7 +12,7 @@ A recipe is JSON. Required: id (snake_case), class, materials, parts. Everything
              "radial": {"count": 8, "axis": "y"}, "ops": [{"op": "dent", "center": [...], "radius": 0.1, "depth": 0.01}],
              "uv": "auto", "smooth": 35, "collide": "box", "detail": "high", "high": {"seg": 96}}],
   "lod": {"ratios": [1, 0.5, 0.25, 0.1], "screen_px": 1.0},
-  "collision": {"mode": "hull", "max_hulls": 8, "max_points": 32},   # parts | box | hull | decompose | mesh | none
+  "collision": {"mode": "hull", "max_hulls": 8, "max_points": 32},   # parts | box | proxies | hull | decompose | mesh | none
   "bake": {"ao": true, "highpoly": "auto"},                           # highpoly: auto (Blender if found) | blender | off
   "pivot": "bottom_center",                                           # bottom_center | origin
   "sockets": [{"name": "top", "at": [0, 0.9, 0], "dir": [0, 1, 0]}], "grid": 0.5,

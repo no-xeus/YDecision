@@ -40,6 +40,7 @@ Related: [BlenderIntegration.md](BlenderIntegration.md), [MaterialLibrary.md](Ma
 | `asset/blender/ydb/analysis.py` | Sections, curvature, shading breaks, intersections, thickness, boundaries (open, non-manifold, inconsistent winding, signed volume), dimensions; zebra, normal and curvature materials |
 | `asset/blender/ydb/studio.py` | The standard inspection studio: neutral world, three area lights, metric grid; orthographic and perspective views with recorded cameras; clay, wireframe, silhouette, albedo, roughness, metallic, normal, AO, zebra, curvature and material modes; contact sheets, exploded views, material boards |
 | `asset/blender/ydb/figure.py` | The shared player body (`models/body.mesh`, read only) posed seated or standing as `src/figure.cpp` does; eye, joints, hand reach, foot reach (`reach_foot`), resting on a seat (`onto_seat`, translation only), head room (`clearance`); numpy only |
+| `ydb.topo.union` | Touching or overlapping solids as one closed solid (exact boolean, deterministic triangulation): boxes that share a face otherwise export non-manifold |
 | `asset/blender/ydb/native.py` | Compiled `.yda` assets (or a built ship's assets at their placements) loaded read only into the scene as context |
 | `asset/blender/ydb/workspace.py` | Workspace open and rebuild, script runner, live ops and journal, export |
 | `asset/blender/author.py` | Headless job runner (export, figure, capture, analyse, save) with a JSON report |
@@ -90,5 +91,5 @@ Units are metres and degrees. Ship axes are x right, y up, z back (−z forward)
 | PA6 | Component catalogue | Done: 13 entries, search, stale detection |
 | PA7 | Inspection and gates A–G | States, gates and authority done; studio captures done; gate evidence not automated |
 | PA8 | Spacecraft, planetary, character integration | Bindings exported; figure in Blender; not yet used by a ship |
-| PA9 | Benchmarks A–D | A built and compared; B ran in Vulkan; C measured (creator decision on seat and eye), lever staged; D not started |
+| PA9 | Benchmarks A–D | A built and compared; B ran in Vulkan; C measured (creator decision on seat and eye), lever staged; D built and measured in two hosts |
 | PA10 | Documentation and regression | This document set; tests in CTest `asset_py` |

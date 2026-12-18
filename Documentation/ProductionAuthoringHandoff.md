@@ -116,7 +116,31 @@ evidence in all 35 shared scenes, cockpit scenes +420 to +1,008 triangles and up
 sample noise (2.23–4.65 ms against 2.28–4.76). At the seated inspection distance it changes 341 pixels of the frame.
 The engine's near plane cuts a 5 cm close-up; use `workspace capture --piece` for parts this small.
 
-**D · cross-domain asset: not started.**
+**D · industrial door, one core in two domains: built and measured; visual review required.** Workspace
+`asset/workspaces/industrial_door`: a leaf (pressed panels, lever handle, hinge straps; origin on the hinge axis, joint
+`door_hinge`), seal and hinge, shared by two hosts: a `portal` that snaps between workshop wall modules (settlement on a
+planet) and a `bulkhead` that closes a hull section (spacecraft). Reproduce: `asset/yd-asset workspace build
+industrial_door`, then `python3 -B tools/production_authoring/door_interfaces.py [--engine]`.
+
+| Check (from the compiled files) | Wall line | Hull |
+|---|---|---|
+| Interface | 1.50 m on the 0.5 m grid, height 3.03 and depth 0.32 as the wall module, sockets level | plate r 1.68 as the ring |
+| `yd-asset assemble`, socket to socket | ok | ok |
+| Leaf shut closes the opening (its collision hull) | yes | yes |
+| Capsule (r 0.3, 1.8 m) with the leaf open 90°: clear width | 0.995 m, 0.198 a side | 0.995 m, 0.198 a side |
+| Head room / step over the sill (limit 0.35) | 2.26 m / 0.010 | 2.26 m / 0.260 |
+
+The shared body standing is 1.801 m tall and 0.56 m across without the arms (1.147 m in its arms-out rest pose).
+Vulkan: both hosts drawn with 0 validation messages (`build/workspaces/industrial_door/{wall_line,hull}/pictures`).
+
+What D found in the SDK, fixed here: separate solids touching face to face weld into non-manifold edges on export
+(`ydb.topo.union`, exact boolean, then a per-face beauty triangulation, deterministic: `dissolve_limit` was not, and
+gave a different leaf each build); convex decomposition fills a doorway (both hosts) and COLLISION_FIT passed the
+bulkhead's single hull over its opening, so recipes gain `collision: {"mode": "proxies"}` (authored boxes and convex
+hulls, the existing runtime shapes). Open: the bulkhead reads orange against the grey ring though both use the hull
+spec; the panel grooves are faint at 2 m; the hull has no deck (y −1.45 inferred); the leaf is not yet wired as a
+ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
+
 
 ## Fixed along the way (existing code)
 
@@ -137,7 +161,8 @@ The engine's near plane cuts a 5 cm close-up; use `workspace capture --piece` fo
    after it, rerun `msf33_cockpit_reach.py`, recheck sightline and HUD from the chosen eye in both camera views, and
    model the remaining cockpit pieces in the workspace (catalogue components via `component search`), each staged in
    the variant tree and compared with `--craft-inspect` as the lever was.
-5. **Benchmark D**: an industrial doorway (`kind machinery`) using `hatch`, `panel_gap`, `seal` and catalogue fasteners.
+5. **Benchmark D** (done as above). Next: register `door_industrial` in the component catalogue once reviewed; wire the
+   leaf as an opening in a ship definition (`door_hinge`) and in a settlement layout; check the hull paint mismatch.
 6. Point `--by creator` reviews at the creator only; production approval is theirs.
 
 Push: `git push -u origin feature/production-authoring` (the branch was created tracking the msf33 branch; `-u` fixes it).

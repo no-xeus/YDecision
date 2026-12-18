@@ -104,6 +104,26 @@ class Build(unittest.TestCase):
             v = a['lods'][0]['UV0'][:, 1]
             self.assertTrue(((v >= 0) & (v <= 1)).all())
 
+    def test_collision_proxies(self):
+        # a U-shaped frame: authored boxes keep the opening open, a hull proxy is kept as a hull
+        r = {"id": "test_proxies", "class": "kit", "materials": {"steel": "galvanized"},
+             "parts": [{"shape": "box", "size": [0.2, 1.9, 0.2], "material": "steel", "at": [-0.6, 0.95, 0]},   # apart from the head
+                       {"shape": "box", "size": [0.2, 1.9, 0.2], "material": "steel", "at": [0.6, 0.95, 0]},
+                       {"shape": "box", "size": [1.4, 0.2, 0.2], "material": "steel", "at": [0, 2.1, 0]}],
+             "collision": {"mode": "proxies", "proxies": [
+                 {"min": [-0.7, 0, -0.1], "max": [-0.5, 2, 0.1]}, {"min": [0.5, 0, -0.1], "max": [0.7, 2, 0.1]},
+                 {"points": [[-0.7, 2, -0.1], [0.7, 2, -0.1], [0.7, 2.2, -0.1], [-0.7, 2.2, -0.1],
+                             [-0.7, 2, 0.1], [0.7, 2, 0.1], [0.7, 2.2, 0.1], [-0.7, 2.2, 0.1]]}]}}
+        with tempfile.TemporaryDirectory() as t:
+            rep = build.build(r, t, preview=False, log=lambda *a: None)
+            self.assertNotEqual(rep['status'], 'fail', [c for c in rep['checks'] if c['status'] != 'pass'])
+            sh = export.read(rep['file'])['shapes']
+            self.assertEqual([s['type'] for s in sh], ['box', 'box', 'hull'])
+            for got, want in zip(sh[0]['center'], [-0.6, 1.0, 0.0]): self.assertAlmostEqual(got, want, places=6)   # as authored (float32)
+            for s in sh[:2]: self.assertGreaterEqual(abs(s['center'][0]) - s['half'][0], 0.5 - 1e-9)   # the opening is free
+            with self.assertRaises(ValueError):
+                build.build(dict(r, id='test_proxies_pivot', pivot='bottom_center'), t, preview=False, log=lambda *a: None)
+
     def test_bad_recipes(self):
         from yda import spec
         for bad in ({}, dict(SMALL, id='Bad Id'), dict(SMALL, **{'class': 'giant'}),

@@ -248,7 +248,7 @@ No save format changed: follower and inceptor values are ordinary joint values.
 * Pages are repainted on the CPU at 20 Hz in play.
 * No audio plays the panel's events. See [MSF33Study.md](MSF33Study.md) for reproduction and results.
 
-## Production Authoring SDK (PA0–PA6, Benchmarks A–C), 2026-12-18
+## Production Authoring SDK (PA0–PA6, Benchmarks A–D), 2026-12-18
 
 * New: `asset/blender/ydb` (surface, topo, analysis, studio, figure, workspace), `asset/blender/author.py`,
   `asset/yda/workspace.py`, `asset/yda/reference.py`, `asset/yda/author_cli.py`, `asset/yda/library/` (store, net, providers,
@@ -267,4 +267,7 @@ No save format changed: follower and inceptor values are ordinary joint values.
   z −4.27. Reach (straight arm, harnessed) is 13 of 68 hand targets at the design eye, 18 of 68 on the seat; the study's
   shoulder estimate is 0.125 m below the body's and its reach limits (0.60–0.87 m) exceed the body's 0.60 m to a grip.
   The SDK lever variant is staged only (build/workspaces/msf33_cockpit/variant); the study package is unchanged. Benchmark
-  D open. See ProductionAuthoringHandoff.md.
+  D: `yda/build.py` collision mode `proxies`, `ydb.topo.union`, `workspace.engine(layout=..., render=...)`,
+  `tools/production_authoring/door_interfaces.py`, workspace `industrial_door`, test `test_build.test_collision_proxies`;
+  Python 94 OK, CTest 50/50. Risk: COLLISION_FIT measures surface coverage only, so a proxy that fills an opening passes
+  it; openings need a passage check (door_interfaces.py). See ProductionAuthoringHandoff.md.

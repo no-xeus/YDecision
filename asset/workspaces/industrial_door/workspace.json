@@ -1,0 +1,1299 @@
+{
+ "schema": "ydws/1",
+ "id": "industrial_door",
+ "kind": "machinery",
+ "title": "Industrial door: one core in a wall line and a hull bulkhead",
+ "description": "Benchmark D: one industrial door core (leaf, seal, hinge) in two hosts: a portal between workshop wall modules (settlement) and a bulkhead on a hull section (spacecraft); sized for the player capsule (src/sim.h) and the shared body.",
+ "created": "2026-12-18",
+ "requirements": [],
+ "scale": {
+  "capsule": {
+   "value": [
+    0.6,
+    1.8
+   ],
+   "unit": "m",
+   "source": "src/sim.h TALL 1.8, WIDE 0.3 radius"
+  },
+  "step_up": {
+   "value": 0.35,
+   "unit": "m",
+   "source": "src/sim.cpp mWalkStairsStepUp"
+  },
+  "wall_module": {
+   "value": [
+    4.0,
+    3.03,
+    0.32
+   ],
+   "unit": "m",
+   "source": "build/assets/library/wall_module.yda bounds"
+  },
+  "hull_ring": {
+   "value": 1.68,
+   "unit": "m",
+   "source": "hull_section.yda bounds"
+  },
+  "deck": {
+   "value": -1.45,
+   "unit": "m",
+   "source": "inferred: hull_section has no deck"
+  }
+ },
+ "references": [],
+ "source": {
+  "scripts": [
+   "scripts/010_core.py",
+   "scripts/020_hosts.py"
+  ]
+ },
+ "pieces": {
+  "leaf": {
+   "class": "prop",
+   "collision": {
+    "mode": "hull"
+   },
+   "sockets": [
+    {
+     "name": "mount",
+     "at": [
+      0.55,
+      0,
+      0.05
+     ],
+     "dir": [
+      0,
+      0,
+      1
+     ]
+    }
+   ],
+   "description": "Door leaf; origin on the hinge axis; joint door_hinge about +y"
+  },
+  "seal": {
+   "class": "prop",
+   "collision": {
+    "mode": "none"
+   },
+   "sockets": [
+    {
+     "name": "mount",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "dir": [
+      0,
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  "hinge": {
+   "class": "prop",
+   "collision": {
+    "mode": "none"
+   },
+   "sockets": [
+    {
+     "name": "mount",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "dir": [
+      0,
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  "portal": {
+   "class": "kit",
+   "collision": {
+    "mode": "proxies",
+    "proxies": [
+     {
+      "min": [
+       -0.75,
+       -0.008,
+       -0.16
+      ],
+      "max": [
+       -0.55,
+       3.03,
+       0.16
+      ]
+     },
+     {
+      "min": [
+       0.55,
+       -0.008,
+       -0.16
+      ],
+      "max": [
+       0.75,
+       3.03,
+       0.16
+      ]
+     },
+     {
+      "min": [
+       -0.55,
+       2.3,
+       -0.16
+      ],
+      "max": [
+       0.55,
+       3.03,
+       0.16
+      ]
+     },
+     {
+      "min": [
+       -0.55,
+       -0.008,
+       -0.16
+      ],
+      "max": [
+       0.55,
+       0.0,
+       0.16
+      ]
+     },
+     {
+      "min": [
+       -0.55,
+       0.0,
+       0.037
+      ],
+      "max": [
+       -0.52,
+       2.3,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       0.52,
+       0.0,
+       0.037
+      ],
+      "max": [
+       0.55,
+       2.3,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       -0.52,
+       2.27,
+       0.037
+      ],
+      "max": [
+       0.52,
+       2.3,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       -0.52,
+       0.0,
+       0.037
+      ],
+      "max": [
+       0.52,
+       0.012,
+       0.08
+      ]
+     }
+    ],
+    "note": "jambs, head, sill, stop: the opening stays open"
+   },
+   "sockets": [
+    {
+     "name": "left",
+     "at": [
+      -0.75,
+      0,
+      0
+     ],
+     "dir": [
+      -1,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "right",
+     "at": [
+      0.75,
+      0,
+      0
+     ],
+     "dir": [
+      1,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "door",
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "dir": [
+      0,
+      0,
+      -1
+     ]
+    }
+   ]
+  },
+  "bulkhead": {
+   "class": "kit",
+   "collision": {
+    "mode": "proxies",
+    "proxies": [
+     {
+      "min": [
+       -0.65,
+       -1.45,
+       -0.06
+      ],
+      "max": [
+       -0.55,
+       1.2,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       0.55,
+       -1.45,
+       -0.06
+      ],
+      "max": [
+       0.65,
+       1.2,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       -0.55,
+       1.1,
+       -0.06
+      ],
+      "max": [
+       0.55,
+       1.2,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       -0.55,
+       -1.45,
+       -0.06
+      ],
+      "max": [
+       0.55,
+       -1.2,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       -0.55,
+       -1.2,
+       0.037
+      ],
+      "max": [
+       -0.52,
+       1.1,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       0.52,
+       -1.2,
+       0.037
+      ],
+      "max": [
+       0.55,
+       1.1,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       -0.52,
+       1.07,
+       0.037
+      ],
+      "max": [
+       0.52,
+       1.1,
+       0.08
+      ]
+     },
+     {
+      "min": [
+       -0.52,
+       -1.2,
+       0.037
+      ],
+      "max": [
+       0.52,
+       -1.188,
+       0.08
+      ]
+     },
+     {
+      "points": [
+       [
+        -0.8485,
+        -1.45,
+        -0.02
+       ],
+       [
+        -0.8485,
+        -1.45,
+        0.02
+       ],
+       [
+        -0.7365,
+        -1.51,
+        -0.02
+       ],
+       [
+        -0.7365,
+        -1.51,
+        0.02
+       ],
+       [
+        -0.6203,
+        -1.5613,
+        -0.02
+       ],
+       [
+        -0.6203,
+        -1.5613,
+        0.02
+       ],
+       [
+        -0.5005,
+        -1.6037,
+        -0.02
+       ],
+       [
+        -0.5005,
+        -1.6037,
+        0.02
+       ],
+       [
+        -0.3779,
+        -1.6369,
+        -0.02
+       ],
+       [
+        -0.3779,
+        -1.6369,
+        0.02
+       ],
+       [
+        -0.2532,
+        -1.6608,
+        -0.02
+       ],
+       [
+        -0.2532,
+        -1.6608,
+        0.02
+       ],
+       [
+        -0.1269,
+        -1.6752,
+        -0.02
+       ],
+       [
+        -0.1269,
+        -1.6752,
+        0.02
+       ],
+       [
+        0.0,
+        -1.68,
+        -0.02
+       ],
+       [
+        0.0,
+        -1.68,
+        0.02
+       ],
+       [
+        0.1269,
+        -1.6752,
+        -0.02
+       ],
+       [
+        0.1269,
+        -1.6752,
+        0.02
+       ],
+       [
+        0.2532,
+        -1.6608,
+        -0.02
+       ],
+       [
+        0.2532,
+        -1.6608,
+        0.02
+       ],
+       [
+        0.3779,
+        -1.6369,
+        -0.02
+       ],
+       [
+        0.3779,
+        -1.6369,
+        0.02
+       ],
+       [
+        0.5005,
+        -1.6037,
+        -0.02
+       ],
+       [
+        0.5005,
+        -1.6037,
+        0.02
+       ],
+       [
+        0.6203,
+        -1.5613,
+        -0.02
+       ],
+       [
+        0.6203,
+        -1.5613,
+        0.02
+       ],
+       [
+        0.7365,
+        -1.51,
+        -0.02
+       ],
+       [
+        0.7365,
+        -1.51,
+        0.02
+       ],
+       [
+        0.8485,
+        -1.45,
+        -0.02
+       ],
+       [
+        0.8485,
+        -1.45,
+        0.02
+       ]
+      ]
+     },
+     {
+      "points": [
+       [
+        1.1758,
+        1.2,
+        -0.02
+       ],
+       [
+        1.1758,
+        1.2,
+        0.02
+       ],
+       [
+        1.0359,
+        1.3226,
+        -0.02
+       ],
+       [
+        1.0359,
+        1.3226,
+        0.02
+       ],
+       [
+        0.8834,
+        1.429,
+        -0.02
+       ],
+       [
+        0.8834,
+        1.429,
+        0.02
+       ],
+       [
+        0.7201,
+        1.5179,
+        -0.02
+       ],
+       [
+        0.7201,
+        1.5179,
+        0.02
+       ],
+       [
+        0.5479,
+        1.5881,
+        -0.02
+       ],
+       [
+        0.5479,
+        1.5881,
+        0.02
+       ],
+       [
+        0.3691,
+        1.639,
+        -0.02
+       ],
+       [
+        0.3691,
+        1.639,
+        0.02
+       ],
+       [
+        0.1857,
+        1.6697,
+        -0.02
+       ],
+       [
+        0.1857,
+        1.6697,
+        0.02
+       ],
+       [
+        0.0,
+        1.68,
+        -0.02
+       ],
+       [
+        0.0,
+        1.68,
+        0.02
+       ],
+       [
+        -0.1857,
+        1.6697,
+        -0.02
+       ],
+       [
+        -0.1857,
+        1.6697,
+        0.02
+       ],
+       [
+        -0.3691,
+        1.639,
+        -0.02
+       ],
+       [
+        -0.3691,
+        1.639,
+        0.02
+       ],
+       [
+        -0.5479,
+        1.5881,
+        -0.02
+       ],
+       [
+        -0.5479,
+        1.5881,
+        0.02
+       ],
+       [
+        -0.7201,
+        1.5179,
+        -0.02
+       ],
+       [
+        -0.7201,
+        1.5179,
+        0.02
+       ],
+       [
+        -0.8834,
+        1.429,
+        -0.02
+       ],
+       [
+        -0.8834,
+        1.429,
+        0.02
+       ],
+       [
+        -1.0359,
+        1.3226,
+        -0.02
+       ],
+       [
+        -1.0359,
+        1.3226,
+        0.02
+       ],
+       [
+        -1.1758,
+        1.2,
+        -0.02
+       ],
+       [
+        -1.1758,
+        1.2,
+        0.02
+       ]
+      ]
+     },
+     {
+      "points": [
+       [
+        0.8485,
+        -1.45,
+        -0.02
+       ],
+       [
+        0.8485,
+        -1.45,
+        0.02
+       ],
+       [
+        1.0442,
+        -1.3161,
+        -0.02
+       ],
+       [
+        1.0442,
+        -1.3161,
+        0.02
+       ],
+       [
+        1.2192,
+        -1.1559,
+        -0.02
+       ],
+       [
+        1.2192,
+        -1.1559,
+        0.02
+       ],
+       [
+        1.3698,
+        -0.9727,
+        -0.02
+       ],
+       [
+        1.3698,
+        -0.9727,
+        0.02
+       ],
+       [
+        1.4931,
+        -0.77,
+        -0.02
+       ],
+       [
+        1.4931,
+        -0.77,
+        0.02
+       ],
+       [
+        1.5867,
+        -0.5521,
+        -0.02
+       ],
+       [
+        1.5867,
+        -0.5521,
+        0.02
+       ],
+       [
+        1.6486,
+        -0.3231,
+        -0.02
+       ],
+       [
+        1.6486,
+        -0.3231,
+        0.02
+       ],
+       [
+        1.6777,
+        -0.0877,
+        -0.02
+       ],
+       [
+        1.6777,
+        -0.0877,
+        0.02
+       ],
+       [
+        1.6733,
+        0.1495,
+        -0.02
+       ],
+       [
+        1.6733,
+        0.1495,
+        0.02
+       ],
+       [
+        1.6356,
+        0.3836,
+        -0.02
+       ],
+       [
+        1.6356,
+        0.3836,
+        0.02
+       ],
+       [
+        1.5653,
+        0.6102,
+        -0.02
+       ],
+       [
+        1.5653,
+        0.6102,
+        0.02
+       ],
+       [
+        1.4638,
+        0.8245,
+        -0.02
+       ],
+       [
+        1.4638,
+        0.8245,
+        0.02
+       ],
+       [
+        1.333,
+        1.0225,
+        -0.02
+       ],
+       [
+        1.333,
+        1.0225,
+        0.02
+       ],
+       [
+        1.1758,
+        1.2,
+        -0.02
+       ],
+       [
+        1.1758,
+        1.2,
+        0.02
+       ],
+       [
+        0.65,
+        1.2,
+        -0.02
+       ],
+       [
+        0.65,
+        1.2,
+        0.02
+       ],
+       [
+        0.65,
+        -1.45,
+        -0.02
+       ],
+       [
+        0.65,
+        -1.45,
+        0.02
+       ]
+      ]
+     },
+     {
+      "points": [
+       [
+        -0.8485,
+        -1.45,
+        -0.02
+       ],
+       [
+        -0.8485,
+        -1.45,
+        0.02
+       ],
+       [
+        -1.0442,
+        -1.3161,
+        -0.02
+       ],
+       [
+        -1.0442,
+        -1.3161,
+        0.02
+       ],
+       [
+        -1.2192,
+        -1.1559,
+        -0.02
+       ],
+       [
+        -1.2192,
+        -1.1559,
+        0.02
+       ],
+       [
+        -1.3698,
+        -0.9727,
+        -0.02
+       ],
+       [
+        -1.3698,
+        -0.9727,
+        0.02
+       ],
+       [
+        -1.4931,
+        -0.77,
+        -0.02
+       ],
+       [
+        -1.4931,
+        -0.77,
+        0.02
+       ],
+       [
+        -1.5867,
+        -0.5521,
+        -0.02
+       ],
+       [
+        -1.5867,
+        -0.5521,
+        0.02
+       ],
+       [
+        -1.6486,
+        -0.3231,
+        -0.02
+       ],
+       [
+        -1.6486,
+        -0.3231,
+        0.02
+       ],
+       [
+        -1.6777,
+        -0.0877,
+        -0.02
+       ],
+       [
+        -1.6777,
+        -0.0877,
+        0.02
+       ],
+       [
+        -1.6733,
+        0.1495,
+        -0.02
+       ],
+       [
+        -1.6733,
+        0.1495,
+        0.02
+       ],
+       [
+        -1.6356,
+        0.3836,
+        -0.02
+       ],
+       [
+        -1.6356,
+        0.3836,
+        0.02
+       ],
+       [
+        -1.5653,
+        0.6102,
+        -0.02
+       ],
+       [
+        -1.5653,
+        0.6102,
+        0.02
+       ],
+       [
+        -1.4638,
+        0.8245,
+        -0.02
+       ],
+       [
+        -1.4638,
+        0.8245,
+        0.02
+       ],
+       [
+        -1.333,
+        1.0225,
+        -0.02
+       ],
+       [
+        -1.333,
+        1.0225,
+        0.02
+       ],
+       [
+        -1.1758,
+        1.2,
+        -0.02
+       ],
+       [
+        -1.1758,
+        1.2,
+        0.02
+       ],
+       [
+        -0.65,
+        1.2,
+        -0.02
+       ],
+       [
+        -0.65,
+        1.2,
+        0.02
+       ],
+       [
+        -0.65,
+        -1.45,
+        -0.02
+       ],
+       [
+        -0.65,
+        -1.45,
+        0.02
+       ]
+      ]
+     }
+    ],
+    "max_points": 32,
+    "note": "coaming and stop boxes; the plate as four convex segments round the coaming"
+   },
+   "sockets": [
+    {
+     "name": "aft",
+     "at": [
+      0,
+      0,
+      0.02
+     ],
+     "dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    {
+     "name": "door",
+     "at": [
+      0,
+      -1.2,
+      0
+     ],
+     "dir": [
+      0,
+      0,
+      -1
+     ]
+    }
+   ]
+  }
+ },
+ "materials": {
+  "leaf_paint": {
+   "spec": {
+    "preset": "painted_steel_green",
+    "layers": [
+     {
+      "type": "edge_wear",
+      "to": "bare_steel",
+      "width": 1.2,
+      "scale": 0.02
+     },
+     {
+      "type": "scratches",
+      "to": "bare_steel",
+      "density": 6,
+      "length": 0.12,
+      "seed": 7
+     },
+     {
+      "type": "grime",
+      "to": "dirt",
+      "scale": 0.3,
+      "amount": 0.4
+     }
+    ]
+   },
+   "preview_colour": [
+    0.2,
+    0.32,
+    0.24
+   ]
+  },
+  "frame_paint": {
+   "spec": {
+    "preset": "painted_steel_orange",
+    "layers": [
+     {
+      "type": "edge_wear",
+      "to": "bare_steel",
+      "width": 1.5,
+      "scale": 0.02
+     },
+     {
+      "type": "scratches",
+      "to": "bare_steel",
+      "density": 8,
+      "length": 0.1,
+      "seed": 4
+     },
+     {
+      "type": "rust",
+      "to": "rust",
+      "coverage": 0.1,
+      "scale": 0.05,
+      "seed": 6
+     },
+     {
+      "type": "tint",
+      "to": "dirt",
+      "scale": 0.2,
+      "amount": 0.4
+     }
+    ]
+   },
+   "preview_colour": [
+    0.7,
+    0.35,
+    0.1
+   ],
+   "note": "wall_module steel, so a wall line reads as one"
+  },
+  "hull_paint": {
+   "spec": {
+    "preset": "painted_steel_orange",
+    "variation": 0.05,
+    "layers": [
+     {
+      "type": "tint",
+      "to": {
+       "albedo": [
+        0.55,
+        0.55,
+        0.52
+       ],
+       "rough": 0.5,
+       "metal": 0
+      },
+      "scale": 1.5,
+      "amount": 0.85
+     },
+     {
+      "type": "edge_wear",
+      "to": "bare_steel",
+      "width": 1.2,
+      "scale": 0.08,
+      "seed": 11
+     },
+     {
+      "type": "scratches",
+      "to": "bare_steel",
+      "density": 4,
+      "length": 0.2,
+      "seed": 12,
+      "amount": 0.6
+     },
+     {
+      "type": "grime",
+      "to": "dirt",
+      "power": 1.2,
+      "scale": 0.4,
+      "amount": 0.5
+     }
+    ]
+   },
+   "preview_colour": [
+    0.55,
+    0.55,
+    0.52
+   ],
+   "note": "hull_section hull"
+  },
+  "bare_steel": {
+   "spec": "bare_steel",
+   "preview_colour": [
+    0.6,
+    0.6,
+    0.62
+   ]
+  },
+  "seal_rubber": {
+   "spec": {
+    "source": "acg_rubber004"
+   },
+   "preview_colour": [
+    0.05,
+    0.05,
+    0.05
+   ]
+  }
+ },
+ "export": {
+  "texture_max": 1024
+ },
+ "reviews": [
+  {
+   "time": "2026-12-18T02:16:29",
+   "piece": "leaf",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred.",
+   "evidence": [
+    "build/workspaces/industrial_door/interfaces.json",
+    "build/workspaces/industrial_door/wall_line/pictures/assembly_latch.png"
+   ]
+  },
+  {
+   "time": "2026-12-18T02:16:29",
+   "piece": "portal",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred.",
+   "evidence": [
+    "build/workspaces/industrial_door/interfaces.json",
+    "build/workspaces/industrial_door/wall_line/pictures/assembly_latch.png"
+   ]
+  },
+  {
+   "time": "2026-12-18T02:16:30",
+   "piece": "bulkhead",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred.",
+   "evidence": [
+    "build/workspaces/industrial_door/interfaces.json",
+    "build/workspaces/industrial_door/wall_line/pictures/assembly_latch.png"
+   ]
+  },
+  {
+   "time": "2026-12-18T02:16:30",
+   "piece": "seal",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred.",
+   "evidence": [
+    "build/workspaces/industrial_door/interfaces.json",
+    "build/workspaces/industrial_door/wall_line/pictures/assembly_latch.png"
+   ]
+  },
+  {
+   "time": "2026-12-18T02:16:30",
+   "piece": "hinge",
+   "gate": "B",
+   "state": "visual_review_required",
+   "by": "agent",
+   "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred.",
+   "evidence": [
+    "build/workspaces/industrial_door/interfaces.json",
+    "build/workspaces/industrial_door/wall_line/pictures/assembly_latch.png"
+   ]
+  }
+ ],
+ "status": {
+  "bulkhead": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T02:16:30",
+     "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred."
+    }
+   },
+   "placeholder_materials": false
+  },
+  "hinge": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T02:16:30",
+     "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred."
+    }
+   },
+   "placeholder_materials": false
+  },
+  "leaf": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T02:16:29",
+     "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred."
+    }
+   },
+   "placeholder_materials": false
+  },
+  "portal": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T02:16:29",
+     "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred."
+    }
+   },
+   "placeholder_materials": false
+  },
+  "seal": {
+   "state": "visual_review_required",
+   "gates": {
+    "B": {
+     "state": "visual_review_required",
+     "by": "agent",
+     "time": "2026-12-18T02:16:30",
+     "notes": "Door core in two hosts (wall line, hull bulkhead), attached socket to socket by yd-asset assemble; Vulkan 0 validation messages. Capsule open 90: width 0.995 (0.198 a side), head room 2.26, step 0.010 wall / 0.260 hull. Open: bulkhead reads orange against the grey hull ring though both use the hull spec; leaf panel grooves faint at 2 m; deck height inferred."
+    }
+   },
+   "placeholder_materials": false
+  }
+ }
+}
