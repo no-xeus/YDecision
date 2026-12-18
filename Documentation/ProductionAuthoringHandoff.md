@@ -183,7 +183,8 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
      in `build/benchmarks/pa5/` (local, not committed). The creator called the after preview good (2026-12-18):
      visual acceptance of the preview, not production approval. Not checked: mip levels above 0, negative `scale` on a part
      (same `mesh.transform` path as `mirror`).
-   * Done, creator review needed: coating edge wear and procedural weave (§15). `edge_wear` takes `chips` (metres):
+   * Done; the creator confirmed the wear and weave pictures (2026-12-18, visual acceptance of the board, not production
+     approval): coating edge wear and procedural weave (§15). `edge_wear` takes `chips` (metres):
      flakes from cell noise, likelier on convex edges and thinning off them, none on gentle curves (curvature under
      0.25, e.g. a 45 mm roll); without `chips` the old band is unchanged. Height kind `weave`: plain weave, round
      yarns over one crossing and under the next, pitch `scale`, faded to flat below 2 texels a thread. Board: layered
@@ -204,7 +205,8 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
    * MSF-33 UVs against the brief (measured 2026-12-18; creator decisions needed, nothing in the study changed):
      - Stretch: the control-surface lofts keep the loft's parameter grid as UVs, which shears on tapered, swept
        surfaces. Built beside the study with `"uv": "box"` on the loft parts: aileron 82% -> 0% of surface over 2:1,
-       flap 71% -> 0%, rudder and pitch flap 0% (p95 1.12-1.30). One line per part in `tools/msf33/recipes.py`.
+       flap 71% -> 0%, rudder and pitch flap 0% (p95 1.12-1.30). Applied on the creator's decision (2026-12-18) in
+       `tools/msf33/recipes.py`; the study package rebuilt (44 assets, 25 pass, 19 warn on untouched pieces).
      - Density: trim mode fits each chart's short side into its material's strip (`uv.trim`), so a panel a few metres
        tall lands at 25-60 px/m whatever the recipe asks. The brief's 512-1,024 px/m exterior (2,048-4,096 panels,
        4,096 controls) cannot come from one texture per asset (352 m2 of graphite at 512 px/m is about 90 Mpx).

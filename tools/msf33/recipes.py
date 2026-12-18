@@ -103,7 +103,9 @@ def exterior(provenance):
             origin = r3(point(hinge[0]))
             axis = r3(unit(sub(point(hinge[1]), point(hinge[0]))), 8)
             rings = [[r3(sub(point(p), origin)) for p in ring] for ring in sections]
-            yield recipe(f"msf33_{name}_{side}", [loft(name, rings, "panel")], provenance), origin, axis
+            # box projection, not the loft's parameter grid: on these tapered, swept surfaces the grid shears and
+            # stretched 71-82% of the flaps' and ailerons' surface past 2:1 (creator decision, 2026-12-18)
+            yield recipe(f"msf33_{name}_{side}", [dict(loft(name, rings, "panel"), uv="box")], provenance), origin, axis
 
     origin = r3(a.canopy_point(a.CANOPY_Z[1], 0))
     yield recipe("msf33_canopy_glass", localise(hood, origin), provenance, cn.GLAZING), origin, [1, 0, 0]
