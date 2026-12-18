@@ -58,7 +58,11 @@ class Blender:
         dev = float(np.percentile(surface_distance(pts, R['P'], R['I'].astype(np.int64)), 99.5))
         extrusion = float(np.clip(dev * 1.5, 0.002, 0.08))
         log('  blender bake %d px, %d high triangles, cage %.1f mm' % (size, len(high.T), extrusion * 1000))
-        out = self._job('bake', dict(P=R['P'], I=R['I'].astype(np.int64), UV0=R['UV0'], N=R['N'], hP=high.P, hT=high.T),
+        # the high-poly's own shading: corners split where faces meet beyond its smoothing angle, as the CPU bake
+        # (yda.transfer.Source) does. Without them Cycles smooths every edge and a hard-edged source bakes leaning
+        from .mesh import corner_normals
+        hN = corner_normals(high).reshape(-1, 3)
+        out = self._job('bake', dict(P=R['P'], I=R['I'].astype(np.int64), UV0=R['UV0'], N=R['N'], hP=high.P, hT=high.T, hN=hN),
                         size=size, extrusion=extrusion, samples=samples)
         maps = B.surface_maps(R, size)
         n = out['normal']

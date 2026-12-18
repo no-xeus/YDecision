@@ -168,9 +168,14 @@ ship-definition opening (`Sim::move_doors`), so it does not move in the engine.
 7. **PA5 open cases** (noted 2026-12-18; done so far: `yd-asset uv`, `yd-asset bakecheck`, validator TANGENT_FRAME,
    UV_PADDING, UV_STRETCH, the `--no-cache` bake fix):
    * UDIM authoring and its conversion to the native atlas or trim representation (§16); no code yet.
-   * Bakes on mirrored parts: a high-poly bake on a part mirrored with `mirror` or a negative scale, checked with
-     `bakecheck` (§17 "mirrored texture errors"); only the synthetic mirrored-UV case is tested.
-   * Texture bleeding at chart borders in baked maps (`bakecheck` false_tilt covers flat areas only, not borders).
+   * Done: bakes on mirrored parts and bleeding at chart borders. `bakecheck` reports border and interior bleeding
+     apart and the share of mirrored frames; tests in `test_bakecheck`. Packing unmirrors reflected charts, so
+     mirrored parts bake as the original does (no texel sharing between halves: open if texture space requires it).
+     Found and fixed: Cycles bakes smoothed the high-poly across every edge, so hard-edged sources were drawn
+     leaning near their edges (box case 18% of flat surface, p95 31.5 degrees; now 0.3%, 0.6 degrees). Changed:
+     `crate_industrial`'s normal map (end panel no longer bulging, raised parts flatter); previews before and after
+     in `build/benchmarks/pa5/` (local, not committed); creator review. Not checked: mip levels above 0, negative `scale` on a part
+     (same `mesh.transform` path as `mirror`).
    * Coating edge wear between the two tries of Benchmark B, and a procedural weave for fabric (§15).
    * Colour space of imported textures other than base colour: emission and opacity maps have no case yet.
    * MSF-33 UVs against the brief: the ailerons and flaps warn UV_STRETCH (71–82% of their surface over 2:1), and the

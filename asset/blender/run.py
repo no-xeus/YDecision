@@ -40,7 +40,8 @@ def process():
     np.savez(job['output'], P=P, T=T)
 
 
-def obj(name, P, T, uv=None, normals=None):
+def obj(name, P, T, uv=None, normals=None, corner_normals=None):
+    """normals: one per point; corner_normals: one per triangle corner, in T's order (split where shading breaks)."""
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(p) for p in P], [], [tuple(int(i) for i in t) for t in T])
     if uv is not None:
@@ -52,6 +53,8 @@ def obj(name, P, T, uv=None, normals=None):
     if normals is not None:
         loops = np.array([l.vertex_index for l in me.loops])
         me.normals_split_custom_set([tuple(n) for n in normals[loops]])
+    if corner_normals is not None:                  # from_pydata keeps faces and their corners in order: loop i is corner i
+        me.normals_split_custom_set([tuple(n) for n in np.asarray(corner_normals, float)])
     o = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(o)
     return o
@@ -60,7 +63,7 @@ def obj(name, P, T, uv=None, normals=None):
 def bake():
     size = int(job['size'])
     low = obj('low', data['P'], data['I'], data['UV0'], data['N'])
-    high = obj('high', data['hP'], data['hT'])
+    high = obj('high', data['hP'], data['hT'], corner_normals=data['hN'] if 'hN' in data else None)
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'

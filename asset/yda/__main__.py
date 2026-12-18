@@ -102,8 +102,9 @@ def main(argv=None):
             Ps, Ts, o = [], [], 0
             for part in sc.parts: Ps.append(part.P); Ts.append(np.asarray(part.T) + o); o += len(part.P)
             r = bakecheck.check(a.file, np.vstack(Ps), np.vstack(Ts), a.samples)
-            print(json.dumps(r) if a.json else '%s: %d samples, hit %.0f%%, angle median %.1f p95 %.1f deg; detail %d: agree %.0f%%, inverted %.0f%%, missed %.0f%%; flat drawn leaning %.1f%%'
-                  % (a.file, r['samples'], 100 * r['hit'], r['angle_deg'][0], r['angle_deg'][1], r['detail'], 100 * r['agree'], 100 * r['inverted'], 100 * r['missed'], 100 * r['false_tilt']))
+            print(json.dumps(r) if a.json else '%s: %d samples, hit %.0f%%, angle median %.1f p95 %.1f deg; detail %d: agree %.0f%%, inverted %.0f%%, missed %.0f%%; flat drawn leaning %.1f%% (chart borders %.1f%%, inside %.1f%%); mirrored frames %.0f%%'
+                  % (a.file, r['samples'], 100 * r['hit'], r['angle_deg'][0], r['angle_deg'][1], r['detail'], 100 * r['agree'], 100 * r['inverted'], 100 * r['missed'], 100 * r['false_tilt'],
+                     100 * r['false_tilt_border'], 100 * r['false_tilt_inner'], 100 * r['mirrored']))
             return 1 if r['inverted'] > 0.05 else 0
         if a.cmd == 'uv':
             from . import uvreport

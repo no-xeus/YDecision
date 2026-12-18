@@ -284,6 +284,17 @@ No save format changed: follower and inceptor values are ordinary joint values.
   CTest 50/50. Bug fixed in `yda/build.py`: `if hkey` decided whether to bake, and `cache.Off.key` returns None, so
   `--no-cache` builds shipped a flat normal map while reporting `highpoly: false`. Files built before `pivot_offset`
   with a non-origin pivot are refused by bakecheck until rebuilt.
+  PA5 mirrored parts and chart borders (2026-12-18): `bakecheck` reports false_tilt at chart borders and inside them,
+  the share of left-handed frames, and takes `select` (part of the surface) and `edit_map` (tests); tests
+  `test_bakecheck` (9); Python 124 OK. Found: `uv.pack` and `uv.trim` turn every reflected chart the right way round
+  (`_norm_charts`), so a mirrored part gets its own texels and right-handed frames; it bakes as the original does.
+  Bug fixed in `yda/blender.py` and `asset/blender/run.py`: the Cycles bake shaded the high-poly smooth across every
+  edge (positions only, all faces smooth), so hard-edged sources baked leaning near their edges (box case: p95 angle
+  31.5 degrees, 18% of flat surface; crate_industrial: median 4.6 degrees, 4.8%). It now gets the CPU bake's corner
+  normals (60 degrees): 0.6 degrees and 0.3%; crate 0.4 degrees and 0.4%. Changes crate_industrial's normal map
+  (its end panel no longer reads bulging; raised detail parts read flatter): creator review. Both files are in the
+  geometry and high cache keys, so every asset recompiles once. Risk: texel sharing between mirror halves (one chart
+  for both sides) is not supported, which costs texture space on symmetric parts; the measures read at mip 0 only.
   §25: `yda/mcp_server.py` (`yd-asset mcp`), tests `test_mcp_server` (9), evaluation AuthoringMCP.md. Since 0.2.0 each
   call is a child process in its own group (progress from YD_PROGRESS log lines, heartbeat, cancel kills the group).
   Risk: tool schemas are written beside argparse and can drift.

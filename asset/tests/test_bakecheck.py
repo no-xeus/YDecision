@@ -62,6 +62,88 @@ class Bump(unittest.TestCase):
         r = bakecheck.check(self.rep['file'], *self.high, n=6000, reach=0.03, flip_green=True)
         self.assertGreater(r['inverted'], 0.25, r)
 
+    def test_chart_borders_clean(self):
+        r = bakecheck.check(self.rep['file'], *self.high, n=6000, reach=0.03)
+        self.assertGreater(r['border'], 0.05, r)                     # enough points sit on border texels to judge
+        self.assertLess(r['false_tilt_border'], 0.05, r)
+
+    def test_border_bleeding_is_caught(self):
+        # what a neighbour chart bleeding in looks like: border texels of every chart drawn leaning 0.6 along red
+        def bleed(img, lab):
+            img[bakecheck.near_border(lab, 1) & (lab >= 0)] = [0.6, 0.0]
+            return img
+        r = bakecheck.check(self.rep['file'], *self.high, n=6000, reach=0.03, edit_map=bleed)
+        self.assertGreater(r['false_tilt_border'], 0.3, r)
+        self.assertLess(r['false_tilt_inner'], 0.02, r)
+
+
+def _bumped_box(at, mirror=False):
+    """High-poly 0.4 m box at `at` with an off-centre ridge on +z (leaning along +x and +y); mirrored in x if asked."""
+    hb = geom.subdivide(geom.box((0.4, 0.4, 0.4)))
+    for _ in range(3): hb = geom.subdivide(hb)
+    Q = hb.P.copy(); top = Q[:, 2] > 0.199
+    Q[top, 2] += 0.03 * np.exp(-((Q[top, 0] - 0.06) ** 2 / 0.004 + (Q[top, 1] + 0.03) ** 2 / 0.001))
+    T = hb.T
+    if mirror: Q[:, 0] = -Q[:, 0]; T = T[:, [0, 2, 1]]
+    return Q + at, T
+
+
+class MirroredPart(unittest.TestCase):
+    """Low: a box part at x +0.4 with `mirror: x`, so a reflected copy at -0.4 whose UV charts come out of the part
+    wound the other way. High: one source with both boxes, the ridge mirrored with them. The reflected copy must draw
+    the ridge raised, the way the high-poly leans, as the original does."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(); d = cls.tmp.name
+        low, high = os.path.join(d, 'low.obj'), os.path.join(d, 'high.obj')
+        P, T = _box_corners((0.4, 0.4, 0.4)); importers.write_obj(low, P, T, material='paint')
+        (a, ta), (b, tb) = _bumped_box([0.4, 0, 0]), _bumped_box([-0.4, 0, 0], mirror=True)
+        cls.high = (np.vstack([a, b]), np.vstack([ta, tb + len(a)]))
+        importers.write_obj(high, *cls.high, material='paint')
+        r = _recipe(low, 'paint', id='bk_mirror', bake={"ao": False, "highpoly": "cpu", "source": {"file": high}, "reach": 0.03})
+        r['parts'][0].update(at=[0.4, 0, 0], mirror='x')
+        r['materials'] = {"paint": "painted_steel_green"}
+        cls.rep = build.build(r, d, texture_max=256, preview=False, log=QUIET, cache=Off(), blender=None)
+
+    @classmethod
+    def tearDownClass(cls): cls.tmp.cleanup()
+
+    def test_both_sides_drawn_raised(self):
+        for side, sel in (('original', lambda p: p[:, 0] > 0), ('mirrored', lambda p: p[:, 0] < 0)):
+            r = bakecheck.check(self.rep['file'], *self.high, n=8000, reach=0.03, select=sel)
+            self.assertGreater(r['hit'], 0.95, (side, r))
+            self.assertGreater(r['detail'], 20, (side, r))
+            self.assertGreater(r['agree'], 0.8, (side, r))
+            self.assertLess(r['inverted'], 0.05, (side, r))
+            self.assertLess(r['false_tilt_border'], 0.05, (side, r))
+            # uv.pack turns reflected charts the right way round (_norm_charts): the copy gets its own texels and
+            # right-handed frames, so no side draws a mirrored frame. If that changes, this test must cover sign -1.
+            self.assertLess(r['mirrored'], 0.01, (side, r))
+
+    def test_blender_bake_keeps_hard_edges(self):
+        # the same part baked by Cycles: the high-poly is shaded with its own corner normals (split beyond 60 degrees).
+        # Smoothed across the box edges, it drew 18% of the flat sides leaning (p95 angle 31 degrees) near every edge.
+        from yda import blender
+        B = blender.find()
+        if B is None: self.skipTest('needs Blender')
+        d = self.tmp.name
+        r = _recipe(os.path.join(d, 'low.obj'), 'paint', id='bk_mirror_cycles',
+                    bake={"ao": False, "highpoly": "blender", "source": {"file": os.path.join(d, 'high.obj')}, "reach": 0.03})
+        r['parts'][0].update(at=[0.4, 0, 0], mirror='x')
+        r['materials'] = {"paint": "painted_steel_green"}
+        rep = build.build(r, d, texture_max=256, preview=False, log=QUIET, cache=Off(), blender=B)
+        for side, sel in (('original', lambda p: p[:, 0] > 0), ('mirrored', lambda p: p[:, 0] < 0)):
+            c = bakecheck.check(rep['file'], *self.high, n=8000, reach=0.03, select=sel)
+            self.assertGreater(c['agree'], 0.8, (side, c))
+            self.assertLess(c['inverted'], 0.05, (side, c))
+            self.assertLess(c['angle_deg'][1], 3.0, (side, c))
+            self.assertLess(c['false_tilt'], 0.02, (side, c))
+
+    def test_stored_frames_match_uvs(self):
+        from yda import uv as U
+        L = export.read(self.rep['file'])['lods'][0]
+        self.assertLess(U.frame_errors(L['P'], L['N'], L['Tn'], L['UV0'], L['I']), 0.001)
+
 
 class Imported(unittest.TestCase):
     @classmethod
