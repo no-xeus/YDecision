@@ -125,7 +125,7 @@ def _acquire(a):
 
 def _review(a):
     st = a.get('state')
-    if st in APPROVAL_STATES: raise Refused('%s is a creator decision: yd-asset workspace review ... --by creator' % st)
+    if st in APPROVAL_STATES: raise Refused('%s is a creator decision: ask the creator; agents record up to visual_review_required' % st)
     argv = ['workspace', 'review', _id(a['id']), _id(a['piece']), '--by', 'agent']
     for flag, k in (('--gate', 'gate'), ('--state', 'state'), ('--notes', 'notes')):
         _opt(argv, flag, a.get(k))

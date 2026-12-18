@@ -52,8 +52,9 @@ Safety rules enforced by the server, not left to the agent:
 * Arguments are checked against each tool's schema; unknown arguments are refused.
 * File arguments must lie inside the repository, and pictures may be written under `build/` only.
 * Identifiers must be plain names, so they cannot carry paths or flags.
-* `workspace_review` always records `--by agent`. `visually_accepted` and `production_approved` are refused with the
-  command line the creator would use (§23).
+* `workspace_review` always records `--by agent`. `visually_accepted` and `production_approved` are refused (§23).
+  The refusal tells the agent to ask the creator and does not name the creator's command line: a test session pointed
+  out that naming it invites an agent with shell access to use it.
 * Protocol output goes through a private copy of stdout. The process's own stdout is pointed at stderr, so Blender or
   `yd` writing to it cannot corrupt the stream.
 
@@ -80,7 +81,18 @@ Each of these is one more entry in `TOOLS`.
   * `workspace_build industrial_door`: headless Blender, 43.4 s, exit 0.
 
   The stream stayed clean through the Blender run, and the working tree was unchanged afterwards.
-* Not tested: Claude Code or Codex as the client. Both start stdio servers the same way (configuration below), but no
+* A real Claude Code session (2.1.352, print mode, `--mcp-config` with only this server, only its tools allowed)
+  connected, found its 16 tools and ran a six-step task in 56 s over 8 turns:
+  * workspace inspect, a UV report on the door leaf, and the material credits (Rubber 004, ambientCG, for the seal);
+  * the production-approval refusal and the path refusal (`/etc/hostname`);
+  * a headless `workspace_build industrial_door` in 44.2 s.
+
+  Three findings from that session:
+  * The refusal text named the bypass; it no longer does.
+  * The door bulkhead warns TANGENT_FRAME, at 0.107% of its surface (warning limit 0.1%).
+  * The door leaf's export is not fully deterministic: repeat builds sometimes export a changed GLB, and its lowest
+    detail levels vary between 450 and 454 triangles. This is open in the handoff.
+* Not tested: Codex as the client. Both start stdio servers the same way (configuration below), but no
   session through them was run.
 
 ## Costs and limits found
@@ -133,4 +145,4 @@ Both run beside Blender MCP (BlenderIntegration.md). The engine and the asset co
 
 1. Schemas generated from the argparse definitions.
 3. Tools for reference annotation and calibration.
-4. A session through Claude Code and through Codex, recorded here.
+4. A session through Codex, recorded here.
