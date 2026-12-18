@@ -68,6 +68,16 @@ int main() {
     }
     require(change>100 && std::abs(mass)<.01);
     printf("transport L1 %.4f residual %.7f\n",change,mass);
+    Geology beds;
+    beds.add(dry,{{1,0,0},{0,1,0},128,60,Geology::Profile::Strata,81});
+    for (double sign:{-1.,1.}) {
+        auto at=[&](double x){return beds.offset({b.radius,0,sign*x});};
+        require(std::abs(at(0))<1 && at(52)>40 && at(128)==0);
+        double steep=0;
+        for (int i=1;i<60;++i) steep=std::max(steep,at(i)-at(i-1));
+        require(steep>3);
+        printf("bedded wall maximum rise %.3f m/m\n",steep);
+    }
     Geology dunes;
     dunes.add(b,{{1,0,0},{0,1,0},210,7,Geology::Profile::Dune,73,16});
     require(dunes.offset({b.radius,0,0})==0);

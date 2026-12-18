@@ -102,7 +102,7 @@ inline Settings recipe(Body& body,const std::vector<Place>& places,std::string_v
     for (auto& v:stamps) {
         if (!v.is(Value::Object) || v.members.size()!=7) fail("expected seven stamp fields");
         auto& name=property(v,"profile",Value::String).s;
-        constexpr std::string_view names[]={"sculpt","glacial","gorge","dune","shelf","drift","soil","cut"};
+        constexpr std::string_view names[]={"sculpt","glacial","gorge","dune","shelf","drift","soil","cut","strata"};
         auto index=std::find(std::begin(names),std::end(names),name);
         if (index==std::end(names)) fail("unknown profile "+name);
         Frame location;

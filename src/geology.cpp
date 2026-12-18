@@ -20,6 +20,23 @@ static double shape(Geology::Profile profile,double x,double y,uint32_t seed) {
         double crest=1-glm::smoothstep(.0,.32,std::abs(wall-.44));
         return u*(.7+.3*crest+detail*2)+detail*.18;
     }
+    case P::Strata: {
+        // Resistant beds intersect both walls at the same dipping horizons.
+        // Narrow, branching notches follow the strike down to a talus apron.
+        double fork=ridged(dvec3(wall*4,y*13+2*warp,.7),4,seed+17);
+        double run=wall-.068*fork+.024*grain(6);
+        double apron=glm::smoothstep(.055,.185,run);
+        double cliff=glm::smoothstep(.15,.295,run);
+        double crest=1-glm::smoothstep(.32,.68,run);
+        double h=.13*apron+.72*cliff+.13*crest*cliff;
+        double dip=.082*y-.046*x+.038*grain(3);
+        double z=h+dip;
+        // Variable thickness, softer beds erode into benches between risers.
+        double beds=0;
+        for (double contact : {.17,.27,.43,.50,.67,.87,.94})
+            beds+=glm::smoothstep(contact-.025,contact+.025,z)/7;
+        return h+.55*(beds-z)*apron+detail*(.12+.66*apron);
+    }
     case P::Gorge: {
         double rock=glm::smoothstep(.11,.18,wall);
         return rock*(.83+detail)+.09*glm::smoothstep(.04,.13,wall)-.08*(1-rock);

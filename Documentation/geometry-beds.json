@@ -1,0 +1,12 @@
+{
+  "format": "yd-relief/1", "uploads": 64, "pixels": 0.85, "density": 1,
+  "stamps": [
+    {"spot":11,"profile":"strata","turn":0,"radius":260,"height":85,"seed":81,"erosion":16},
+    {"spot":13,"profile":"gorge","turn":0,"radius":175,"height":38,"seed":92,"erosion":16},
+    {"spot":12,"profile":"shelf","turn":0,"radius":130,"height":14,"seed":42,"erosion":16},
+    {"spot":10,"profile":"dune","turn":0,"radius":210,"height":7,"seed":73,"erosion":16},
+    {"spot":11,"profile":"drift","turn":0,"radius":24,"height":0.24,"seed":27,"erosion":0},
+    {"spot":8,"profile":"soil","turn":0,"radius":26,"height":0.095,"seed":52,"erosion":16},
+    {"spot":9,"profile":"soil","turn":0,"radius":26,"height":0.085,"seed":93,"erosion":16}
+  ]
+}
