@@ -1,0 +1,62 @@
+# MSF-33 production brief (REV 01): implementation report
+
+The brief is the user's `MSF-33_Claude_Production_Brief.pdf` (local, not committed). Its figures were extracted to
+`build/refcrops/brief/` (local only): Figure 1 is the original Sonda Aerospace sheet, byte-identical in content to
+`Spacecraft/References/msf33_threeview.png` (752 × 1063); Figure 2 a generated modelling sheet (interpretive rear and
+underside; never traced in preference to Figure 1); Figure 3 a generated cockpit concept (aesthetic and layout only).
+
+Ground rules taken from the brief: source precedence Figure 1 > reconciled master > generated sheets > proposed
+numbers; no push or merge without explicit authorisation (commits stay local); game art only. Markings are original:
+the sheet's real-organisation markings ("United States Airforce", "AS 285") are not reproduced (Spacecraft/CODEX.md).
+Third-party concept: distribution rights unconfirmed, so nothing built from it is distribution-ready.
+
+## A · Inspect and baseline (2026-12-18)
+
+* Branch `feature/production-authoring` (local worktree `.YD-author`), on top of the study branch
+  `asset/msf33-reference-study`. The study as built: `build/assets/craft/msf33_study/` from `tools/build_msf33.py` and
+  `tools/msf33/*.py` (generator), last generator commit `bfb13cf` (P4c/P5b). Shape tables are hand-typed curves in
+  `tools/msf33/airframe.py` (`CORE_W`, `CORE_TOP`, `BELLY`, `CHINE`, `SPINE`, nacelle, wing and fin tables), length
+  17.85 m, span 14.1 m.
+* SDK inventory used: `asset/blender/ydb` lofts with per-key sharpness, guides, Coons patches, sweeps, exact union,
+  panel gaps, hatches, seals; `yda` recipes with LODs, trim/atlas textures, glazing surfaces, collision (now including
+  authored `proxies`); ship definitions with joints, controls and procedures (SpacecraftSDK.md); engine pictures
+  (`yd --asset-assembly ... --assembly-shot`, `--craft-inspect`).
+* Baseline captures: `python3 -B tools/build_msf33.py --out build/msf33_brief/baseline --views --view-size 1024
+  --view-list front,top,left --reference-sheet <sheet>` (staged apart from the live package).
+* Fit against Figure 1: `python3 -B tools/production_authoring/msf33_fit.py study build/assets/craft/msf33_study/msf33_study.ship.json`.
+  Every placed asset is rasterised per view, each view normalised by its own extent (the sheet draws each view at its
+  own scale) and aligned at a visible landmark (nose tip in top and side, mid wing-tips in front):
+
+| View | IoU | Only in Figure 1 | Only in the model |
+|---|---|---|---|
+| Top | 0.895 | 0.010 | 0.106 |
+| Side | 0.625 | 0.279 | 0.154 |
+| Front | 0.576 | 0.353 | 0.123 |
+
+Shape errors against Figure 1 (pictures `build/msf33_brief/fit_study_{top,left,front}.png`), with their generator cause:
+
+1. Side: the whole upper line is low, from the nose over the canopy and along the spine to the fin
+   (`CORE_TOP`, `SPINE`; Benchmark A measured the nose tip 0.42 m high and the forebody fuller).
+2. Side: the aft belly hangs below the sheet's, and the nozzles end short of the sheet's (`BELLY`, nacelle table).
+3. Side: the fin is smaller than the sheet's (`FIN_ROOT`, `FIN_TIP`).
+4. Front: the fins stand outboard of the sheet's and cant more (`FIN_*` x). The centre crown is far below the sheet's,
+   partly real (item 1) and partly the front view's perspective from above (lateral positions only are trusted there).
+5. Rest pose has the gear stowed; the sheet shows it down (definition rest pose, not geometry).
+6. Top: close; the forebody is a little wide (`CORE_W`, `CHINE`). Correction to an earlier remark: the outer wing is
+   right in kind. Its leading and trailing edges both run forward to the clipped tip, as the brief says, and the study
+   already traces it (the top-view error is under 2% of the sheet's area along the wing).
+
+Scale reconciliation: Figure 1's top view gives span/length 0.782 (brief: 0.779, 14.80 / 19.00 m). Its side and front
+views agree on a gear-down height of 0.257 × length, 4.89 m at 19.00 m, against the brief's proposed 4.20 m. The
+original is ranked above proposed numbers, so the master takes 19.00 × 14.80 m and about 4.9 m gear down (to fix
+once the gear is posed down and measured), recorded as a deviation from the proposed 4.20 m.
+
+## B · Rebuild and validate the shape: plan
+
+* A master landmark and section manifest measured from Figure 1 at the brief's normalised stations (and finer where
+  the profile breaks), each value marked measured or interpreted.
+* An SDK workspace `msf33_master` lofting the untextured master shell, canopy, wings, fins, nacelles and a gear proxy
+  through it (the Benchmark A method), fitted with `msf33_fit.py` against the same gates; target IoU and landmark
+  error ≤ 2% of the view's length or span at reliable landmarks.
+* Then reconcile the cockpit (Benchmark C: the current seat, eye and controls do not fit the shared body) against the
+  new canopy before detailing; keep asset ids, joints and controls of `msf33_study.ship.json`.
