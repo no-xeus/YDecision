@@ -1,5 +1,7 @@
 # Baked terrain engineering benchmark
 
+See the [P0–P8 engine roadmap](EngineRoadmap.md) for dependencies, acceptance tests and remaining integration work.
+
 20 December 2026 • YDecision • T1–T6 and C1
 
 ## Runtime boundary
