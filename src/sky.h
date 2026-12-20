@@ -36,6 +36,8 @@ public:
     uint32_t overlay = 0;                // debug views of the ground, see Frame.overlay in shaders/common.glsl
     const Weather::CloudMap* coverage = nullptr;
     glm::vec4 weather{0}, ocean{0}, waves{0};
+    glm::vec4 rain_at{0};                // the camera in the falling rain's own frame, modulo 512 m, world axes
+    glm::vec4 rain_fall{0};              // xyz: velocity of the drops, m/s, world axes; w: drop radius, m
     glm::vec4 wind{0};                   // from the camera's world axes, m/s; w gusts
     std::array<glm::vec4, 8> pushers{};  // from the camera; w radius
     VkDeviceAddress flora = 0;           // plants of this frame, see flora.h; 0: none

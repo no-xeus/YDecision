@@ -86,12 +86,9 @@ static Ground make_ground(const Body& b, terrain::Key key) {
     for (int i = 0; i < W * W; ++i) verts.push_back({m.verts[i].pos.x, m.verts[i].pos.y, m.verts[i].pos.z});
     J::IndexedTriangleList tris;
     tris.reserve(terrain::N * terrain::N * 2);
-    for (uint32_t j = 0; j < terrain::N; ++j)
-        for (uint32_t i = 0; i < terrain::N; ++i) {
-            const uint32_t a = j * W + i;
-            tris.push_back({a, a + 1, a + W + 1, 0});
-            tris.push_back({a, a + W + 1, a + W, 0});
-        }
+    terrain::surface_triangles([&](uint32_t first, uint32_t second, uint32_t third) {
+        tris.push_back({first, second, third, 0});
+    });
     J::MeshShapeSettings s(std::move(verts), std::move(tris));
     s.SetEmbedded();
     auto r = s.Create();

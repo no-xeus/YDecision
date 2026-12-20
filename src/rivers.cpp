@@ -1,3 +1,6 @@
+#include "terrain_bake.h"
+#include <numbers>
+#include <stdexcept>
 #include "rivers.h"
 #include "noise.h"
 #include "planet.h"
@@ -13,12 +16,18 @@ using glm::dvec3;
 static constexpr int R = Rivers::RES, FACE = R * R, CELLS = 6 * FACE;
 
 int Rivers::cell(const dvec3& dir) const {
+    if(bake_) return int(bake_->cell_index(dir.x,dir.y,dir.z));
     const terrain::Key k = terrain::under(0, dir, 8);
     static_assert(1 << 8 == R);
     return int(k.face) * FACE + int(k.y) * R + int(k.x);
 }
 
 dvec3 Rivers::centre(int c) const {
+    if(bake_) {
+        int n=int(bake_->side());
+        auto p=bake_->cell_direction(c/(n*n),c%n,(c/n)%n);
+        return {p[0],p[1],p[2]};
+    }
     const int face = c / FACE, j = c / R % R, i = c % R;
     return terrain::direction(face, (2 * (i + 0.5)) / R - 1, (2 * (j + 0.5)) / R - 1);
 }
@@ -123,6 +132,45 @@ Rivers::Rivers(double radius) : radius_(radius) {
     seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 }
 
+Rivers::Rivers(std::shared_ptr<const yd::terrain::Bake> source) : bake_(std::move(source)) {
+    if(!bake_) throw std::invalid_argument("missing drainage");
+    const auto start=std::chrono::steady_clock::now();
+    radius_=bake_->circumference_m()/(2*std::numbers::pi);
+    int n=int(bake_->side()), count=int(bake_->receivers().size());
+    ground=bake_->global_ground();
+    filled=ground;
+    flow=bake_->discharge();
+    down=bake_->receivers();
+    sea.resize(count); river.resize(count);
+    near_.assign(size_t(count)*8,-1);
+    threshold=150; // T5 discharge in cubic metres per second
+    std::vector<std::vector<uint32_t>> bins(count);
+    for(int c=0;c<count;++c) {
+        auto water=bake_->water_kind()[c];
+        sea[c]=water==1;
+        river[c]=water==5;
+        if(water==3 || water==4 || sea[c]) down[c]=-1;
+        int index=0;
+        for(int j=-1;j<=1;++j) for(int i=-1;i<=1;++i) {
+            if(!i && !j) continue;
+            auto d=bake_->cell_direction(c/(n*n),c%n+i,(c/n)%n+j);
+            near_[size_t(c)*8+index++]=int(bake_->cell_index(d[0],d[1],d[2]));
+        }
+        int target=down[c];
+        if(!river[c] || target<0) continue;
+        uint32_t id=uint32_t(segments_.size());
+        segments_.push_back({centre(c),centre(target),float(4.5*std::sqrt(flow[c])),float(flow[c]/threshold)});
+        bins[c].push_back(id);
+        bins[target].push_back(id);
+    }
+    first_.resize(count+1);
+    for(int c=0;c<count;++c) {
+        list_.insert(list_.end(),bins[c].begin(),bins[c].end());
+        first_[c+1]=uint32_t(list_.size());
+    }
+    seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+}
+
 double Rivers::distance(const dvec3& dir) const {
     const int c = cell(dir);
     // Any segment nearby? Most of the land has none.
@@ -131,21 +179,23 @@ double Rivers::distance(const dvec3& dir) const {
         const int32_t o = near_[size_t(c) * 8 + size_t(n)];
         any = o >= 0 && first_[size_t(o) + 1] > first_[size_t(o)];
     }
-    if (!any) return 1e9;
+    if (!any) return bake_ ? bake_->river_bank(dir.x,dir.y,dir.z,1e9) : 1e9;
     // Bends: the straight courses between cells are looked at from a place pushed about.
     const dvec3 p = dir * radius_, w = p / 9000.0;
-    const dvec3 bent = glm::normalize(dir + dvec3(noise(w, 300), noise(w, 301), noise(w, 302)) * (2200.0 / radius_));
+    const dvec3 bent = bake_ ? dir : glm::normalize(dir + dvec3(noise(w, 300), noise(w, 301), noise(w, 302)) * (2200.0 / radius_));
     double best = 1e9;
     auto look = [&](int cell) {
         for (uint32_t i = first_[size_t(cell)]; i < first_[size_t(cell) + 1]; ++i) {
             const Segment& s = segments_[list_[i]];
             const dvec3 ab = s.b - s.a;
             const double t = glm::clamp(glm::dot(bent - s.a, ab) / std::max(glm::dot(ab, ab), 1e-30), 0.0, 1.0);
-            best = std::min(best, glm::length(bent - (s.a + ab * t)) * radius_ - s.width * 0.5);
+            const dvec3 projected=s.a+ab*t;
+            // Compare on the sphere. A coarse chord can be tens of metres below the surface.
+            best=std::min(best,glm::length(bent-(bake_?glm::normalize(projected):projected))*radius_-s.width*.5);
         }
     };
     look(c);
     for (int n = 0; n < 8; ++n)
         if (const int32_t o = near_[size_t(c) * 8 + size_t(n)]; o >= 0) look(o);
-    return best;
+    return bake_ ? bake_->river_bank(dir.x,dir.y,dir.z,best) : best;
 }

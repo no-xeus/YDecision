@@ -53,6 +53,14 @@ Key under(int body, const glm::dvec3& dir, int level);   // the patch that holds
 double range(const Body& b, int level);                     // a patch of this level splits when nearer than this
 int max_level(const Body& b);
 Mesh build(const Body& b, Key key);
+// Surface only. The renderer appends its skirts after this exact sequence.
+template<class Emit> void surface_triangles(Emit emit) {
+    for (uint32_t j=0;j<N;++j) for (uint32_t i=0;i<N;++i) {
+        const uint32_t a=j*(N+1)+i;
+        emit(a,a+1,a+N+2);
+        emit(a,a+N+2,a+N+1);
+    }
+}
 std::vector<uint16_t> indices();
 
 struct Draw {
@@ -78,6 +86,8 @@ public:
     std::vector<Draw> select(const View& view);
     size_t missing() const { return missing_; }   // patches this view still waits for
     size_t resident() const { return nodes_.size(); }
+    size_t staging_limit() const { return staging_limit_; }
+    size_t staging_count() { std::lock_guard l(lock_); return busy_.size(); }
 
 private:
     struct Node {
@@ -107,6 +117,11 @@ private:
     uint64_t frame_ = 0;
     size_t missing_ = 0;
 
+    // An offline bake switch retires old slots for the same grace period as eviction.
+    struct Retired { uint32_t slot; uint64_t frame; };
+    std::deque<Retired> retired_;
+    const size_t staging_limit_;
+    uint64_t generation_ = 0;
     std::mutex lock_;
     std::condition_variable wake_;
     std::vector<Wish> queue_;                  // most urgent last

@@ -77,6 +77,8 @@ private:
     Sky sky_;
     Flora flora_;
     glm::dvec3 last_eye_{0};
+    glm::dvec3 rain_drift_{0};   // how far the falling rain has moved, metres, world axes; see shaders/post.frag
+    double rain_clock_ = -1;     // real seconds at the last frame, so rain falls at its own speed in time-lapse too
     Stones stones_;
     Hull hull_;
     Suit suit_;

@@ -1,4 +1,7 @@
 #include "world.h"
+#include "terrain_bake.h"
+#include <cmath>
+#include <utility>
 #include "noise.h"
 #include "rivers.h"
 #include <algorithm>
@@ -38,9 +41,36 @@ static double moon_height(const dvec3& p) {
     return h;
 }
 
+Body Body::with_benchmark_ground(std::shared_ptr<const yd::terrain::Bake> bake) const {
+    if (!bake || kind != Kind::Planet || !std::isfinite(radius) ||
+        std::abs(bake->circumference_m() / (2 * std::numbers::pi) - radius) > 1e-4)
+        throw std::invalid_argument("incompatible benchmark terrain");
+    Body copy = *this;
+    auto [min_h, max_h] = bake->bounds_m();
+    copy.low = min_h;
+    copy.high = max_h;
+    copy.sea = 0;
+    copy.rivers = std::make_shared<Rivers>(bake);
+    copy.scars.reset();
+    copy.benchmark_ground = std::move(bake);
+    return copy;
+}
+
 double Body::height(const dvec3& dir) const {
     const dvec3 p = dir * radius;
-    return kind == Kind::Planet ? planet::height(p) - (scars ? scars->sample(dir*radius).depth : 0) : moon_height(p);
+    if (kind != Kind::Planet) return moon_height(p);
+    double h = benchmark_ground ? benchmark_ground->height_m(dir.x, dir.y, dir.z) : planet::height(p);
+    return h - (scars ? scars->sample(p).depth : 0);
+}
+
+planet::Base Body::climate_base(const dvec3& dir) const {
+    if(!benchmark_ground) return planet::base(dir,radius);
+    auto c=benchmark_ground->climate(dir.x,dir.y,dir.z);
+    // Provisional conversion from precipitation / potential evaporation to the engine moisture range.
+    const double moisture=std::clamp(c.aridity,0.,1.);
+    double h=benchmark_ground->height_m(dir.x,dir.y,dir.z);
+    return {c.sea_temperature,moisture,std::clamp(h/4000.,-1.,1.),
+            std::clamp(h/3000.,0.,1.),1.-moisture};
 }
 
 Climate Body::climate(const dvec3& dir) const {
@@ -50,12 +80,12 @@ Climate Body::climate(const dvec3& dir) const {
         return c;
     }
     const double h = height(dir);
-    return planet::finish(planet::base(dir, radius), h - sea, rivers ? rivers->distance(dir) : 1e9);
+    return planet::finish(climate_base(dir), h - sea, rivers ? rivers->distance(dir) : 1e9);
 }
 
 Biomes Body::biomes(const dvec3& dir) const {
     if (kind != Kind::Planet) return {Biome::Stony, Biome::Stony, 0};
-    return planet::classify(climate(dir), planet::coarse(dir * radius).dry);
+    return planet::classify(climate(dir), benchmark_ground ? climate_base(dir).dry : planet::coarse(dir * radius).dry);
 }
 
 double Body::altitude(const dvec3& world) const {

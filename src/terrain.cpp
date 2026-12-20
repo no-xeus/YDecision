@@ -82,7 +82,7 @@ Mesh build(const Body& b, Key key) {
     const bool planet = b.kind == Kind::Planet;
     if (planet) {
         for (int j = 0; j < G; ++j)
-            for (int i = 0; i < G; ++i) slow[size_t(j * G + i)] = planet::base(glm::normalize(pos[at(i * 4, j * 4)]), b.radius);
+            for (int i = 0; i < G; ++i) slow[size_t(j * G + i)] = b.climate_base(glm::normalize(pos[at(i * 4, j * 4)]));
         for (int j = 0; j <= N; ++j)
             for (int i = 0; i <= N; ++i) {
                 const int gi = std::min(i / 4, G - 2), gj = std::min(j / 4, G - 2);
@@ -148,12 +148,8 @@ Mesh build(const Body& b, Key key) {
 std::vector<uint16_t> indices() {
     std::vector<uint16_t> out;
     auto tri = [&](int a, int b, int c) { out.insert(out.end(), {uint16_t(a), uint16_t(b), uint16_t(c)}); };
-    for (int j = 0; j < N; ++j)
-        for (int i = 0; i < N; ++i) {
-            const int a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
-            tri(a, b, d);
-            tri(a, d, c);
-        }
+    out.reserve(6*N*N+24*N);
+    surface_triangles(tri);
     for (int side = 0; side < 4; ++side)
         for (int t = 0; t < N; ++t) {
             auto edge = [&](int q) {
@@ -171,7 +167,7 @@ std::vector<uint16_t> indices() {
     return out;
 }
 
-Streamer::Streamer(const World& world, uint32_t slots, int threads) : source_(world), world_(world) {
+Streamer::Streamer(const World& world, uint32_t slots, int threads) : source_(world), world_(world), staging_limit_(std::min<size_t>(slots,128)) {
     for (uint32_t i = slots; i-- > 0;) free_.push_back(i);
     if (threads <= 0) threads = std::max(1, int(std::thread::hardware_concurrency()) - 2);
     for (int i = 0; i < threads; ++i) threads_.emplace_back([this] { work(); });
@@ -189,16 +185,17 @@ Streamer::~Streamer() {
 void Streamer::work() {
     std::unique_lock l(lock_);
     for (;;) {
-        wake_.wait(l, [&] { return stop_ || !queue_.empty(); });
+        wake_.wait(l, [&] { return stop_ || (!queue_.empty() && busy_.size()<staging_limit_); });
         if (stop_) return;
         const Key key = queue_.back().key;
         queue_.pop_back();
         busy_.insert(key.id());
+        const auto epoch=generation_;
         Body body = world_.bodies[key.body];
         l.unlock();
         Mesh m = build(body, key);
         l.lock();
-        if (body.scars != world_.bodies[key.body].scars) {
+        if (epoch!=generation_ || body.scars != world_.bodies[key.body].scars) {
             busy_.erase(key.id());
             continue;
         }
@@ -214,7 +211,7 @@ bool Streamer::free_some() {
     const size_t count = std::min<size_t>(old.size(), 256);
     // Of patches as old as each other the smaller go first, as a patch is always used when its children are.
     std::partial_sort(old.begin(), old.begin() + count, old.end(), [&](auto& a, auto& b) {
-        return a.first != b.first ? a.first < b.first : (a.second >> 48 & 31) > (b.second >> 48 & 31);
+        return a.first != b.first ? (a.first) < b.first : (a.second >> 48 & 31) > (b.second >> 48 & 31);
     });
     for (size_t i = 0; i < count; ++i) {
         auto it = nodes_.find(old[i].second);
@@ -244,7 +241,30 @@ static bool samples(Key key, const Scars::Mark& mark) {
 std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
     std::vector<std::pair<uint32_t, Mesh>> out;
     auto& planet = world_.bodies.front();
-    auto next = source_.bodies.front().scars;
+    while (!retired_.empty() && retired_.front().frame+4<frame_) {
+        free_.push_back(retired_.front().slot);
+        retired_.pop_front();
+    }
+    const Body& incoming=source_.bodies.front();
+    if (planet.benchmark_ground!=incoming.benchmark_ground) {
+        // collect() is the render-thread publication boundary. Old workers keep
+        // their private shared_ptr, but may never publish into the new generation.
+        {
+            std::lock_guard l(lock_);
+            ++generation_;
+            planet=incoming;
+            queue_.clear();
+            for (auto& m:done_) busy_.erase(m.key.id());
+            done_.clear();
+        }
+        for(auto it=nodes_.begin();it!=nodes_.end();) {
+            if (it->second.key.body!=0) {++it; continue;}
+            retired_.push_back({it->second.slot,frame_});
+            dirty_.erase(it->first);
+            it=nodes_.erase(it);
+        }
+    }
+    auto next = incoming.scars;
     if (planet.scars != next) {
         // Walking normally changes just one bin. Compare immutable projections
         // before testing patch bounds, including the border used for normals.
@@ -297,6 +317,7 @@ std::vector<std::pair<uint32_t, Mesh>> Streamer::collect(size_t most) {
         nodes_[m.key.id()] = {m.key, slot, m.centre, m.reach, frame_, m.channel};
         out.emplace_back(slot, std::move(m));
     }
+    if (!out.empty()) wake_.notify_all();
     return out;
 }
 

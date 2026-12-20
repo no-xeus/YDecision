@@ -66,12 +66,13 @@ struct FrameData {
     uint32_t has_flora;
     Sky::PropShadow props;
     glm::vec4 weather, ocean, waves;
+    glm::vec4 rain_at, rain_fall;
     Weather::CloudMap coverage;
 };
 static_assert(offsetof(FrameData, flora) == 1176 && offsetof(FrameData, props) == 1188 && sizeof(Sky::PropShadow) == 56);
 // Frame.weather onwards in shaders/common.glsl (scalar layout): after the assets' shadow map.
-static_assert(offsetof(FrameData, weather) == 1244 && offsetof(FrameData, coverage) == 1292 && sizeof(Weather::CloudMap) == 2197 * 4);
-static_assert(sizeof(FrameData) == 1292 + 2197 * 4);
+static_assert(offsetof(FrameData, weather) == 1244 && offsetof(FrameData, rain_at) == 1292 && offsetof(FrameData, coverage) == 1324 && sizeof(Weather::CloudMap) == 2197 * 4);
+static_assert(sizeof(FrameData) == 1324 + 2197 * 4);
 static_assert(offsetof(FrameData, grade) == 972 && offsetof(FrameData, surface) == 1020);
 static_assert(offsetof(FrameData, stones) == 120 && offsetof(FrameData, air) == 164 && sizeof(Sky::Relief) == 68);
 
@@ -281,6 +282,7 @@ VkDeviceAddress Sky::start(VkCommandBuffer cmd, const Camera& cam, float exposur
     d.overlay = overlay;
     if (coverage) d.coverage = *coverage;
     d.weather = weather; d.ocean = ocean; d.waves = waves;
+    d.rain_at = rain_at; d.rain_fall = rain_fall;
     d.wind = wind;
     for (size_t i = 0; i < pushers.size(); ++i) d.pushers[i] = pushers[i];
     d.flora = flora;

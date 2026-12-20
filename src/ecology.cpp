@@ -1,3 +1,4 @@
+#include "terrain_bake.h"
 #include "ecology.h"
 #include "terrain.h"
 #include "../shaders/flora_hash.h"
@@ -123,6 +124,9 @@ size_t Ecology::advance(uint64_t real_us, size_t budget) {
 void Ecology::save(std::ostream& out) const {
     std::ostringstream data;
     data.imbue(std::locale::classic());
+    // Keep the original YDREG stream unchanged on procedural worlds.
+    if(weather && weather->body.benchmark_ground)
+        data << "YDBAKE 1 " << weather->body.benchmark_ground->identity() << '\n';
     data << std::setprecision(17) << (weather ? (civilisation.active() ? (lastEvent ? "YDREG 7 " : "YDREG 6 ") : "YDREG 5 ") : "YDREG 3 ") << radius_ << ' ' << clock.elapsed_us << ' '
          << clock.acceleration << ' ' << nodes_.size() << '\n';
     for (auto& [k,n] : nodes_) {
@@ -145,6 +149,11 @@ bool Ecology::load(std::istream& in) {
     int version;
     double radius;
     size_t count;
+    if(weather && weather->body.benchmark_ground) {
+        uint64_t identity;
+        if(!(in >> tag >> version >> identity) || tag!="YDBAKE" || version!=1 ||
+           identity!=weather->body.benchmark_ground->identity()) return false;
+    }
     if (!(in >> tag >> version >> radius >> next.clock.elapsed_us >> next.clock.acceleration >> count)
         || tag != "YDREG" || (version < 1 || version > 7) || radius != radius_ || count > 6*256*256+2) return false;
     for (size_t i = 0; i < count; ++i) {

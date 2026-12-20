@@ -7,6 +7,7 @@
 #include <vector>
 
 class Rivers;
+namespace yd::terrain { class Bake; }
 
 enum class Kind { Planet, Moon };
 
@@ -35,11 +36,15 @@ struct Body {
     std::shared_ptr<const Rivers> rivers;   // planets only
 
     std::shared_ptr<const Scars> scars{};
+    std::shared_ptr<const yd::terrain::Bake> benchmark_ground{};
+    // Offline CPU benchmark only. Preserve the live body and detach old world data.
+    Body with_benchmark_ground(std::shared_ptr<const yd::terrain::Bake> bake) const;
 
     // Ground above the radius, in metres. The only source of terrain: pictures, camera and later physics all ask it.
     double height(const glm::dvec3& dir) const;
     double altitude(const glm::dvec3& world) const;   // above the ground
     // The weather of a place on average, and what grows there. A moon has neither: cold, dry, stony.
+    planet::Base climate_base(const glm::dvec3& dir) const;
     Climate climate(const glm::dvec3& dir) const;
     Biomes biomes(const glm::dvec3& dir) const;
 };

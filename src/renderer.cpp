@@ -1,6 +1,7 @@
 #include "renderer.h"
 #include "sites.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <stdexcept>
 
@@ -473,7 +474,7 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
     last_eye_ = cam.pos;
     stats.flora_patches = flora_.patches();
     sky_.coverage = weather ? &weather->clouds() : nullptr;
-    sky_.wind = sky_.weather = sky_.ocean = sky_.waves = vec4(0);
+    sky_.wind = sky_.weather = sky_.ocean = sky_.waves = sky_.rain_at = sky_.rain_fall = vec4(0);
     if (weather && near_body.kind == Kind::Planet) {
         auto s = weather->sample(ground_up);
         double time = double(scene.ecology->clock.elapsed_us)*1e-6;
@@ -487,6 +488,21 @@ VkCommandBuffer Renderer::start(const Scene& scene) {
         double flash = s.storm*std::exp(-20*std::fmod(time,17.3));
         sky_.waves = vec4(std::max(0.,water.surface-height),std::fmod(time,3600.),flash,
                           1-glm::smoothstep(6000.,10000.,height));
+        // Rain is drops in the world: they fall at their own speed, lean with the wind, and the camera moves
+        // through them. The drift is kept in doubles and handed over modulo 512 m, where floats are still exact
+        // to a tenth of a millimetre. Heavier rain falls in larger, faster drops; snow drifts down slowly.
+        const double real = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const double dt = rain_clock_ < 0 ? 0 : std::clamp(real - rain_clock_, 0., .25);
+        rain_clock_ = real;
+        const bool snow = sky_.weather.z < 0;
+        const double heavy = std::clamp(double(s.rain) / 12, 0., 1.);
+        const double speed = snow ? 1.1 : 5.5 + 3.5 * heavy;
+        const dvec3 fall = -ground_up * speed + dvec3(s.wind) * (snow ? 1.0 : 0.8);
+        rain_drift_ += fall * dt;
+        const dvec3 at = cam.pos - rain_drift_;
+        const dvec3 wrapped = at - glm::floor(at / 512.0) * 512.0;
+        sky_.rain_at = vec4(vec3(wrapped), 0);
+        sky_.rain_fall = vec4(vec3(fall), snow ? .004f : float(.0006 + .0012 * heavy));
     }
     sky_.pushers.fill(vec4(0));
     if (scene.person && scene.person->on_ground && !scene.person->aboard)

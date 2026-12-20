@@ -1,0 +1,18 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#ifdef VULKAN
+#extension GL_EXT_buffer_reference : require
+layout(buffer_reference, std430, buffer_reference_align=4) buffer Data { float a[]; };
+layout(push_constant) uniform Push { Data buf; } pc;
+#define YD_DATA(i) pc.buf.a[i]
+#else
+layout(std430,binding=0) buffer Data { float a[]; } buf;
+#define YD_DATA(i) buf.a[i]
+#endif
+#include "terrain_bake.glsl"
+layout(local_size_x=64) in;
+void main(){
+    int n=int(YD_DATA(0))+2,m=int(YD_DATA(1));
+    int i=24+6*n*n+m*m*(YD_DATA(20)>0.?2:1)+8*int(gl_GlobalInvocationID.x);
+    YD_DATA(i+7)=ydBakeHeight(ydRead3(i),ydRead3(i+4));
+}
