@@ -30,6 +30,48 @@ vec3 grade(vec3 source, vec4 controls) {
     return clamp(mix(neutral, c, controls.x), 0, 1);
 }
 
+// Drops in one grid of cells along the ray, nearest first, up to `reach` metres: each cell of size `cell` (a power of two
+// that divides 512) holds a drop
+// with probability `chance`, a segment `streak` long along `along`. Returns how much of the pixel they cover. A drop
+// thinner than a pixel is drawn a pixel wide and as much fainter, so distant rain thins out instead of shimmering.
+float drops(vec3 origin, vec3 ray, float reach, float cell, float chance, vec3 along, float streak, float radius,
+            float pixel, bool snow, uint salt) {
+    vec3 p = origin/cell;
+    ivec3 at = ivec3(floor(p));
+    vec3 step = sign(ray);
+    vec3 inv = 1/max(abs(ray),vec3(1e-6));
+    vec3 next = (step*(vec3(at)-p)+step*.5+.5)*inv*cell;   // distance to the next wall on each axis
+    vec3 delta = inv*cell;
+    float t = 0, seen = 0;
+    for (int i = 0; i < 72 && t < reach; ++i) {
+        // The pattern repeats every 512 m, as the camera's place in the rain wraps there, so nothing jumps.
+        ivec3 key = at & ivec3(int(512/cell)-1);
+        uint h = hash(key+ivec3(salt,salt*7u,salt*13u));
+        if (float(h&1023u) < chance*1024) {
+            vec3 jitter = vec3(float((h>>10)&255u),float((h>>18)&255u),float(hash(key+ivec3(salt))&255u))/255;
+            vec3 centre = (vec3(at)+.2+.6*jitter)*cell;
+            if (snow) centre += .18*cell*vec3(sin(pc.frame.time*1.3+jitter.x*40),0,cos(pc.frame.time*1.1+jitter.y*40));
+            // Closest approach of the ray to the drop's segment.
+            vec3 w0 = origin-centre;
+            float b = dot(ray,along), d = dot(ray,w0), e = dot(along,w0);
+            float u = clamp((e-b*d)/max(1-b*b,1e-4),-.5*streak,.5*streak);
+            vec3 q = centre+along*u;
+            float tc = dot(q-origin,ray);
+            float gap = length(origin+ray*tc-q);
+            if (tc > .3 && tc < reach) {
+                float wide = max(radius,.6*pixel*tc);
+                float a = (1-smoothstep(.0,wide,gap))*(radius/wide)*(1-smoothstep(.7*reach,reach,tc));
+                seen += (1-seen)*a;
+            }
+        }
+        // To the next cell.
+        if (next.x < next.y && next.x < next.z) { t = next.x; next.x += delta.x; at.x += int(step.x); }
+        else if (next.y < next.z) { t = next.y; next.y += delta.y; at.y += int(step.y); }
+        else { t = next.z; next.z += delta.z; at.z += int(step.z); }
+    }
+    return seen;
+}
+
 void main() {
     vec3 hdr = texelFetch(scene_tex, ivec2(gl_FragCoord.xy), 0).rgb * pc.frame.exposure * pc.frame.eye.used_to;
     int mode = pc.suit.mode;
@@ -51,22 +93,29 @@ void main() {
             float fog = smoothstep(.72,1,w.w)*.0004+min(.002,w.y*.0003);
             c = mix(c,vec3(.38,.435,.48)*(.04+.96*daylight),a.w*(1-exp(-fog*min(dist,3500))));
             c += a.z*a.w*vec3(.35,.41,.5);
-            if (w.y>.005 && dist>1) {
+            if (w.y>.005) {
+                // Rain and snow are drops placed in the world, not a pattern on the screen: they stand in a grid of
+                // cells that falls with the drops, so moving and turning the camera gives them parallax, nearer ones
+                // pass larger, they lean with the wind, and anything nearer than a drop hides it.
                 bool snow = w.z<0;
-                vec2 p = gl_FragCoord.xy;
-                float crosswind = dot(pc.right.xyz,pc.frame.wind.xyz);
-                p.x -= .018*p.y*crosswind;
-                p.y += 39*float(hash(ivec3(int(p.x/(snow?15:9)),0,17))&255u)/255;
-                p.y -= a.y*(snow?62:670);
-                p /= snow ? vec2(15) : vec2(9,43);
-                ivec2 cell = ivec2(floor(p));
-                uint seed = hash(ivec3(cell,77));
-                vec2 q = fract(p)-.5;
-                q.x += .7*(float(seed&255u)/255-.5);
-                q.y += .26*(float((seed>>16)&255u)/255-.5);
-                float fleck = 1-smoothstep(.02,.13,length(q*vec2(1,snow?1:.36)));
-                if (float((seed>>8)&255u)<min(160,w.y*110))
-                    c += fleck*(snow?.55:.18)*a.w*(.2+.8*daylight)*smoothstep(1,8,dist);
+                vec3 ray = normalize(pc.right.xyz*ndc.x*pc.right.w - pc.up.xyz*ndc.y*pc.up.w - pc.back.xyz);
+                float reach = dist/max(dot(ray,-pc.back.xyz),.05);   // along the ray to what is drawn
+                float pixel = 2*pc.up.w/pc.back.w;
+                vec3 fall = pc.frame.rain_fall.xyz;
+                float speed = max(length(fall),.1);
+                vec3 along = fall/speed;
+                // The streak a drop draws in a 1/30 s exposure; a snowflake barely moves.
+                float streak = snow ? .02 : speed*.034;
+                float radius = pc.frame.rain_fall.w;
+                float chance = clamp(w.y*(snow?.05:.035),.03,snow?.5:.45);
+                float near = drops(pc.frame.rain_at.xyz,ray,min(reach,18.),.5,chance,along,streak,radius,pixel,snow,9u);
+                float far = drops(pc.frame.rain_at.xyz,ray,min(reach,90.),2.,chance*.8,along,streak*1.6,radius*1.8,pixel,snow,31u);
+                float seen = 1-(1-near)*(1-far);
+                // A drop shows the light around it: pale against shade, a little darker against a bright sky, and in
+                // the dark only what the scene itself gives.
+                vec3 lit = vec3(.6,.64,.69)*(.06+.94*daylight);
+                vec3 drop = snow ? vec3(.82,.85,.9)*(.08+.92*daylight)+.25*c : mix(lit,c*1.3+.015,.4);
+                c = mix(c,drop,seen*(snow?.85:.5)*a.w);
             }
         }
     }

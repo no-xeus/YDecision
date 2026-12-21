@@ -212,6 +212,8 @@ layout(buffer_reference, scalar) readonly buffer Frame {
     vec4 weather; // cloud, rain mm/h, local C, humidity
     vec4 ocean; // radius, eye above tide, wave amplitude, local phase
     vec4 waves; // underwater depth, clock seconds, lightning, visibility weight
+    vec4 rain_at;   // the camera in the falling rain's own frame, modulo 512 m, world axes
+    vec4 rain_fall; // xyz: velocity of the drops, m/s, world axes; w: drop radius, m
     float coverage[2197];
 };
 
