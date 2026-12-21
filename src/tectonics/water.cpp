@@ -241,8 +241,10 @@ void water(Tectonics& t) {
         dvec3 east = glm::cross(d, dvec3(0, 1, 0));
         east = glm::length(east) > 1e-9 ? glm::normalize(east) : dvec3(1, 0, 0);
         const dvec3 wind = east * double(t.wind_east[c]) + glm::cross(east, d) * double(t.wind_north[c]);
+        // Six looks upwind about 63 km apart (a 128-cell spacing), so exposure means the same at any resolution.
+        const double step = g.spacing * g.n / 128.0;
         for (int k = 1; k <= 6; ++k) {
-            const int up = g.cell(d - wind * (k * g.spacing));
+            const int up = g.cell(d - wind * (k * step));
             open += sea[up], ++around;
         }
         const bool exposed = open * 2 >= around;

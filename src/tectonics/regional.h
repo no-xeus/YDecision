@@ -17,7 +17,7 @@ struct Site {
     double rainfall = 0;              // mm a year at the mouth
     double discharge = 0;             // m³/s of the main river at its mouth
     double river_km = 0;              // length of the main river, source to mouth
-    double range_km = 0;              // from the mouth to the nearest young range upstream in its basin
+    double range_km = -1;             // from the mouth to the farthest young range upstream in its basin; -1 if none
     double range_height = 0;          // metres, highest ground of that range
     bool westerly = false, exposed = false, old_land = false;
     std::vector<std::string> relaxed; // parts of the rule no cell met, in the order they were given up

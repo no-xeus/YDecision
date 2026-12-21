@@ -110,7 +110,8 @@ Site choose_site(const Tectonics& t) {
         s.westerly = t.wind_east[c] > 0.3f;
         const dvec3 e = east_at(d), w = e * double(t.wind_east[c]) + glm::cross(e, d) * double(t.wind_north[c]);
         int open = 0;
-        for (int i = 1; i <= 6; ++i) open += sea[g.cell(d - w * (i * g.spacing))];
+        const double step = g.spacing * g.n / 128.0;   // about 63 km at any resolution, as in water()
+        for (int i = 1; i <= 6; ++i) open += sea[g.cell(d - w * (i * step))];
         s.exposed = open >= 3;
         double age = 0, mountain = 0;
         int k8 = 0;
@@ -122,15 +123,16 @@ Site choose_site(const Tectonics& t) {
         }
         if (k8) age /= k8, mountain /= k8;
         s.old_land = age > 150 || mountain < 400;
-        // The nearest young range in the basin upstream.
-        s.range_km = 1e9;
+        // The farthest young range in the basin upstream: where the river comes from. Young hills near the mouth are
+        // allowed (creator, 21 Dec), so a range close to the coast does not hide a distant one.
+        s.range_km = -1;
         std::vector<int> todo{int(c)};
         while (!todo.empty()) {
             const int m = todo.back();
             todo.pop_back();
             if (t.orogen_age[m] < 80 && t.orogen[m] > 1500) {
                 const double km = angle(d, g.dir[m]) * R;
-                if (km < s.range_km) s.range_km = km;
+                if (km > s.range_km) s.range_km = km;
                 s.range_height = std::max(s.range_height, double(t.elevation_tectonic[m]));
             }
             for (int u : donors[m]) todo.push_back(u);
@@ -140,13 +142,17 @@ Site choose_site(const Tectonics& t) {
         k.parts[1] = s.westerly && s.exposed;
         k.parts[2] = s.rainfall >= wet;
         k.parts[3] = s.river_km >= 1000;
-        k.parts[4] = s.range_km >= 600 && s.range_km < 1e8;
-        k.parts[5] = s.old_land;
+        // A river a city can bridge and quay: a giant river (the Mississippi carries about 17,000 m³/s on average)
+        // fills its own estuary with sediment and is no harbour capital's river.
+        k.parts[4] = s.discharge <= 10000;
+        k.parts[5] = s.range_km >= 600;
         // A great navigable river suits a harbour capital; the largest rivers on the planet are too big to bridge.
-        k.score = std::exp(-std::pow(std::log(std::max(s.discharge, 1.0) / 3000.0), 2) / 2) * (coast == Coast::Estuary ? 1.5 : 1.0);
+        // Old worn land at the mouth is no longer required, only preferred.
+        k.score = std::exp(-std::pow(std::log(std::max(s.discharge, 1.0) / 3000.0), 2) / 2) * (coast == Coast::Estuary ? 1.5 : 1.0) *
+                  (s.old_land ? 1.2 : 1.0);
         all.push_back(k);
     }
-    static const char* names[6] = {"latitude 45-60", "facing the westerlies", "wet", "long river", "distant young range", "old land"};
+    static const char* names[6] = {"latitude 45-60", "facing the westerlies", "wet", "long river", "river under 10,000 m3/s", "distant young range"};
     Site best;
     std::vector<std::string> relaxed;
     for (int keep = 6; keep >= 0 && best.cell < 0; --keep) {
@@ -742,7 +748,7 @@ std::vector<std::string> check_region(const Tectonics& t, const Region& r) {
     size_t land = 0;
     for (size_t c = 0; c < cells; ++c) top = std::max(top, double(r.ground[c])), land += r.water[c] != uint8_t(Water::Sea);
     if (land < cells / 5 || land > cells * 95 / 100) say("LAND share ", double(land) / cells, " of the tile");
-    if (top > 2500) say("RELIEF ", top, " m on old land");
+    if (top > 2500) say("RELIEF ", top, " m in the tile: hills near the mouth, not mountains");
     return fail;
 }
 
@@ -790,7 +796,7 @@ std::string region_json(const Region& r, double seconds) {
     const Site& s = r.site;
     o << "{\"seconds\":" << seconds << ",\"n\":" << r.params.n << ",\"cell_m\":" << r.params.cell << ",\"site\":{\"cell\":" << s.cell
       << ",\"latitude\":" << s.latitude << ",\"rainfall_mm\":" << s.rainfall << ",\"discharge_m3_s\":" << s.discharge
-      << ",\"river_km\":" << s.river_km << ",\"young_range_km\":" << (s.range_km < 1e8 ? s.range_km : -1) << ",\"young_range_m\":" << s.range_height
+      << ",\"river_km\":" << s.river_km << ",\"young_range_km\":" << s.range_km << ",\"young_range_m\":" << s.range_height
       << ",\"westerly\":" << (s.westerly ? "true" : "false") << ",\"exposed\":" << (s.exposed ? "true" : "false")
       << ",\"old_land\":" << (s.old_land ? "true" : "false") << ",\"relaxed\":[";
     for (size_t i = 0; i < s.relaxed.size(); ++i) o << (i ? "," : "") << "\"" << s.relaxed[i] << "\"";

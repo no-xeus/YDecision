@@ -363,6 +363,9 @@ struct Sim {
         for (size_t c = 0; c < n; ++c)
             if (kind[c] == COLLIDE) debt += g.area[c];
         if (debt <= 0) return;
+        // Distances in kilometres, so the rule holds at any resolution: quiet means about 190 km from any plate
+        // boundary, and margins build out about one 63 km cell's width a step.
+        const int quiet = rings(190), passes = rings(63.5);
         std::vector<int> edge(n, 1 << 20);
         std::queue<size_t> q;
         for (size_t c = 0; c < n; ++c) {
@@ -373,26 +376,29 @@ struct Sim {
         while (!q.empty()) {
             const size_t c = q.front();
             q.pop();
-            if (edge[c] >= 3) continue;
+            if (edge[c] >= quiet) continue;
             const int32_t* nb = g.neighbours(int(c));
             for (int i = 0; i < 8; ++i)
                 if (nb[i] >= 0 && edge[nb[i]] > edge[c] + 1) edge[nb[i]] = edge[c] + 1, q.push(nb[i]);
         }
-        std::vector<std::pair<uint64_t, size_t>> margin;
-        const uint64_t salt = uint64_t(std::llround(t * 1000)) * 0x9E3779B97F4A7C15ull;
-        for (size_t c = 0; c < n; ++c) {
-            if (crust[c].cont > 0.5f || edge[c] < 3) continue;
-            const int32_t* nb = g.neighbours(int(c));
-            int land = 0;
-            for (int i = 0; i < 8; ++i) land += nb[i] >= 0 && plate[nb[i]] == plate[c] && crust[nb[i]].cont > 0.5f;
-            if (land >= 3) margin.push_back({(uint64_t(c) * 0xD6E8FEB86659FD93ull) ^ salt, c});
-        }
-        std::sort(margin.begin(), margin.end());
-        for (auto& [key, c] : margin) {
-            if (debt <= 0) break;
-            crust[c].cont = 1;
-            crust[c].born = float(t);
-            debt -= g.area[c];
+        for (int pass = 0; pass < passes && debt > 0; ++pass) {
+            std::vector<std::pair<uint64_t, size_t>> margin;
+            const uint64_t salt = (uint64_t(std::llround(t * 1000)) * 0x9E3779B97F4A7C15ull) ^ uint64_t(pass);
+            for (size_t c = 0; c < n; ++c) {
+                if (crust[c].cont > 0.5f || edge[c] < quiet) continue;
+                const int32_t* nb = g.neighbours(int(c));
+                int land = 0;
+                for (int i = 0; i < 8; ++i) land += nb[i] >= 0 && plate[nb[i]] == plate[c] && crust[nb[i]].cont > 0.5f;
+                if (land >= 3) margin.push_back({(uint64_t(c) * 0xD6E8FEB86659FD93ull) ^ salt, c});
+            }
+            if (margin.empty()) break;
+            std::sort(margin.begin(), margin.end());
+            for (auto& [key, c] : margin) {
+                if (debt <= 0) break;
+                crust[c].cont = 1;
+                crust[c].born = float(t);
+                debt -= g.area[c];
+            }
         }
     }
 

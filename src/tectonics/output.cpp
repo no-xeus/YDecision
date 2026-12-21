@@ -401,7 +401,9 @@ std::vector<std::string> save_pictures(const Tectonics& t, const std::string& fo
             if (k == Water::Lake) return Colour(0.2, 0.45, 0.85);
             if (k == Water::ClosedLake) return Colour(0.25, 0.7, 0.65);
             if (k == Water::DryBed) return Colour(0.95, 0.93, 0.85);
-            Colour base = glm::mix(Colour(0.72, 0.6, 0.42), Colour(0.32, 0.5, 0.3), std::clamp(double(t.aridity[c]), 0.0, 1.0)) * shade(x, y);
+            Colour base = glm::mix(Colour(0.72, 0.6, 0.42), Colour(0.32, 0.5, 0.3), std::clamp(double(t.aridity[c]), 0.0, 1.0));
+            // Cold ground reads as tundra and snow, not as a hot desert, however little rain it gets.
+            base = glm::mix(base, Colour(0.78, 0.8, 0.78), std::clamp((-2 - double(t.temperature[c])) / 12, 0.0, 1.0)) * shade(x, y);
             if (k == Water::River) return glm::mix(base, Colour(0.1, 0.3, 0.95), std::clamp(std::log10(std::max(1.f, t.discharge[c])) / 4.5, 0.4, 1.0));
             return base;
         });

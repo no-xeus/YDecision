@@ -218,10 +218,12 @@ void erode(Tectonics& t, const Erosion& e) {
             std::priority_queue<Near, std::vector<Near>, std::greater<Near>> wave;
             wave.push({0, mouth});
             ring[mouth] = 0;
-            while (!wave.empty() && load > 0 && reached.size() < 20000) {
+            double spread = 0;   // share of the sphere reached, so the limit is the same at any resolution
+            while (!wave.empty() && load > 0 && spread < 0.2) {
                 const size_t at = wave.top().second;
                 wave.pop();
                 reached.push_back(at);
+                spread += g.area[at];
                 const double far = angle(g.dir[mouth], g.dir[at]) * R;
                 const double top = e.delta_top - 0.4 * far / 1000;   // the shelf falls 0.4 m a km from the mouth
                 const double drop = std::min(load, std::max(0.0, top - h[at]) * area[at]);
@@ -242,6 +244,39 @@ void erode(Tectonics& t, const Erosion& e) {
             }
             for (size_t at : reached) ring[at] = -1;
             while (!wave.empty()) ring[wave.top().second] = -1, wave.pop();
+        }
+        // Waves and currents spread what the rivers laid at sea: diffusion of the sea floor where sediment lies, in
+        // flux form between sea cells so nothing is made or lost, and never moving more than the sediment there.
+        // Without it each mouth's fill order shows as rays and steps on the shelf.
+        {
+            const double spacing = g.spacing * R;
+            const int sub = std::max(1, int(std::ceil(8 * e.marine * dt / (spacing * spacing))));
+            const double coef = e.marine * dt / sub / (spacing * spacing) / 8;
+            std::vector<double> flux(n);
+            for (int k = 0; k < sub; ++k) {
+                std::fill(flux.begin(), flux.end(), 0);
+                for (size_t c = 0; c < n; ++c) {
+                    if (!sea[c] || sediment[c] <= 0) continue;
+                    const int32_t* nb = g.neighbours(int(c));
+                    double out = 0;
+                    double give[8] = {};
+                    for (int i = 0; i < 8; ++i) {
+                        const int m = nb[i];
+                        if (m < 0 || !sea[m] || h[m] >= h[c]) continue;
+                        give[i] = coef * (h[c] - h[m]) * area[c];   // m³ towards the lower neighbour
+                        out += give[i];
+                    }
+                    if (out <= 0) continue;
+                    const double scale = std::min(1.0, sediment[c] * area[c] / out);
+                    for (int i = 0; i < 8; ++i)
+                        if (give[i] > 0) flux[c] -= give[i] * scale, flux[nb[i]] += give[i] * scale;
+                }
+                for (size_t c = 0; c < n; ++c) {
+                    if (flux[c] == 0) continue;
+                    h[c] += flux[c] / area[c];
+                    sediment[c] = std::max(0.0, sediment[c] + flux[c] / area[c]);
+                }
+            }
         }
     }
 

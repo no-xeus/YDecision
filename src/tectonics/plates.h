@@ -137,6 +137,7 @@ struct Erosion {
     double delta_top = -30;           // metres; river sediment builds sea floor up to here at river mouths
     double ceiling = 7500;            // metres; uplift fades towards this height
     double critical_slope = 0.06;     // steepest mean slope between neighbouring cells, about a range front's
+    double marine = 2e3;              // m²/yr: waves and currents spread sediment laid down at sea
 };
 // T4: erosion with flow routing over filled depressions, sediment carried and deposited downstream and offshore.
 void erode(Tectonics& t, const Erosion& e = {});
